@@ -1,0 +1,10 @@
+# Godot 4 cache / import data
+.godot/
+
+# Export output
+build/
+*.exe
+*.x86_64
+*.pck
+*.zip
+*.tmp
