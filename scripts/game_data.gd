@@ -1,394 +1,557 @@
 class_name GameData
 extends RefCounted
-## 靜態遊戲資料：地圖常數、塔／兵／難度數值、AI 策略同文字。
-## 呢個檔案係唯一數值來源（single source of truth），唔好喺其他檔硬編數值。
+## 靜態遊戲資料：地圖／版面常數、經濟、陣營、12 塔、12 怪、卡牌／星級規則、
+## AI 模板同文字。呢個檔案係唯一數值來源（single source of truth）。
 
 # ---------------------------------------------------------------------------
-# 地圖／版面
+# 版面（1600×900，跟 line-td 比例：頂欄 56、底欄 172、賽道 26×14×48px）
 # ---------------------------------------------------------------------------
-const TILE := 40.0
+const CANVAS_W := 1600.0
+const CANVAS_H := 900.0
+const TOP_H := 56.0
+const BOTTOM_H := 172.0
+const TILE := 48.0
 const COLS := 26
-const ROWS := 6
-const GRID_X := 120.0
-const GRID_W := float(COLS) * TILE
-const GRID_H := float(ROWS) * TILE
-const LANE_Y := [62.0, 322.0]
-const LANE_HEADER_Y := [46.0, 306.0]
+const ROWS := 14
+const LANE_W := 1248.0
+const LANE_H := 672.0
+const LANE_X := 176.0
+const LANE_Y := 56.0
 
-const SIDE_PLAYER := 0
-const SIDE_AI := 1
-
-const ENTRY_CELL := Vector2i(COLS - 1, 2)
-const EXIT_CELL := Vector2i(0, 2)
-const SPAWN_Y := 2.5
-const EXIT_Y := 2.5
+const ENTRY := Vector2i(0, 7)
+const EXIT := Vector2i(25, 7)
+const INF := 0xffff
+const CELL_COUNT := COLS * ROWS
+const DIRS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 
 # ---------------------------------------------------------------------------
 # 對局／經濟
 # ---------------------------------------------------------------------------
 const TICK_RATE := 30.0
 const FIXED_DT := 1.0 / 30.0
-const MATCH_TIME := 720.0
-const INCOME_TICK := 20.0
-const SAFE_WAVE_INTERVAL := 45.0
 const START_GOLD := 150
 const BASE_INCOME := 12
-const BASE_HP := 60
+const INCOME_TICK := 20.0
+const START_HP := 60
 const SELL_REFUND := 0.5
-const MAX_TOWER_LEVEL := 2
-const UPGRADE_DAMAGE_MULT := 1.6
-const UPGRADE_HP_MULT := 1.5
-const UPGRADE_RANGE_BONUS := 0.3
-
+const SAFE_WAVE_INTERVAL := 45.0
+const AI_INTERVAL := 2.0
 const SIEGE_RANGE := 1.5
 const SIEGE_DAMAGE := 15.0
 const SIEGE_INTERVAL := 1.0
-const INF := 999999
+const CHAIN_JUMP_RANGE := 2.2
+const CHAIN_FALLOFF := 0.6
+
+const ACTIONS := ["build", "upgrade", "sell", "summon", "upgradeMonster"]
 
 # ---------------------------------------------------------------------------
-# 防禦塔
+# 陣營（環形攻擊順序：紅 → 藍 → 綠 → 橙 → 紅）
 # ---------------------------------------------------------------------------
-const TOWER_ORDER := ["arrow", "cannon", "frost", "watcher"]
-const TOWER_KEYS := ["Q", "W", "E", "R"]
+const FACTIONS := [
+	{"id": "crimson", "index": 0, "name": "紅", "name_en": "Crimson", "color": Color("#ff5d68"), "dark": Color("#7a1f2b")},
+	{"id": "azure", "index": 1, "name": "藍", "name_en": "Azure", "color": Color("#4cc9f0"), "dark": Color("#174b66")},
+	{"id": "verdant", "index": 2, "name": "綠", "name_en": "Verdant", "color": Color("#5fd68a"), "dark": Color("#1b5537")},
+	{"id": "amber", "index": 3, "name": "橙", "name_en": "Amber", "color": Color("#ffb347"), "dark": Color("#6b4214")},
+]
+const AI_PLAN := [null, "normal", "hard", "easy"]
 
+const DIFFICULTY_LABELS := {
+	"easy": "簡單",
+	"normal": "普通",
+	"hard": "困難",
+}
+
+# ---------------------------------------------------------------------------
+# 卡牌規則
+# ---------------------------------------------------------------------------
+const DECK_SIZE := 6
+const MAX_STARS := 3
+const STAR_COPY_COST := {2: 10, 3: 20}
+const STAR_STAT_MULTIPLIER := {1: 1.0, 2: 1.15, 3: 1.3}
+const CHESTS_PER_MATCH := 1
+const CARDS_PER_CHEST := 3
+const BASE_MAX_LEVEL := 3
+const FULL_STAR_MAX_LEVEL := 4
+
+const DEFAULT_TOWER_DECK := ["arrow", "cannon", "frost", "watcher", "tesla", "venom"]
+const DEFAULT_MONSTER_DECK := ["grunt", "runner", "brute", "shade", "ram", "shield"]
+
+const TOWER_ORDER := [
+	"arrow", "cannon", "frost", "watcher", "tesla", "venom",
+	"sniper", "flame", "amplifier", "armorBreaker", "vault", "twin",
+]
+const MONSTER_ORDER := [
+	"grunt", "runner", "brute", "shade", "ram", "shield",
+	"healer", "bomber", "berserker", "colossus", "warlord", "splitter",
+]
+const ALL_CARD_IDS := TOWER_ORDER + MONSTER_ORDER
+
+const TOWER_UPGRADE_COST_MULT := {2: 1.8, 3: 2.6, 4: 3.4}
+const TOWER_LEVEL_MODS := {
+	1: {"damage": 1.0, "hp": 1.0, "range": 0.0},
+	2: {"damage": 1.6, "hp": 1.5, "range": 0.3},
+	3: {"damage": 2.3, "hp": 2.0, "range": 0.6},
+	4: {"damage": 3.0, "hp": 2.5, "range": 0.9},
+}
+const MONSTER_UPGRADE_COST_MULT := {2: 1.5, 3: 2.2, 4: 3.0}
+const MONSTER_LEVEL_MODS := {
+	1: {"hp": 1.0, "armor": 0, "speed": 1.0},
+	2: {"hp": 1.35, "armor": 1, "speed": 1.05},
+	3: {"hp": 1.75, "armor": 2, "speed": 1.10},
+	4: {"hp": 2.2, "armor": 3, "speed": 1.15},
+}
+
+# ---------------------------------------------------------------------------
+# 防禦塔（12 種）
+# ---------------------------------------------------------------------------
 const TOWERS := {
 	"arrow": {
-		"name": "箭塔",
-		"short": "箭",
-		"cost": 40,
-		"hp": 160.0,
-		"damage": 11.0,
-		"interval": 0.70,
-		"range": 3.5,
-		"splash": 0.0,
-		"slow_pct": 0.0,
-		"slow_dur": 0.0,
-		"detect": 0.0,
-		"upgrade_cost": 72,
-		"color": Color("#63b3ed"),
-		"targeting": "first",
+		"name": "箭塔", "short": "箭", "cost": 40, "hp": 160.0, "damage": 11.0,
+		"interval": 0.7, "range": 3.5, "targeting": "first", "color": Color("#63b3ed"),
 		"desc": "單體輸出，性價比最高，起迷宮主力。",
 	},
 	"cannon": {
-		"name": "炮塔",
-		"short": "炮",
-		"cost": 75,
-		"hp": 130.0,
-		"damage": 30.0,
-		"interval": 1.80,
-		"range": 3.0,
-		"splash": 1.2,
-		"slow_pct": 0.0,
-		"slow_dur": 0.0,
-		"detect": 0.0,
-		"upgrade_cost": 135,
-		"color": Color("#f6a04d"),
-		"targeting": "cluster",
-		"desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海。",
+		"name": "砲塔", "short": "砲", "cost": 75, "hp": 130.0, "damage": 30.0,
+		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "cluster",
+		"color": Color("#f6a04d"), "desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海。",
 	},
 	"frost": {
-		"name": "冰塔",
-		"short": "冰",
-		"cost": 55,
-		"hp": 110.0,
-		"damage": 6.0,
-		"interval": 1.00,
-		"range": 2.8,
-		"splash": 0.0,
-		"slow_pct": 0.4,
-		"slow_dur": 1.6,
-		"detect": 0.0,
-		"upgrade_cost": 99,
-		"color": Color("#67e8f9"),
-		"targeting": "first",
-		"desc": "命中減速 40%，持續 1.6 秒，拖住高速怪。",
+		"name": "冰塔", "short": "冰", "cost": 55, "hp": 110.0, "damage": 6.0,
+		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.4, "duration": 1.6},
+		"targeting": "first", "color": Color("#67e8f9"), "desc": "命中減速 40%，持續 1.6 秒，拖住高速怪。",
 	},
 	"watcher": {
-		"name": "哨塔",
-		"short": "哨",
-		"cost": 50,
-		"hp": 90.0,
-		"damage": 6.0,
-		"interval": 0.80,
-		"range": 4.0,
-		"splash": 0.0,
-		"slow_pct": 0.0,
-		"slow_dur": 0.0,
-		"detect": 3.0,
-		"upgrade_cost": 90,
-		"color": Color("#b69cff"),
-		"targeting": "first",
-		"desc": "偵測 3 格內隱形怪（幽影），令佢哋現形同可以被瞄準。",
+		"name": "哨塔", "short": "哨", "cost": 50, "hp": 90.0, "damage": 6.0,
+		"interval": 0.8, "range": 4.0, "detection": 3.0, "targeting": "first",
+		"color": Color("#b69cff"), "desc": "反隱 3 格；只有佢可以照出幽影。",
+	},
+	"tesla": {
+		"name": "電塔", "short": "電", "cost": 85, "hp": 120.0, "damage": 16.0,
+		"interval": 1.1, "range": 3.2, "chain": 2, "targeting": "first",
+		"color": Color("#ffe066"), "desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%。",
+	},
+	"venom": {
+		"name": "毒塔", "short": "毒", "cost": 60, "hp": 100.0, "damage": 5.0,
+		"interval": 1.0, "range": 3.0, "poison": {"dps": 5.0, "duration": 3.0},
+		"targeting": "first", "color": Color("#86efac"), "desc": "中毒 5/秒持續 3 秒，無視護甲。",
+	},
+	"sniper": {
+		"name": "狙擊塔", "short": "狙", "cost": 90, "hp": 100.0, "damage": 55.0,
+		"interval": 2.2, "range": 5.5, "targeting": "strongest",
+		"color": Color("#ff8a80"), "desc": "超遠射程，優先打最高 HP 目標。",
+	},
+	"flame": {
+		"name": "火焰塔", "short": "焰", "cost": 70, "hp": 120.0, "damage": 4.0,
+		"interval": 0.6, "range": 2.2, "aoe": true, "targeting": "all",
+		"color": Color("#ff7a45"), "desc": "範圍脈衝，同時燒範圍內全部敵人。",
+	},
+	"amplifier": {
+		"name": "增幅塔", "short": "增", "cost": 75, "hp": 110.0, "damage": 0.0,
+		"interval": 0.0, "range": 2.5, "buff": {"interval_pct": 0.2, "radius": 2.5},
+		"targeting": "first", "color": Color("#c084fc"), "desc": "周圍塔攻速 +20%，唔疊加。",
+	},
+	"armorBreaker": {
+		"name": "破甲塔", "short": "破", "cost": 70, "hp": 110.0, "damage": 0.0,
+		"interval": 0.0, "range": 3.0, "shred": {"armor": 4.0, "radius": 3.0},
+		"targeting": "first", "color": Color("#fb923c"), "desc": "周圍敵人護甲 −4，唔疊加。",
+	},
+	"vault": {
+		"name": "金庫塔", "short": "金", "cost": 75, "hp": 120.0, "damage": 0.0,
+		"interval": 0.0, "range": 0.0, "income_bonus": 5, "targeting": "first",
+		"color": Color("#ffd166"), "desc": "每次收入結算額外 +5 金，升級再 +2。",
+	},
+	"twin": {
+		"name": "雙管塔", "short": "雙", "cost": 90, "hp": 130.0, "damage": 9.0,
+		"interval": 0.6, "range": 3.2, "targets": 2, "targeting": "first",
+		"color": Color("#7dd3fc"), "desc": "同時攻擊 2 個目標，射速快。",
 	},
 }
 
 # ---------------------------------------------------------------------------
-# 怪物／出兵
+# 怪獸（12 種）
 # ---------------------------------------------------------------------------
-const UNIT_ORDER := ["grunt", "runner", "brute", "shade", "ram"]
-const UNIT_KEYS := ["1", "2", "3", "4", "5"]
-
-const UNITS := {
+const MONSTERS := {
 	"grunt": {
-		"name": "小兵",
-		"short": "兵",
-		"cost": 6,
-		"income_gain": 1,
-		"hp": 45.0,
-		"armor": 0,
-		"speed": 1.4,
-		"bounty": 4,
-		"leak": 1,
-		"radius": 11.0,
-		"color": Color("#7ddb6b"),
-		"traits": [],
-		"desc": "便宜、即刻加收入，早期滾經濟主力。",
+		"name": "小兵", "short": "兵", "cost": 6, "income_gain": 1, "hp": 45.0,
+		"armor": 0.0, "speed": 1.4, "bounty": 4, "leak_damage": 1, "traits": [],
+		"color": Color("#8fd16a"), "desc": "便宜量產，收入 +1。",
 	},
 	"runner": {
-		"name": "疾行",
-		"short": "疾",
-		"cost": 12,
-		"income_gain": 2,
-		"hp": 55.0,
-		"armor": 0,
-		"speed": 2.4,
-		"bounty": 8,
-		"leak": 1,
-		"radius": 10.0,
-		"color": Color("#ffd76a"),
-		"traits": [],
-		"desc": "高速，容易突破慢速／短射程防線。",
+		"name": "疾行", "short": "行", "cost": 12, "income_gain": 2, "hp": 55.0,
+		"armor": 0.0, "speed": 2.4, "bounty": 8, "leak_damage": 1, "traits": [],
+		"color": Color("#fbbf24"), "desc": "跑得最快，搶漏怪。",
 	},
 	"brute": {
-		"name": "重甲",
-		"short": "重",
-		"cost": 24,
-		"income_gain": 3,
-		"hp": 200.0,
-		"armor": 3,
-		"speed": 1.0,
-		"bounty": 16,
-		"leak": 2,
-		"radius": 15.0,
-		"color": Color("#d97757"),
-		"traits": [],
-		"desc": "厚血高甲（護甲 3），怕炮塔群傷同冰塔減速。",
+		"name": "重甲", "short": "甲", "cost": 24, "income_gain": 3, "hp": 200.0,
+		"armor": 3.0, "speed": 1.0, "bounty": 16, "leak_damage": 2, "traits": [],
+		"color": Color("#a78bfa"), "desc": "厚血高甲，漏怪扣 2。",
 	},
 	"shade": {
-		"name": "幽影",
-		"short": "影",
-		"cost": 20,
-		"income_gain": 2,
-		"hp": 70.0,
-		"armor": 0,
-		"speed": 1.8,
-		"bounty": 13,
-		"leak": 1,
-		"radius": 11.0,
-		"color": Color("#b69cff"),
-		"traits": ["invisible"],
-		"desc": "隱形；要喺哨塔 3 格偵測範圍內現形先被打得中。",
+		"name": "幽影", "short": "影", "cost": 20, "income_gain": 2, "hp": 70.0,
+		"armor": 0.0, "speed": 1.8, "bounty": 13, "leak_damage": 1,
+		"traits": ["invisible"], "color": Color("#94a3b8"), "desc": "隱形，只有哨塔照到。",
 	},
 	"ram": {
-		"name": "破城",
-		"short": "城",
-		"cost": 45,
-		"income_gain": 4,
-		"hp": 320.0,
-		"armor": 2,
-		"speed": 0.9,
-		"bounty": 30,
-		"leak": 3,
-		"radius": 17.0,
-		"color": Color("#e5484d"),
-		"traits": ["siege"],
-		"desc": "行到塔 1.5 格內會停低拆塔（15 傷／秒），拆完繼續行。",
+		"name": "破城", "short": "城", "cost": 45, "income_gain": 4, "hp": 320.0,
+		"armor": 2.0, "speed": 0.9, "bounty": 30, "leak_damage": 3,
+		"traits": ["siege"], "color": Color("#e07a5f"), "desc": "拆路徑旁嘅塔，漏怪扣 3。",
+	},
+	"shield": {
+		"name": "盾衛", "short": "盾", "cost": 30, "income_gain": 3, "hp": 160.0,
+		"armor": 1.0, "speed": 1.2, "bounty": 20, "leak_damage": 2,
+		"traits": ["shield"], "shield": {"amount": 40.0, "interval": 5.0},
+		"color": Color("#38bdf8"), "desc": "護盾每 5 秒回復。",
+	},
+	"healer": {
+		"name": "僧侶", "short": "僧", "cost": 35, "income_gain": 3, "hp": 90.0,
+		"armor": 0.0, "speed": 1.3, "bounty": 22, "leak_damage": 2,
+		"traits": ["heal"], "heal": {"amount": 15.0, "interval": 2.0, "radius": 2.0},
+		"color": Color("#fef08a"), "desc": "每 2 秒治療周圍同伴 15。",
+	},
+	"bomber": {
+		"name": "自爆兵", "short": "爆", "cost": 26, "income_gain": 3, "hp": 80.0,
+		"armor": 0.0, "speed": 1.6, "bounty": 18, "leak_damage": 2,
+		"traits": ["bomb"], "bomb": {"damage": 40.0, "radius": 1.5},
+		"color": Color("#f87171"), "desc": "死亡時炸傷周圍嘅塔。",
+	},
+	"berserker": {
+		"name": "狂戰士", "short": "狂", "cost": 40, "income_gain": 4, "hp": 180.0,
+		"armor": 1.0, "speed": 1.1, "bounty": 28, "leak_damage": 2,
+		"traits": ["berserk"], "berserk": {"hp_pct": 0.5, "speed_pct": 0.5},
+		"color": Color("#fb7185"), "desc": "半血以下加速 50%。",
+	},
+	"colossus": {
+		"name": "巨像", "short": "像", "cost": 60, "income_gain": 5, "hp": 520.0,
+		"armor": 5.0, "speed": 0.7, "bounty": 45, "leak_damage": 4,
+		"traits": ["unslowable"], "color": Color("#cbd5e1"), "desc": "免疫減速，超高血甲。",
+	},
+	"warlord": {
+		"name": "領主", "short": "主", "cost": 70, "income_gain": 6, "hp": 420.0,
+		"armor": 3.0, "speed": 0.9, "bounty": 55, "leak_damage": 4,
+		"traits": ["aura"], "aura": {"speed_pct": 0.15, "radius": 2.5},
+		"color": Color("#f59e0b"), "desc": "周圍怪獸加速 15%。",
+	},
+	"splitter": {
+		"name": "分裂體", "short": "裂", "cost": 32, "income_gain": 3, "hp": 140.0,
+		"armor": 0.0, "speed": 1.2, "bounty": 22, "leak_damage": 2,
+		"traits": ["split"], "split": {"type": "grunt", "count": 2},
+		"color": Color("#4ade80"), "desc": "死亡時分裂成 2 隻小兵。",
 	},
 }
 
-# ---------------------------------------------------------------------------
-# 難度／AI 策略
-# ---------------------------------------------------------------------------
-const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
-const DIFFICULTIES := {
-	"easy": {
-		"name": "簡單",
-		"tagline": "散塔防線 · 即時出兵",
-		"desc": "AI 沿路邊散塔，有錢就派小兵；唔起哨塔，怕幽影。",
-	},
-	"normal": {
-		"name": "普通",
-		"tagline": "S 形迷宮 · 結算前爆發",
-		"desc": "AI 起 S 形折返牆拉長路線，收入結算前 4 秒先一口氣出兵。",
-	},
-	"hard": {
-		"name": "困難",
-		"tagline": "深迷宮 · 混合編隊",
-		"desc": "AI 更快擴建迷宮，結算前 3 秒爆發，混用重甲、幽影同破城怪。",
-	},
+const TRAIT_TEXT := {
+	"invisible": "隱形：只有哨塔 3 格內先會現形",
+	"siege": "破城：會拆路徑旁嘅塔",
+	"shield": "護盾：每 5 秒回復護盾",
+	"heal": "治療：每 2 秒治療周圍同伴",
+	"bomb": "自爆：死亡時炸傷周圍嘅塔",
+	"berserk": "狂戰：半血以下加速",
+	"unslowable": "免疫減速",
+	"aura": "光環：周圍怪獸加速",
+	"split": "分裂：死亡時分裂成小兵",
 }
 
-const BOT_POLICIES := {
-	"easy": {
-		"template": "scatter",
-		"tower_target_base": 4,
-		"tower_target_cap": 4,
-		"tower_growth": 0.0,
-		"tower_share": 0.45,
-		"tower_share_early": 0.85,
-		"early_time": 60.0,
-		"min_towers": 3,
-		"summon_share": 0.35,
-		"burst_lead": 0.0,
-		"use_watcher": false,
-		"unit_mode": "grunt",
-		"unit_cycle": ["grunt"],
-		"call_cap": 8,
-		"interval": 2.0,
-		"build_plan": ["arrow", "arrow", "cannon", "arrow", "frost", "arrow", "arrow"],
-	},
-	"normal": {
-		"template": "s_fold",
-		"tower_target_base": 5,
-		"tower_target_cap": 14,
-		"tower_growth": 60.0,
-		"tower_share": 0.50,
-		"tower_share_early": 0.85,
-		"early_time": 75.0,
-		"min_towers": 5,
-		"summon_share": 0.60,
-		"burst_lead": 4.0,
-		"use_watcher": true,
-		"unit_mode": "runner_after_40",
-		"unit_cycle": ["grunt", "grunt", "runner"],
-		"call_cap": 60,
-		"interval": 2.0,
-		"build_plan": [
-			"arrow", "arrow", "arrow", "frost", "watcher", "cannon", "arrow", "arrow",
-			"cannon", "frost", "arrow", "cannon", "arrow", "frost", "arrow", "cannon",
-		],
-	},
-	"hard": {
-		"template": "s_fold",
-		"tower_target_base": 7,
-		"tower_target_cap": 18,
-		"tower_growth": 45.0,
-		"tower_share": 0.50,
-		"tower_share_early": 0.85,
-		"early_time": 75.0,
-		"min_towers": 6,
-		"summon_share": 0.65,
-		"burst_lead": 3.0,
-		"use_watcher": true,
-		"unit_mode": "mixed",
-		"unit_cycle": ["grunt", "runner", "grunt", "brute", "runner", "grunt", "shade", "runner", "grunt", "ram"],
-		"call_cap": 100,
-		"interval": 2.0,
-		"build_plan": [
-			"arrow", "arrow", "frost", "watcher", "cannon", "arrow", "arrow", "cannon",
-			"frost", "arrow", "cannon", "arrow", "arrow", "cannon", "frost", "arrow",
-			"cannon", "arrow", "cannon", "frost", "arrow", "arrow",
-		],
-	},
-}
-
-const ERROR_TEXT := {
-	"bounds": "超出防線範圍",
-	"no_build": "入口／出口走廊唔可以起塔",
+const ACTION_MESSAGES := {
+	"outOfBounds": "超出賽道範圍",
+	"noBuildZone": "入口／出口禁建區",
 	"occupied": "呢格已經有塔",
-	"creep": "有怪經過，等一等再起",
+	"notOwner": "唔可以喺對手嘅賽道起塔",
+	"wouldBlock": "無法封死路線",
 	"gold": "金幣不足",
-	"would_block": "無法封死路線",
-	"max_level": "已達最高等級",
-	"sell_locked": "升級過嘅塔唔可以賣",
-	"not_found": "搵唔到目標",
-	"game_over": "對局已經完結",
+	"noTarget": "冇合法目標",
+	"notFound": "搵唔到目標",
+	"maxLevel": "已達最高等級",
+	"sellLocked": "升級過嘅塔唔可以賣",
+	"notInDeck": "呢張卡唔喺你今局嘅牌組入面",
 }
 
+# 快捷鍵（display label + Godot keycode）
+const BUILD_KEY_LABELS := ["Q", "W", "E", "R", "T", "Y"]
+const SUMMON_KEY_LABELS := ["1", "2", "3", "4", "5", "6"]
+const BUILD_KEYCODES := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_Y]
+const SUMMON_KEYCODES := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
+
 # ---------------------------------------------------------------------------
-# 靜態輔助
+# 版面色
 # ---------------------------------------------------------------------------
-static func cell_center_px(lane: int, col: int, row: int) -> Vector2:
-	return Vector2(
-		GRID_X + (float(col) + 0.5) * TILE,
-		float(LANE_Y[lane]) + (float(row) + 0.5) * TILE
-	)
+const COL_BG := Color("#0b1020")
+const COL_PANEL := Color("#131b2e")
+const COL_PANEL_LIGHT := Color("#1c2942")
+const COL_PANEL_HI := Color("#26375a")
+const COL_BORDER := Color("#2c3b5e")
+const COL_TEXT := Color("#e8edf7")
+const COL_MUTED := Color("#8a97b3")
+const COL_GOLD := Color("#ffd166")
+const COL_HP := Color("#ff5d68")
+const COL_GOOD := Color("#7ee787")
+const COL_BAD := Color("#ff6b6b")
+const COL_WARN := Color("#f6a04d")
 
-static func lane_to_px(lane: int, x: float, y: float) -> Vector2:
-	return Vector2(GRID_X + x * TILE, float(LANE_Y[lane]) + y * TILE)
 
-static func grid_rect(lane: int) -> Rect2:
-	return Rect2(GRID_X, float(LANE_Y[lane]), GRID_W, GRID_H)
+# ---------------------------------------------------------------------------
+# 數值 helper（弱型別玩家，避開對 Simulation 內部類別嘅循環依賴）
+# ---------------------------------------------------------------------------
+static func star_stat_multiplier(star: int) -> float:
+	return float(STAR_STAT_MULTIPLIER.get(clampi(star, 1, 3), 1.0))
 
-static func lane_rect(lane: int) -> Rect2:
-	return grid_rect(lane)
+
+static func max_level_for_star(star: int) -> int:
+	return FULL_STAR_MAX_LEVEL if star >= MAX_STARS else BASE_MAX_LEVEL
+
+
+static func tower_level_mod(level: int) -> Dictionary:
+	return TOWER_LEVEL_MODS.get(level, TOWER_LEVEL_MODS[1])
+
+
+static func monster_level_mod(level: int) -> Dictionary:
+	return MONSTER_LEVEL_MODS.get(level, MONSTER_LEVEL_MODS[1])
+
+
+static func tower_upgrade_cost(def: Dictionary, target_level: int) -> int:
+	if not TOWER_UPGRADE_COST_MULT.has(target_level):
+		return -1
+	return int(round(float(def["cost"]) * float(TOWER_UPGRADE_COST_MULT[target_level])))
+
+
+static func monster_upgrade_cost(type: String, target_level: int) -> int:
+	if not MONSTER_UPGRADE_COST_MULT.has(target_level):
+		return -1
+	var def: Dictionary = MONSTERS.get(type, {})
+	if def.is_empty():
+		return -1
+	return int(round(float(def["cost"]) * float(MONSTER_UPGRADE_COST_MULT[target_level])))
+
+
+static func player_card_star(owner, kind: String, type: String) -> int:
+	if owner == null:
+		return 1
+	var stars: Dictionary = owner.tower_stars if kind == "tower" else owner.monster_stars
+	return int(stars.get(type, 1))
+
+
+static func player_max_level(owner, kind: String, type: String) -> int:
+	return max_level_for_star(player_card_star(owner, kind, type))
+
+
+static func tower_damage_of(owner, type: String, level: int) -> float:
+	var def: Dictionary = TOWERS[type]
+	var base: float = float(def["damage"])
+	if base <= 0.0:
+		return 0.0
+	return base * float(tower_level_mod(level)["damage"]) * star_stat_multiplier(player_card_star(owner, "tower", type))
+
+
+static func tower_range_of(type: String, level: int) -> float:
+	return float(TOWERS[type]["range"]) + float(tower_level_mod(level)["range"])
+
+
+static func tower_max_hp_of(owner, type: String, level: int) -> float:
+	return round(float(TOWERS[type]["hp"]) * float(tower_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "tower", type)))
+
+
+static func monster_max_hp_of(owner, type: String, level: int) -> float:
+	return round(float(MONSTERS[type]["hp"]) * float(monster_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "monster", type)))
+
+
+static func monster_armor_of(type: String, level: int) -> float:
+	return float(MONSTERS[type]["armor"]) + float(monster_level_mod(level)["armor"])
+
+
+static func monster_speed_of(type: String, level: int) -> float:
+	return float(MONSTERS[type]["speed"]) * float(monster_level_mod(level)["speed"])
+
+
+static func faction_index(id: String) -> int:
+	for f in FACTIONS:
+		if f["id"] == id:
+			return int(f["index"])
+	return 0
+
+
+static func faction_name(id: String) -> String:
+	for f in FACTIONS:
+		if f["id"] == id:
+			return str(f["name"])
+	return "?"
+
+
+static func faction_color(id: String) -> Color:
+	for f in FACTIONS:
+		if f["id"] == id:
+			return f["color"]
+	return Color.WHITE
+
+
+static func next_index(index: int) -> int:
+	return (index + 1) % FACTIONS.size()
+
+
+# ---------------------------------------------------------------------------
+# 棋盤 helper
+# ---------------------------------------------------------------------------
+static func grid_idx(col: int, row: int) -> int:
+	return row * COLS + col
+
+
+static func in_bounds(col: int, row: int) -> bool:
+	return col >= 0 and col < COLS and row >= 0 and row < ROWS
+
 
 static func is_no_build(col: int, row: int) -> bool:
-	if col < 0 or col >= COLS or row < 0 or row >= ROWS:
-		return false
-	return (col <= 1 or col >= COLS - 2) and (row == 2 or row == 3)
+	return (col < 2 or col > COLS - 3) and absi(row - ENTRY.y) <= 1
 
-static func tower_damage(type_key: String, level: int) -> float:
-	var base: float = float(TOWERS[type_key]["damage"])
-	return base * pow(UPGRADE_DAMAGE_MULT, float(level - 1))
 
-static func tower_max_hp(type_key: String, level: int) -> float:
-	var base: float = float(TOWERS[type_key]["hp"])
-	return round(base * pow(UPGRADE_HP_MULT, float(level - 1)))
+# ---------------------------------------------------------------------------
+# AI 模板
+# ---------------------------------------------------------------------------
+static func template_for(difficulty: String) -> Array:
+	if difficulty == "easy":
+		return scatter_cells()
+	if difficulty == "normal":
+		return s_fold_cells()
+	return zigzag_cells()
 
-static func tower_range(type_key: String, level: int) -> float:
-	var base: float = float(TOWERS[type_key]["range"])
-	return base + UPGRADE_RANGE_BONUS * float(level - 1)
 
-static func tower_interval(type_key: String) -> float:
-	return float(TOWERS[type_key]["interval"])
-
-static func tower_splash(type_key: String) -> float:
-	return float(TOWERS[type_key]["splash"])
-
-static func tower_slow_pct(type_key: String) -> float:
-	return float(TOWERS[type_key]["slow_pct"])
-
-static func tower_slow_dur(type_key: String) -> float:
-	return float(TOWERS[type_key]["slow_dur"])
-
-static func tower_detect(type_key: String) -> float:
-	return float(TOWERS[type_key]["detect"])
-
-static func tower_upgrade_cost(type_key: String) -> int:
-	return int(TOWERS[type_key]["upgrade_cost"])
-
-static func tower_sell_value(type_key: String) -> int:
-	return int(floor(float(TOWERS[type_key]["cost"]) * SELL_REFUND))
-
-static func error_text(code: String) -> String:
-	return String(ERROR_TEXT.get(code, code))
-
-static func format_time(seconds: float) -> String:
-	var total: int = int(floor(maxf(0.0, seconds)))
-	return "%02d:%02d" % [total / 60, total % 60]
-
-static func template_cells(template_key: String) -> Array:
+static func scatter_cells() -> Array:
 	var cells: Array = []
-	if template_key == "scatter":
-		for col in range(3, COLS - 2, 3):
-			cells.append(Vector2i(col, 1))
-			cells.append(Vector2i(col, 4))
-	elif template_key == "s_fold":
-		var walls := [4, 8, 12, 16, 20]
-		var gaps := [1, 4, 1, 4, 1]
-		var row_order := [3, 2, 1, 4, 0, 5]
-		for i in walls.size():
-			var col: int = walls[i]
-			var gap: int = gaps[i]
-			for row in row_order:
-				if row == gap:
-					continue
-				if is_no_build(col, row):
-					continue
-				cells.append(Vector2i(col, row))
+	var col: int = 2
+	while col < COLS - 2:
+		cells.append(Vector2i(col, 6))
+		cells.append(Vector2i(col, 8))
+		col += 3
 	return cells
 
-## 俾測試／模擬工具用：玩家都由 AI 策略操作。
-static func bot_policy_for(difficulty_key: String) -> Dictionary:
-	return BOT_POLICIES.get(difficulty_key, BOT_POLICIES["normal"])
+
+static func s_fold_cells() -> Array:
+	var cells: Array = []
+	var walls := [4, 8, 12, 16, 20]
+	for i in range(walls.size()):
+		var col: int = walls[i]
+		var gap: int = 2 if i % 2 == 0 else ROWS - 3
+		for row in range(ROWS):
+			if row == gap:
+				continue
+			cells.append(Vector2i(col, row))
+	return cells
+
+
+static func comb_teeth_cells() -> Array:
+	var cells: Array = []
+	var i: int = 0
+	var col: int = 3
+	while col < COLS - 3:
+		var rows: Array = [0, 1, 2, 3, 4] if i % 2 == 0 else [ROWS - 1, ROWS - 2, ROWS - 3, ROWS - 4, ROWS - 5]
+		for row in rows:
+			cells.append(Vector2i(col, int(row)))
+		i += 1
+		col += 3
+	return cells
+
+
+static func zigzag_cells() -> Array:
+	var cells: Array = []
+	var rows := [4, 9]
+	for i in range(rows.size()):
+		var row: int = rows[i]
+		var gap: int = 3 if i == 0 else COLS - 4
+		var cols: Array = []
+		for col in range(2, COLS - 2):
+			cols.append(col)
+		if i == 0:
+			cols.reverse()
+		for col in cols:
+			if int(col) == gap:
+				continue
+			cells.append(Vector2i(int(col), row))
+	return cells
+
+
+static func template_cells(template_name: String) -> Array:
+	match template_name:
+		"scatter":
+			return scatter_cells()
+		"s_fold":
+			return s_fold_cells()
+		"comb_teeth":
+			return comb_teeth_cells()
+		"zigzag":
+			return zigzag_cells()
+	return []
+
+
+# ---------------------------------------------------------------------------
+# 文字
+# ---------------------------------------------------------------------------
+static func stars_text(star: int) -> String:
+	return "★".repeat(clampi(star, 1, MAX_STARS))
+
+
+static func action_message(reason: String) -> String:
+	return str(ACTION_MESSAGES.get(reason, "操作失敗"))
+
+
+static func tower_tip(type: String, star: int = 1) -> Array:
+	var def: Dictionary = TOWERS[type]
+	var lines: Array = []
+	lines.append("%s · %d 金" % [def["name"], int(def["cost"])])
+	if float(def.get("damage", 0.0)) > 0.0:
+		lines.append("傷害 %s ／ %ss · 射程 %s 格" % [
+			_num(float(def["damage"])), _num(float(def["interval"])), _num(float(def["range"])),
+		])
+	else:
+		lines.append("不攻擊")
+	lines.append("%s · 局內最高 Lv%d" % [stars_text(star), max_level_for_star(star)])
+	var special: Array = []
+	if def.has("splash"):
+		special.append("濺射 %s 格" % _num(float(def["splash"])))
+	if def.has("slow"):
+		var slow: Dictionary = def["slow"]
+		special.append("減速 %d%% · %ss" % [int(round(float(slow["pct"]) * 100.0)), _num(float(slow["duration"]))])
+	if def.has("detection"):
+		special.append("反隱 %s 格" % _num(float(def["detection"])))
+	if def.has("chain"):
+		special.append("連鎖 %d 個目標" % int(def["chain"]))
+	if def.has("poison"):
+		var poison: Dictionary = def["poison"]
+		special.append("中毒 %s/秒 · %ss" % [_num(float(poison["dps"])), _num(float(poison["duration"]))])
+	if bool(def.get("aoe", false)):
+		special.append("範圍傷害")
+	if def.has("targets"):
+		special.append("同時攻擊 %d 個目標" % int(def["targets"]))
+	if def.has("buff"):
+		special.append("周圍塔攻速 +%d%%" % int(round(float(def["buff"]["interval_pct"]) * 100.0)))
+	if def.has("shred"):
+		special.append("周圍敵人護甲 −%s" % _num(float(def["shred"]["armor"])))
+	if def.has("income_bonus"):
+		special.append("每次結算 +%d 金" % int(def["income_bonus"]))
+	if str(def.get("targeting", "")) == "strongest":
+		special.append("優先攻擊最高 HP 目標")
+	if special.is_empty():
+		special.append("單體攻擊，優先打最接近出口嘅怪")
+	lines.append(" · ".join(special))
+	return lines
+
+
+static func monster_tip(type: String, level: int, max_level: int, star: int, upgrade_cost: int) -> Array:
+	var def: Dictionary = MONSTERS[type]
+	var lines: Array = []
+	lines.append("%s · 造價 %d 金 · %s" % [def["name"], int(def["cost"]), stars_text(star)])
+	lines.append("收入 +%d（每 20 秒結算）" % int(def["income_gain"]))
+	lines.append("%s HP · 速度 %s 格／s · 裝甲 %s" % [
+		_num(float(def["hp"])), _num(float(def["speed"])), _num(float(def["armor"])),
+	])
+	lines.append("擊殺賞金 %d · 漏怪 −%d 生命" % [int(def["bounty"]), int(def["leak_damage"])])
+	if level < max_level and upgrade_cost >= 0:
+		lines.append("局內 Lv%d／%d · 升級 %d 金（點中央「＋」）" % [level, max_level, upgrade_cost])
+	else:
+		lines.append("局內 Lv%d／%d（已滿級）" % [level, max_level])
+	for trait_id in def["traits"]:
+		if TRAIT_TEXT.has(trait_id):
+			lines.append(str(TRAIT_TEXT[trait_id]))
+	return lines
+
+
+static func _num(value: float) -> String:
+	if is_equal_approx(value, round(value)):
+		return str(int(round(value)))
+	return String.num(value, 2)

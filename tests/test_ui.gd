@@ -1,11 +1,12 @@
 extends SceneTree
 
-## Headless UI 流程測試：載入 main.gd，模擬滑鼠／鍵盤操作，覆蓋 menu、教學、
-## 起塔、升級、賣塔、出兵、速度、暫停、說明、結算、重開同設定持久化。
+## Headless UI 流程測試（v0.3 line-td 玩法）：
+## 主選單 → 揀選牌組 → 對戰（起塔／升級／賣塔／派怪／升級怪／熱圖／格線／暫停／說明／切賽道）
+## → 淘汰結算／觀戰／再嚟一場 → 卡牌收藏（開箱／升星）。全部經 _gui_input／_unhandled_key_input。
 
 var failures: int = 0
 var checks: int = 0
-const TEST_SETTINGS := "user://test_ui_settings.cfg"
+const TEST_PROFILE := "user://test_ui_profile.json"
 
 
 func _check(cond: bool, msg: String) -> void:
@@ -47,278 +48,430 @@ func _center(rect: Rect2) -> Vector2:
 	return rect.position + rect.size * 0.5
 
 
+func _cell_pos(col: int, row: int) -> Vector2:
+	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
+
+
+func _find_cell(sim, lane: int, actor_id: String, start_col: int = 4) -> Vector2i:
+	for col in range(start_col, GameData.COLS - 2):
+		for row in range(3, GameData.ROWS):
+			var res: Dictionary = sim.can_place(sim.state.lanes[lane], actor_id, col, row)
+			if bool(res.get("ok", false)):
+				return Vector2i(col, row)
+	return Vector2i(-1, -1)
+
+
+func _free_cell(sim, lane: int, start_col: int = 4) -> Vector2i:
+	for col in range(start_col, GameData.COLS - 2):
+		for row in range(GameData.ROWS):
+			if sim.state.lanes[lane].blocked[GameData.grid_idx(col, row)] == 0:
+				return Vector2i(col, row)
+	return Vector2i(-1, -1)
+
+
 func _run() -> void:
-	if FileAccess.file_exists(TEST_SETTINGS):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
+	if FileAccess.file_exists(TEST_PROFILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROFILE))
 	var main = load("res://scripts/main.gd").new()
-	main.settings_path = TEST_SETTINGS
+	main.profile_path = TEST_PROFILE
+	main.fixed_seed = 424242
+	main.chest_rng = Mulberry32.new(1)
 	get_root().add_child(main)
 	await process_frame
 
-	# --- Menu 初始狀態 ---
-	_check(main.screen == 0, "初始喺主選單")
-	_check(main.difficulty_key == "normal", "預設難度 normal")
+	# --- 主選單 ---
+	_check(main.screen == main.SCREEN_MENU, "初始喺主選單")
 	_check(main.overlay == "", "主選單冇 overlay")
-	_check(main.sfx != null, "sfx 節點存在")
-	_check(main.sfx.available == false, "headless 下音效安全停用")
-	_check(main.motes.size() == 36, "背景光點初始化")
+	_check(main.sim == null, "主選單未有 sim")
+	_check(main.meta != null and main.meta.chests() == 0, "新 profile：0 寶箱")
+	_check(main.sfx != null and main.sfx.available == false, "headless 音效安全停用")
+	_check(main.motes.size() == 40, "背景光點初始化")
+	_check(main.font != null, "字型已載入")
 
-	# --- 難度選擇：滑鼠 + 鍵盤 ---
-	_click(main, _center(main._menu_diff_rect(0)))
-	_check(main.difficulty_key == "easy", "撳難度卡 0 → easy")
-	_key(main, KEY_2)
-	_check(main.difficulty_key == "normal", "鍵 2 → normal")
-	_key(main, KEY_3)
-	_check(main.difficulty_key == "hard", "鍵 3 → hard")
-	_click(main, _center(main._menu_diff_rect(1)))
-	_check(main.difficulty_key == "normal", "撳難度卡 1 → normal")
-
-	# --- 主選單說明 ---
+	# 主選單說明
 	_click(main, _center(main._menu_help_rect()))
 	_check(main.overlay == "help", "主選單開說明")
-	await process_frame
 	_key(main, KEY_ESCAPE)
 	_check(main.overlay == "", "Esc 關說明")
 	_click(main, _center(main._menu_help_rect()))
 	_click(main, _center(main._help_close_rect()))
-	_check(main.overlay == "", "撳關閉掣關說明")
+	_check(main.overlay == "", "撳閂埋關說明")
 
-	# --- 靜音設定持久化 ---
-	_check(main.muted == false, "預設有聲")
+	# 靜音持久化
+	_check(main.meta.muted == false, "預設有聲")
 	_key(main, KEY_M)
-	_check(main.muted == true, "M 靜音")
-	_check(main.sfx.muted == true, "sfx 同步靜音")
-	var cfg := ConfigFile.new()
-	_check(cfg.load(TEST_SETTINGS) == OK, "設定檔已寫入")
-	_check(bool(cfg.get_value("audio", "muted", false)) == true, "設定檔記錄 muted")
+	_check(main.meta.muted == true and main.sfx.muted == true, "M 靜音同步 meta/sfx")
+	_check(FileAccess.file_exists(TEST_PROFILE), "profile 已寫入")
+	var reloaded = GameMeta.new(TEST_PROFILE)
+	_check(reloaded.muted == true, "靜音已寫入 profile")
 	_key(main, KEY_M)
-	_check(main.muted == false, "再按 M 開聲")
+	_check(main.meta.muted == false, "再按 M 開聲")
 
-	# --- 開始遊戲 → 新手教學 ---
-	_click(main, _center(main._menu_start_rect()))
-	_check(main.screen == 1, "開始遊戲入 battle")
+	# --- 揀選牌組 ---
+	_click(main, _center(main._menu_play_rect()))
+	_check(main.screen == main.SCREEN_DECK, "開始對戰 → 揀選牌組畫面")
+	_check(main.deck_towers.size() == 6 and main.deck_monsters.size() == 6, "預設牌組 6+6")
+	# 移除一張塔 → 未齊 → 撳確認唔開波
+	var first_tid: String = str(main.deck_towers[0])
+	_click(main, _center(main._deck_chosen_tower_rect(0)))
+	_check(main.deck_towers.size() == 5, "撳已選塔移出牌組")
+	_click(main, _center(main._deck_confirm_rect()))
+	_check(main.screen == main.SCREEN_DECK and main.sim == null, "未齊 6+6 唔開波")
+	_check(main.toast_text != "", "有提示 toast")
+	# 由左邊卡池加返
+	var pool_idx: int = GameData.TOWER_ORDER.find(first_tid)
+	_click(main, _center(main._deck_tower_rect(pool_idx)))
+	_check(main.deck_towers.size() == 6, "撳卡池加返入牌組")
+	# 已滿 6 張再撳其他塔 → 失敗
+	var other_tid: String = ""
+	for tid in GameData.TOWER_ORDER:
+		if not main.deck_towers.has(tid):
+			other_tid = str(tid)
+			break
+	if other_tid != "":
+		_click(main, _center(main._deck_tower_rect(GameData.TOWER_ORDER.find(other_tid))))
+		_check(main.deck_towers.size() == 6 and not main.deck_towers.has(other_tid), "滿 6 張唔可以再加")
+	# 怪獸都由左邊加／移
+	var first_mid: String = str(main.deck_monsters[0])
+	_click(main, _center(main._deck_chosen_monster_rect(0)))
+	_check(main.deck_monsters.size() == 5, "移出怪獸")
+	_click(main, _center(main._deck_monster_rect(GameData.MONSTER_ORDER.find(first_mid))))
+	_check(main.deck_monsters.size() == 6, "加返怪獸")
+	# Esc 返主選單
+	_key(main, KEY_ESCAPE)
+	_check(main.screen == main.SCREEN_MENU, "Esc 由牌組返主選單")
+	# Enter 入牌組，Enter 確認開波
+	_key(main, KEY_ENTER)
+	_check(main.screen == main.SCREEN_DECK, "Enter 入牌組")
+	_key(main, KEY_ENTER)
+	_check(main.screen == main.SCREEN_BATTLE, "Enter 確認 → 對戰")
 	_check(main.sim != null, "sim 已建立")
-	_check(main.overlay == "tutorial", "第一次開局彈教學")
-	_check(main.tutorial_step == 0, "教學第 1 頁")
+	_check(main.overlay == "", "對戰冇 overlay")
+	_check(main.active_lane == main.my_lane and main.my_lane == 0, "預設睇自己賽道 0")
+	_check(main.tutorial_active == true and main.tutorial_step == 0, "第一次開局有教學 banner")
+	var sim = main.sim
+	_check(sim.state.players.size() == 4, "四營玩家")
+	_check(str(sim.state.players[0].id) == "crimson", "玩家座位 crimson")
+	_check(str(sim.state.players[1].difficulty) == "normal", "AI 座位 1 普通")
+	_check(str(sim.state.players[2].difficulty) == "hard", "AI 座位 2 困難")
+	_check(str(sim.state.players[3].difficulty) == "easy", "AI 座位 3 簡單")
+	_check(main.log_lines.size() >= 2, "開局有戰報")
 	await process_frame
-	var t0: float = main.sim.sim_time
+	await process_frame
+
+	# --- 教學 banner：唔阻 sim，撳下一步 ---
+	var t0: float = float(main.sim.state.t)
 	main._process(0.5)
-	_check(main.sim.sim_time == t0, "教學 overlay 期間 sim 唔行")
+	_check(float(main.sim.state.t) > t0, "教學期間 sim 照行")
+	# 教學 banner 範圍內撳擊唔會起塔
+	_click(main, _center(main._tutorial_banner_rect()))
+	_check(main.selected_build == "", "撳 banner 唔會揀卡")
 	_click(main, _center(main._tutorial_next_rect()))
-	_check(main.tutorial_step == 1, "教學下一步 → 第 2 頁")
+	_check(main.tutorial_step == 1, "教學下一步 → 2")
 	_click(main, _center(main._tutorial_next_rect()))
-	_check(main.tutorial_step == 2, "教學下一步 → 第 3 頁")
+	_check(main.tutorial_step == 2, "教學下一步 → 3")
 	_click(main, _center(main._tutorial_next_rect()))
-	_check(main.overlay == "", "教學完結")
-	_check(main.tutorial_seen == true, "記錄已睇教學")
-	_check(cfg.load(TEST_SETTINGS) == OK and bool(cfg.get_value("progress", "tutorial_seen", false)), "教學狀態持久化")
+	_check(main.tutorial_active == false, "教學完成")
+	_check(main.meta.tutorial_seen == true, "記錄已睇教學")
+	_check(GameMeta.new(TEST_PROFILE).tutorial_seen == true, "教學狀態持久化")
 	await process_frame
 
-	# --- _process 行 sim ---
-	main._process(0.5)
-	_check(main.sim.sim_time > 0.4, "battle 時 _process 推進 sim")
-
-	# --- 起塔 ---
-	main.sim.gold[0] = 500
+	# --- 起塔：鍵 Q 揀第一張塔卡，撳合法格 ---
+	var human = main.sim.find_player("crimson")
+	_check(human != null and human.alive, "玩家存在且生存")
+	var gold0: int = int(human.gold)
 	_key(main, KEY_Q)
-	_check(main.selected_build == "arrow", "Q 揀箭塔")
-	var build_cell := Vector2i(4, 1)
-	_motion(main, GameData.cell_center_px(0, build_cell.x, build_cell.y))
-	await process_frame
-	_check(main._tooltip_lines().size() >= 2, "起塔預覽格有 tooltip")
-	_click(main, GameData.cell_center_px(0, build_cell.x, build_cell.y))
-	_check(main.sim.towers[0].size() == 1, "撳格仔起到箭塔")
-	_check(main.sim.towers[0][0].type_key == "arrow", "起嘅係箭塔")
-	_check(main.selected_build == "arrow", "起完保持起塔模式（可連續起）")
-	_check(main.sim.gold[0] == 460, "起塔扣 40 金")
+	_check(main.selected_build == str(human.tower_cards[0]), "Q 揀第一張塔卡")
+	_check(main.selected_tower_id == -1, "揀塔卡會清塔選取")
+	# 對面賽道撳格 → 提示要返自己賽道，唔會起塔
+	_click(main, _center(main._faction_rect(1)))
+	_check(main.active_lane == 1, "撳頭像切去賽道 1")
+	var cell_other: Vector2i = _free_cell(main.sim, 1, 4)
+	var enemy_towers0: int = _tower_count(main.sim, 1)
+	_click(main, _cell_pos(cell_other.x, cell_other.y))
+	_check(_tower_count(main.sim, 1) == enemy_towers0, "對手賽道唔可以起塔")
+	_check(main.toast_text != "", "有提示")
+	# 切返賽道 0（小地圖）
+	_click(main, _center(main.battle_view.minimap_cell_rect(main._minimap_rect(), 0)))
+	_check(main.active_lane == 0, "撳小地圖切返賽道 0")
+	var cell0: Vector2i = _find_cell(main.sim, 0, "crimson")
+	_check(cell0.x >= 0, "搵到合法起塔格")
+	if cell0.x >= 0:
+		_click(main, _cell_pos(cell0.x, cell0.y))
+		_check(_tower_count(main.sim, 0) == 1, "撳格起到第一座塔")
+		_check(int(human.gold) < gold0, "起塔扣金")
+		_check(main.selected_build == str(human.tower_cards[0]), "起完塔保持揀卡方便連起")
+		var tw = main._tower_at(0, cell0.x, cell0.y)
+		_check(tw != null and tw.type == str(human.tower_cards[0]), "格上有正確塔")
+		# 同格再撳 → 揀塔唔會重複起
+		_click(main, _cell_pos(cell0.x, cell0.y))
+		_check(main.selected_tower_id == tw.id, "撳已有塔會揀佢")
+		_check(_tower_count(main.sim, 0) == 1, "唔會重複起塔")
+		# 右掣取消
+		_click(main, _cell_pos(cell0.x, cell0.y), MOUSE_BUTTON_RIGHT)
+		_check(main.selected_tower_id == -1, "右掣取消選取")
 
-	# 唔起得嘅格 → toast
-	var tow_before: int = main.sim.towers[0].size()
-	_click(main, GameData.cell_center_px(0, GameData.COLS - 1, 2))
-	_check(main.sim.towers[0].size() == tow_before, "入口走廊唔可以起塔")
-	_check(main.toast_timer > 0.0, "起塔失敗顯示 toast")
+	# --- 升級（U）＋賣塔（X） ---
+	human.gold = 500
+	if cell0.x >= 0:
+		_click(main, _cell_pos(cell0.x, cell0.y))
+		var tw = main._tower_at(0, cell0.x, cell0.y)
+		_check(main.selected_tower_id == tw.id, "左鍵揀自己座塔")
+		_key(main, KEY_U)
+		_check(tw.level == 2, "U 升級到 Lv2")
+		_check(main.selected_tower_id == tw.id, "升級後保持選取")
+		# 升級過唔賣得
+		_key(main, KEY_X)
+		_check(_tower_count(main.sim, 0) == 1, "Lv2 塔賣唔到")
+		# 再起一座 Lv1 賣
+		_key(main, KEY_Q)
+		var cell1: Vector2i = _find_cell(main.sim, 0, "crimson", cell0.x + 1)
+		human.gold = 500
+		if cell1.x >= 0:
+			_click(main, _cell_pos(cell1.x, cell1.y))
+			_check(_tower_count(main.sim, 0) == 2, "起到第二座塔")
+			var tw1 = main._tower_at(0, cell1.x, cell1.y)
+			if tw1 != null:
+				_click(main, _cell_pos(cell1.x, cell1.y))
+				var g_before: int = int(human.gold)
+				_key(main, KEY_X)
+				_check(_tower_count(main.sim, 0) == 1, "X 賣走 Lv1 塔")
+				_check(int(human.gold) > g_before, "賣塔有退金")
+				_check(main.selected_tower_id == -1, "賣完清選取")
+				_check(_log_has(main, "賣咗"), "戰報有賣塔")
+		# 撳升級掣（滑鼠）
+		_click(main, _cell_pos(cell0.x, cell0.y))
+		human.gold = 500
+		var lv_before: int = tw.level
+		_click(main, _center(main._upgrade_rect()))
+		_check(tw.level == lv_before + 1, "撳升級掣升級")
+		# 選對手塔（如果 AI 起到）唔可以升級
+		# 取消選取：Esc 一次清選取（唔會暫停）
+		_key(main, KEY_ESCAPE)
+		_check(main.selected_tower_id == -1 and main.overlay == "", "Esc 清選取但唔暫停")
 
-	# 右鍵取消起塔模式
-	_click(main, Vector2(640, 500), MOUSE_BUTTON_RIGHT)
-	_check(main.selected_build == "", "右鍵取消起塔模式")
-
-	# --- 揀塔 / 升級 / 唔可賣已升級塔 ---
-	_click(main, GameData.cell_center_px(0, build_cell.x, build_cell.y))
-	_check(main.selected_tower_id == main.sim.towers[0][0].id, "撳塔揀中佢")
-	var tw = main._selected_tower()
-	_check(tw != null, "_selected_tower 回傳塔")
-	var gold_before_up: int = int(main.sim.gold[0])
-	_key(main, KEY_U)
-	_check(tw.level == 2, "U 升級到 Lv.2")
-	_check(int(main.sim.gold[0]) == gold_before_up - 72, "升級扣 72 金")
-	_key(main, KEY_U)
-	_check(tw.level == 2 and main.toast_timer > 0.0, "滿級再升 → toast 錯誤")
-	_key(main, KEY_X)
-	_check(main.sim.towers[0].size() == 1 and main.toast_timer > 0.0, "Lv.2 塔唔可以賣")
-	await process_frame
-
-	# --- 起第二座 Lv.1 塔再賣 ---
-	_key(main, KEY_W)
-	_check(main.selected_build == "cannon", "W 揀炮塔")
-	_check(main.selected_tower_id == -1, "揀塔卡會清塔選擇")
-	# 用炮塔太貴，改用箭塔
-	_key(main, KEY_Q)
-	_click(main, GameData.cell_center_px(0, 4, 4))
-	_check(main.sim.towers[0].size() == 2, "起到第二座塔")
-	_click(main, GameData.cell_center_px(0, 4, 4))
-	_key(main, KEY_Q)
-	_click(main, Vector2(640, 500), MOUSE_BUTTON_RIGHT)
-	_click(main, GameData.cell_center_px(0, 4, 4))
-	_check(main.selected_tower_id == main.sim.towers[0][1].id, "揀中第二座塔")
-	var gold_before_sell: int = int(main.sim.gold[0])
-	_key(main, KEY_X)
-	_check(main.sim.towers[0].size() == 1, "X 賣走 Lv.1 塔")
-	_check(main.selected_tower_id == -1, "賣塔後清選擇")
-	_check(int(main.sim.gold[0]) == gold_before_sell + 20, "賣塔退 50%（+20）")
-	_check(main.sim.get_tower_at(0, 4, 4) == null, "賣走格仔變空")
-
-	# --- 出兵 ---
-	main.sim.gold[0] = 500
-	var income0: int = int(main.sim.income[0])
-	var sent0: int = int(main.sim.monsters_sent[0])
+	# --- 派怪（鍵 1）＋升級怪（撳 +） ---
+	human.gold = 500
+	var mtype: String = str(human.monster_cards[0])
+	var income0: int = int(main.sim.income_per_tick(human))
+	var monsters0: int = _monster_count(main.sim, "crimson")
 	_key(main, KEY_1)
-	_check(int(main.sim.monsters_sent[0]) == sent0 + 1, "鍵 1 派出小兵")
-	_check(int(main.sim.income[0]) == income0 + 1, "出兵永久 +1 收入")
-	_check(main.sim.total_creeps_in_lane(1) >= 1, "怪出現喺對手防線")
-	_click(main, _center(main._send_card_rects()[1]))
-	_check(int(main.sim.monsters_sent[0]) == sent0 + 2, "撳出兵卡派疾行兵")
-	_check(int(main.sim.income[0]) == income0 + 3, "疾行兵 +2 收入")
-	await process_frame
-	main.sim.gold[0] = 0
-	_key(main, KEY_5)
-	_check(int(main.sim.monsters_sent[0]) == sent0 + 2, "唔夠金唔出兵")
-	_check(main.toast_timer > 0.0, "唔夠金有 toast")
-	main.sim.gold[0] = 500
+	_check(_monster_count(main.sim, "crimson") == monsters0 + 1, "鍵 1 派到怪")
+	_check(int(main.sim.income_per_tick(human)) > income0, "派怪增加收入")
+	var target_lane: int = int(main.sim.target_lane_index("crimson"))
+	_check(target_lane == 1, "派怪目標係順時針下一個（1）")
+	var lv0: int = int(human.monster_levels.get(mtype, 1))
+	human.gold = 500
+	_click(main, _center(main._monster_plus_rect(0)))
+	_check(int(human.monster_levels.get(mtype, 1)) == lv0 + 1, "撳 + 升級怪獸")
+	# 撳怪獸卡身 → 派怪
+	monsters0 = _monster_count(main.sim, "crimson")
+	_click(main, _center(main._monster_card_rect(0)))
+	_check(_monster_count(main.sim, "crimson") == monsters0 + 1, "撳怪獸卡派怪")
+	# 撳塔卡揀卡
+	_click(main, _center(main._tower_card_rect(1)))
+	_check(main.selected_build == str(human.tower_cards[1]), "撳塔卡揀卡")
+	_key(main, KEY_ESCAPE)
 
-	# --- 速度 ---
-	_check(main.speed_index == 0, "初始 1x")
-	_click(main, _center(main._speed_btn_rect()))
-	_check(main.speed_index == 1, "撳速度掣 → 2x")
-	_key(main, KEY_TAB)
-	_check(main.speed_index == 2, "Tab → 3x")
-	_key(main, KEY_TAB)
-	_check(main.speed_index == 0, "Tab 循環返 1x")
-
-	# --- 暫停 ---
+	# --- 熱圖／格線／暫停／說明 ---
+	_key(main, KEY_F3)
+	_check(main.show_heat == true, "F3 開熱圖")
+	_key(main, KEY_F3)
+	_check(main.show_heat == false, "F3 關熱圖")
+	_key(main, KEY_G)
+	_check(main.show_grid == true, "G 開格線")
+	_key(main, KEY_G)
 	_key(main, KEY_SPACE)
 	_check(main.overlay == "pause", "Space 暫停")
-	await process_frame
-	var t_pause: float = main.sim.sim_time
+	var t_pause: float = float(main.sim.state.t)
 	main._process(0.5)
-	_check(main.sim.sim_time == t_pause, "暫停時 sim 停行")
+	_check(float(main.sim.state.t) == t_pause, "暫停期間 sim 唔行")
+	# 暫停 → 說明 → 返回暫停 → 繼續
 	_click(main, _center(main._pause_help_rect()))
-	_check(main.overlay == "help" and main.help_from_pause, "暫停中開說明")
-	await process_frame
-	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "help" and main.help_from_pause, "暫停開說明")
+	_click(main, _center(main._help_close_rect()))
 	_check(main.overlay == "pause", "關說明返暫停")
 	_click(main, _center(main._pause_resume_rect()))
-	_check(main.overlay == "", "繼續遊戲")
-	_key(main, KEY_ESCAPE)
-	_check(main.overlay == "pause", "冇選嘢時 Esc 暫停")
-	_key(main, KEY_ESCAPE)
-	_check(main.overlay == "", "再 Esc 繼續")
+	_check(main.overlay == "", "撳繼續解除暫停")
+	main._process(0.5)
+	_check(float(main.sim.state.t) > t_pause, "繼續後 sim 再行")
+	_key(main, KEY_H)
+	_check(main.overlay == "help", "H 開說明")
+	_key(main, KEY_H)
+	_check(main.overlay == "", "H 關說明")
+	await process_frame
 
-	# --- 暫停 → 重新開始 ---
+	# --- 教學自動推進（起塔／派怪） ---
+	main.tutorial_active = true
+	main.tutorial_step = 0
+	human.gold = 500
+	_key(main, KEY_Q)
+	var cell2: Vector2i = _find_cell(main.sim, 0, "crimson", 12)
+	if cell2.x >= 0:
+		_click(main, _cell_pos(cell2.x, cell2.y))
+		_check(main.tutorial_step == 1, "起塔自動推進教學到 step 1")
+	_key(main, KEY_1)
+	_check(main.tutorial_step == 2, "派怪自動推進教學到 step 2")
+	_click(main, _center(main._tutorial_skip_rect()))
+	_check(main.tutorial_active == false, "略過教學")
+	# 錯誤操作提示（唔夠金）
+	human.gold = 0
+	_key(main, KEY_W)
+	var cell3: Vector2i = _find_cell(main.sim, 0, "crimson", 16)
+	if cell3.x >= 0:
+		main.selected_build = str(human.tower_cards[0])
+		var towers_before: int = _tower_count(main.sim, 0)
+		_click(main, _cell_pos(cell3.x, cell3.y))
+		_check(_tower_count(main.sim, 0) == towers_before, "唔夠金起唔到塔")
+		_check(main.toast_text != "", "唔夠金有 toast")
+	main.selected_build = ""
+	await process_frame
+
+	# --- 被淘汰 → 結算 → 觀戰 ---
+	human.hp = 0.0
+	human.alive = false
+	main._process(1.0 / 30.0)
+	_check(main.overlay == "result", "玩家淘汰彈結算")
+	_check(main.last_result_title == "你被淘汰", "結算標題：你被淘汰")
+	_check(main.last_result_rank >= 2, "淘汰名次 >= 2")
+	_check(main.result_awarded == true, "結算發寶箱一次")
+	_check(main.meta.chests() == 1, "寶箱 +1")
+	_check(main.last_result_chest == 1, "結算顯示寶箱 +1")
+	var t_res: float = float(main.sim.state.t)
+	main._process(0.5)
+	_check(float(main.sim.state.t) == t_res, "結算 overlay 期間 sim 唔行")
+	await process_frame
+	await process_frame
+	# 觀戰
+	if main._result_watch_available():
+		_click(main, _center(main._result_watch_rect()))
+		_check(main.overlay == "" and main.watching == true, "撳觀戰入觀戰模式")
+		main._process(1.0)
+		_check(float(main.sim.state.t) > t_res, "觀戰期間 sim 行")
+		_check(main.overlay == "" or main.overlay == "result", "觀戰唔會再彈淘汰結算")
+	else:
+		_check(false, "觀戰掣應該可用（sim 仲 running）")
+	# 觀戰到結束 → 結算（唔會重複發寶箱）
+	main.sim.state.status = "ended"
+	main.sim.state.winner = "azure"
+	main._process(1.0 / 30.0)
+	_check(main.overlay == "result", "打完彈最終結算")
+	_check(main.last_result_chest == 0, "唔會重複發寶箱")
+	_check(main.meta.chests() == 1, "寶箱數不變")
+	_check(main.last_result_title == "對戰結束", "已淘汰但打完：對戰結束")
+	# 再嚟一場（Enter）
+	_key(main, KEY_ENTER)
+	_check(main.screen == main.SCREEN_BATTLE and main.overlay == "", "Enter 再嚟一場")
+	_check(main.tutorial_active == false, "第二場唔再彈教學")
+	_check(main.meta.chests() == 1, "重開唔影響寶箱")
+	_check(main.sim.state.status == "running", "新一場 running")
+	# 暫停 → 重開
 	_key(main, KEY_SPACE)
 	_click(main, _center(main._pause_restart_rect()))
-	_check(main.overlay == "", "重新開始後冇 overlay")
-	_check(main.sim.sim_time < 0.5, "重新開始 sim 時間重置")
-	_check(main.sim.towers[0].is_empty(), "重新開始清空塔")
-	_check(main.tutorial_seen and main.overlay != "tutorial", "睇過教學唔再彈")
-
-	# --- Hover / tooltip ---
-	_motion(main, _center(main._tower_card_rects()[0]))
-	_check(main.hover_cell.x == -1, "撳底部卡片唔會命中格仔")
-	var tip: Array = main._tooltip_lines()
-	_check(tip.size() >= 3, "hover 塔卡有 tooltip")
-	_motion(main, GameData.cell_center_px(0, 5, 2))
-	_check(main.hover_cell == Vector3i(0, 5, 2), "hover 格仔座標正確")
-
-	# --- 結算畫面 ---
-	main.sim.gold[0] = 500
-	_key(main, KEY_Q)
-	_click(main, GameData.cell_center_px(0, 5, 1))
-	_click(main, Vector2(640, 500), MOUSE_BUTTON_RIGHT)
-	main.sim.game_over = true
-	main.sim.winner = Simulation.SIDE_PLAYER
-	main.sim.win_reason = "base"
-	await process_frame
-	_click(main, _center(main._result_menu_rect()))
-	_check(main.screen == 0 and main.sim == null, "結算撳返回主選單")
-	_check(main.overlay == "", "返主選單清 overlay")
-
-	# --- 再由選單開局 → 結算 → 再嚟一局 ---
-	main.settings_path = TEST_SETTINGS
-	_click(main, _center(main._menu_diff_rect(2)))
-	_check(main.difficulty_key == "hard", "揀困難")
-	_click(main, _center(main._menu_start_rect()))
-	_check(main.screen == 1 and main.difficulty_key == "hard", "困難開局")
-	_check(main.overlay == "", "已睇教學直接開波")
-	main.sim.game_over = true
-	main.sim.winner = Simulation.SIDE_AI
-	main.sim.win_reason = "timeout"
-	await process_frame
-	_click(main, _center(main._result_rematch_rect()))
-	_check(main.screen == 1 and main.sim != null and not main.sim.game_over, "再嚟一局重開")
-	_check(main.difficulty_key == "hard", "重賽保持難度")
-
-	# 結算鍵盤：Esc 返主選單
-	main.sim.game_over = true
-	main.sim.winner = Simulation.GAME_OVER_DRAW
-	main.sim.win_reason = "timeout"
-	await process_frame
-	_key(main, KEY_ESCAPE)
-	_check(main.screen == 0, "結算 Esc 返主選單")
-
-	# --- 暫停選單 → 返回主選單 ---
-	_click(main, _center(main._menu_start_rect()))
+	_check(main.overlay == "" and main.sim.state.status == "running", "暫停撳重新開始")
+	# 暫停 → 返主選單
 	_key(main, KEY_SPACE)
 	_click(main, _center(main._pause_menu_rect()))
-	_check(main.screen == 0 and main.sim == null, "暫停返回主選單")
+	_check(main.screen == main.SCREEN_MENU and main.sim == null, "暫停撳返主選單")
 
-	# --- 純 helper ---
-	_check(main._diff_policy_summary("normal").length() > 0, "難度摘要文字")
-	_check(main._wrap_text("測試文字測試文字測試文字", 40.0, 12).size() > 1, "文字自動換行")
-	main.sim = Simulation.new()
-	main.sim.new_game("normal", 7, "", true)
-	main.sim.base_hp[0] = 30
-	main.sim.base_hp[1] = 20
-	_check(main._timeout_detail() == "基地血量", "和局比較：基地血量")
-	main.sim.base_hp[1] = 30
-	main.sim.kills[0] = 5
-	main.sim.kills[1] = 2
-	_check(main._timeout_detail() == "擊殺數", "和局比較：擊殺數")
-	main.sim.kills[1] = 5
-	main.sim.income[0] = 20
-	main.sim.income[1] = 10
-	_check(main._timeout_detail() == "收入", "和局比較：收入")
-	main.sim.income[1] = 20
-	_check(main._timeout_detail() == "", "完全平手")
-
-	# --- 靜音持久化：重新載入 ---
-	main.muted = true
-	main._save_settings()
-	var main2 = load("res://scripts/main.gd").new()
-	main2.settings_path = TEST_SETTINGS
-	get_root().add_child(main2)
+	# --- 卡牌收藏：開箱／升星 ---
+	_key(main, KEY_C)
+	_check(main.screen == main.SCREEN_COLLECTION, "C 入卡牌收藏")
 	await process_frame
-	_check(main2.muted == true, "新實例載入 muted 設定")
-	_check(main2.tutorial_seen == true, "新實例載入教學設定")
-	main2.queue_free()
-
+	await process_frame
+	_click(main, _center(main._collection_open_rect()))
+	_check(main.collection_reveal.size() == 3, "開箱抽 3 張")
+	_check(main.meta.chests() == 0, "開箱扣寶箱")
+	_check(main.toast_text != "", "開箱有 toast")
+	await process_frame
+	# 冇寶箱再開 → 失敗提示
+	_click(main, _center(main._collection_open_rect()))
+	_check(main.meta.chests() == 0, "冇寶箱唔會負數")
+	# 升星：俾夠複製
+	var cid: String = str(GameData.ALL_CARD_IDS[0])
+	main.meta.card_entry(cid)["copies"] = 10
+	var idx: int = GameData.ALL_CARD_IDS.find(cid)
+	_click(main, _center(main._collection_star_rect(idx)))
+	_check(main.meta.get_stars(cid) == 2, "複製夠升 2★")
+	_check(main.meta.get_copies(cid) == 0, "升星扣複製")
+	_check(main.toast_text != "", "升星有 toast")
+	# 未夠複製再撳 → 唔升
+	_click(main, _center(main._collection_star_rect(idx)))
+	_check(main.meta.get_stars(cid) == 2, "複製唔夠唔會升星")
+	# 滿星
+	var cid2: String = str(GameData.ALL_CARD_IDS[GameData.ALL_CARD_IDS.size() - 1])
+	main.meta.card_entry(cid2)["stars"] = 3
+	_click(main, _center(main._collection_star_rect(GameData.ALL_CARD_IDS.find(cid2))))
+	_check(main.meta.get_stars(cid2) == 3, "已滿星撳星掣唔變")
+	await process_frame
+	# 返回主選單（Esc）＋ 主選單 C 再入
+	_key(main, KEY_ESCAPE)
+	_check(main.screen == main.SCREEN_MENU, "Esc 由收藏返主選單")
+	main.meta.add_chests(2)
+	main.meta.save_profile()
 	main.queue_free()
 	await process_frame
-	if FileAccess.file_exists(TEST_SETTINGS):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_SETTINGS))
 
+	# --- 新實例：profile 持久化（教學已睇、靜音、牌組、星數、寶箱） ---
+	var main2 = load("res://scripts/main.gd").new()
+	main2.profile_path = TEST_PROFILE
+	main2.fixed_seed = 424242
+	main2.chest_rng = Mulberry32.new(1)
+	get_root().add_child(main2)
+	await process_frame
+	_check(main2.meta.tutorial_seen == true, "重開仍記得已睇教學")
+	_check(main2.meta.get_stars(cid) == 2, "重開保留星數")
+	_check(main2.meta.chests() == 2, "重開保留寶箱")
+	_check(main2.meta.get_deck().get("tower_cards", []).size() == 6, "重開保留牌組")
+	# 第二次實例開波冇教學 banner
+	_click(main2, _center(main2._menu_play_rect()))
+	_click(main2, _center(main2._deck_confirm_rect()))
+	_check(main2.screen == main2.SCREEN_BATTLE and main2.tutorial_active == false, "已睇教學唔再彈 banner")
+	# 撳說明掣／靜音掣（對戰中）
+	_click(main2, _center(main2._help_btn_rect()))
+	_check(main2.overlay == "help", "對戰撳說明掣開說明")
+	_click(main2, _center(main2._help_close_rect()))
+	_check(main2.overlay == "", "閂埋說明返對戰")
+	var muted_before: bool = main2.meta.muted
+	_click(main2, _center(main2._mute_btn_rect()))
+	_check(main2.meta.muted != muted_before and main2.sfx.muted == main2.meta.muted, "對戰撳靜音掣同步")
+	_click(main2, _center(main2._mute_btn_rect()))
+	# 撳重開掣
+	var t_old: float = float(main2.sim.state.t)
+	_click(main2, _center(main2._restart_btn_rect()))
+	_check(main2.screen == main2.SCREEN_BATTLE and main2.overlay == "", "對戰撳重開掣重開")
+	_check(float(main2.sim.state.t) < t_old + 0.5, "重開 sim 時間歸零")
+	main2.queue_free()
+	await process_frame
+
+	if FileAccess.file_exists(TEST_PROFILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROFILE))
 	if failures == 0:
 		print("UI SMOKE PASSED (%d checks)" % checks)
 		quit(0)
 	else:
-		print("UI SMOKE FAILED (%d/%d checks failed)" % [failures, checks])
+		print("UI SMOKE FAILED: %d / %d checks failed" % [failures, checks])
 		quit(1)
+
+
+func _tower_count(sim, lane: int) -> int:
+	var n: int = 0
+	for tw in sim.state.towers:
+		if tw.lane == lane:
+			n += 1
+	return n
+
+
+func _monster_count(sim, owner_id: String) -> int:
+	var n: int = 0
+	for m in sim.state.monsters:
+		if m.alive and m.owner == owner_id:
+			n += 1
+	return n
+
+
+func _log_has(main, needle: String) -> bool:
+	for line in main.log_lines:
+		if str(line.get("text", "")).find(needle) >= 0:
+			return true
+	return false
