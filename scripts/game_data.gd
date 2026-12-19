@@ -1,25 +1,29 @@
 class_name GameData
 extends RefCounted
-## 靜態遊戲資料：地圖／版面常數、經濟、陣營、12 塔、12 怪、卡牌／星級規則、
+## 靜態遊戲資料：地圖／版面常數、經濟、陣營、12 塔、20 怪（五級）、卡牌／星級規則、
 ## AI 模板同文字。呢個檔案係唯一數值來源（single source of truth）。
 
 # ---------------------------------------------------------------------------
-# 版面（1600×900，跟 line-td 比例：頂欄 56、底欄 172、賽道 26×14×48px）
+# 版面（1600×900；頂欄 44、底欄 136、賽道 26×10×72px；世界 1872 闊可水平捲 272px）
 # ---------------------------------------------------------------------------
 const CANVAS_W := 1600.0
 const CANVAS_H := 900.0
-const TOP_H := 56.0
-const BOTTOM_H := 172.0
-const TILE := 48.0
+const TOP_H := 44.0
+const BOTTOM_H := 136.0
+const TILE := 72.0
 const COLS := 26
-const ROWS := 14
-const LANE_W := 1248.0
-const LANE_H := 672.0
-const LANE_X := 176.0
-const LANE_Y := 56.0
+const ROWS := 10
+const LANE_W := 1872.0
+const LANE_H := 720.0
+const LANE_X := 0.0
+const LANE_Y := 44.0
+const VIEW_W := 1600.0
+const VIEW_H := 720.0
+const SCROLL_MAX := 272.0
+const EDGE_SCROLL_MARGIN := 24.0
 
-const ENTRY := Vector2i(0, 7)
-const EXIT := Vector2i(25, 7)
+const ENTRY := Vector2i(0, 5)
+const EXIT := Vector2i(25, 5)
 const INF := 0xffff
 const CELL_COUNT := COLS * ROWS
 const DIRS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
@@ -32,12 +36,20 @@ const FIXED_DT := 1.0 / 30.0
 const START_GOLD := 150
 const BASE_INCOME := 12
 const INCOME_TICK := 20.0
-const START_HP := 60
+const INCOME_TICK_FAST := 10.0
+const INCOME_FAST_AT := 600.0
+const START_HP := 100
+const MATCH_TIME_LIMIT := 900.0
+const TIME_WARN_AT := 60.0
 const SELL_REFUND := 0.5
-const SAFE_WAVE_INTERVAL := 45.0
+const BASE_WAVE_INTERVAL := 30.0
+const BASE_WAVE_FIRST := 10.0
+const BASE_WAVE_COUNT := 10
+const BASE_WAVE_HP_STEP := 180.0
+const BASE_WAVE_HP_MULT := 1.25
+const BASE_WAVE_BOUNTY_SCALE := 0.5
+const SUMMON_STAGGER := 0.18
 const AI_INTERVAL := 2.0
-const SIEGE_RANGE := 1.5
-const SIEGE_DAMAGE := 15.0
 const SIEGE_INTERVAL := 1.0
 const CHAIN_JUMP_RANGE := 2.2
 const CHAIN_FALLOFF := 0.6
@@ -70,19 +82,51 @@ const STAR_COPY_COST := {2: 10, 3: 20}
 const STAR_STAT_MULTIPLIER := {1: 1.0, 2: 1.15, 3: 1.3}
 const CHESTS_PER_MATCH := 1
 const CARDS_PER_CHEST := 3
+## 寶箱抽卡權重：怪獸用 TIERS[tier]["weight"]（45/27/16/9/3），塔每張固定權重。
+const CHEST_TOWER_WEIGHT := 25
 const BASE_MAX_LEVEL := 3
 const FULL_STAR_MAX_LEVEL := 4
 
+# ---------------------------------------------------------------------------
+# 怪獸五級（木／銅／銀／金／鑽）
+# ---------------------------------------------------------------------------
+const TIER_ORDER := ["wood", "bronze", "silver", "gold", "diamond"]
+const TIERS := {
+	"wood": {
+		"name": "木", "name_en": "Wood", "color": Color("#a3b18a"),
+		"weight": 45, "star_copies": {2: 10, 3: 20},
+	},
+	"bronze": {
+		"name": "銅", "name_en": "Bronze", "color": Color("#c98b5a"),
+		"weight": 27, "star_copies": {2: 10, 3: 20},
+	},
+	"silver": {
+		"name": "銀", "name_en": "Silver", "color": Color("#c7d2e0"),
+		"weight": 16, "star_copies": {2: 8, 3: 16},
+	},
+	"gold": {
+		"name": "金", "name_en": "Gold", "color": Color("#ffd166"),
+		"weight": 9, "star_copies": {2: 6, 3: 12},
+	},
+	"diamond": {
+		"name": "鑽", "name_en": "Diamond", "color": Color("#8be9fd"),
+		"weight": 3, "star_copies": {2: 4, 3: 8},
+	},
+}
+
 const DEFAULT_TOWER_DECK := ["arrow", "cannon", "frost", "watcher", "tesla", "venom"]
-const DEFAULT_MONSTER_DECK := ["grunt", "runner", "brute", "shade", "ram", "shield"]
+const DEFAULT_MONSTER_DECK := ["grunt", "runner", "mossling", "shield", "shade", "ram"]
 
 const TOWER_ORDER := [
 	"arrow", "cannon", "frost", "watcher", "tesla", "venom",
 	"sniper", "flame", "amplifier", "armorBreaker", "vault", "twin",
 ]
 const MONSTER_ORDER := [
-	"grunt", "runner", "brute", "shade", "ram", "shield",
-	"healer", "bomber", "berserker", "colossus", "warlord", "splitter",
+	"swarm", "grunt", "runner", "mossling",
+	"bat", "shield", "shade", "brute",
+	"bomber", "berserker", "healer", "ram",
+	"splitter", "gargoyle", "colossus", "warlord",
+	"assassin", "immortal", "dragon", "titan",
 ]
 const ALL_CARD_IDS := TOWER_ORDER + MONSTER_ORDER
 
@@ -102,146 +146,230 @@ const MONSTER_LEVEL_MODS := {
 }
 
 # ---------------------------------------------------------------------------
-# 防禦塔（12 種）
+# 防禦塔（12 種）；anti_air = 可鎖定飛行怪；冇 anti_air 嘅攻擊塔只打地面
 # ---------------------------------------------------------------------------
 const TOWERS := {
 	"arrow": {
 		"name": "箭塔", "short": "箭", "cost": 40, "hp": 160.0, "damage": 11.0,
-		"interval": 0.7, "range": 3.5, "targeting": "first", "color": Color("#63b3ed"),
-		"desc": "單體輸出，性價比最高，起迷宮主力。",
+		"interval": 0.7, "range": 3.5, "targeting": "first", "anti_air": true,
+		"color": Color("#63b3ed"),
+		"desc": "單體輸出，性價比最高，起迷宮主力；可對空。",
 	},
 	"cannon": {
 		"name": "砲塔", "short": "砲", "cost": 75, "hp": 130.0, "damage": 30.0,
 		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "cluster",
-		"color": Color("#f6a04d"), "desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海。",
+		"anti_air": false, "color": Color("#f6a04d"),
+		"desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海；只打地面。",
 	},
 	"frost": {
 		"name": "冰塔", "short": "冰", "cost": 55, "hp": 110.0, "damage": 6.0,
 		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.4, "duration": 1.6},
-		"targeting": "first", "color": Color("#67e8f9"), "desc": "命中減速 40%，持續 1.6 秒，拖住高速怪。",
+		"targeting": "first", "anti_air": true, "color": Color("#67e8f9"),
+		"desc": "命中減速 40%，持續 1.6 秒，拖住高速怪；可對空。",
 	},
 	"watcher": {
 		"name": "哨塔", "short": "哨", "cost": 50, "hp": 90.0, "damage": 6.0,
 		"interval": 0.8, "range": 4.0, "detection": 3.0, "targeting": "first",
-		"color": Color("#b69cff"), "desc": "反隱 3 格；只有佢可以照出幽影。",
+		"anti_air": true, "color": Color("#b69cff"),
+		"desc": "反隱 3 格；可對空。只有佢可以照出幽影／暗影刺客。",
 	},
 	"tesla": {
 		"name": "電塔", "short": "電", "cost": 85, "hp": 120.0, "damage": 16.0,
 		"interval": 1.1, "range": 3.2, "chain": 2, "targeting": "first",
-		"color": Color("#ffe066"), "desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%。",
+		"anti_air": true, "color": Color("#ffe066"),
+		"desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%；可對空。",
 	},
 	"venom": {
 		"name": "毒塔", "short": "毒", "cost": 60, "hp": 100.0, "damage": 5.0,
 		"interval": 1.0, "range": 3.0, "poison": {"dps": 5.0, "duration": 3.0},
-		"targeting": "first", "color": Color("#86efac"), "desc": "中毒 5/秒持續 3 秒，無視護甲。",
+		"targeting": "first", "anti_air": false, "color": Color("#86efac"),
+		"desc": "中毒 5/秒持續 3 秒，無視護甲；只打地面。",
 	},
 	"sniper": {
 		"name": "狙擊塔", "short": "狙", "cost": 90, "hp": 100.0, "damage": 55.0,
-		"interval": 2.2, "range": 5.5, "targeting": "strongest",
-		"color": Color("#ff8a80"), "desc": "超遠射程，優先打最高 HP 目標。",
+		"interval": 2.2, "range": 5.5, "targeting": "strongest", "anti_air": true,
+		"color": Color("#ff8a80"),
+		"desc": "超遠射程，優先打最高 HP 目標；可對空。",
 	},
 	"flame": {
 		"name": "火焰塔", "short": "焰", "cost": 70, "hp": 120.0, "damage": 4.0,
 		"interval": 0.6, "range": 2.2, "aoe": true, "targeting": "all",
-		"color": Color("#ff7a45"), "desc": "範圍脈衝，同時燒範圍內全部敵人。",
+		"anti_air": false, "color": Color("#ff7a45"),
+		"desc": "範圍脈衝，同時燒範圍內全部地面敵人。",
 	},
 	"amplifier": {
 		"name": "增幅塔", "short": "增", "cost": 75, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 2.5, "buff": {"interval_pct": 0.2, "radius": 2.5},
-		"targeting": "first", "color": Color("#c084fc"), "desc": "周圍塔攻速 +20%，唔疊加。",
+		"targeting": "first", "color": Color("#c084fc"),
+		"desc": "周圍塔攻速 +20%，唔疊加（對所有塔有效）。",
 	},
 	"armorBreaker": {
 		"name": "破甲塔", "short": "破", "cost": 70, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 3.0, "shred": {"armor": 4.0, "radius": 3.0},
-		"targeting": "first", "color": Color("#fb923c"), "desc": "周圍敵人護甲 −4，唔疊加。",
+		"targeting": "first", "ground_only": true, "color": Color("#fb923c"),
+		"desc": "周圍地面敵人護甲 −4，唔疊加；唔影響飛行怪。",
 	},
 	"vault": {
 		"name": "金庫塔", "short": "金", "cost": 75, "hp": 120.0, "damage": 0.0,
 		"interval": 0.0, "range": 0.0, "income_bonus": 5, "targeting": "first",
-		"color": Color("#ffd166"), "desc": "每次收入結算額外 +5 金，升級再 +2。",
+		"color": Color("#ffd166"),
+		"desc": "每次收入結算額外 +5 金，升級再 +2。",
 	},
 	"twin": {
 		"name": "雙管塔", "short": "雙", "cost": 90, "hp": 130.0, "damage": 9.0,
 		"interval": 0.6, "range": 3.2, "targets": 2, "targeting": "first",
-		"color": Color("#7dd3fc"), "desc": "同時攻擊 2 個目標，射速快。",
+		"anti_air": true, "color": Color("#7dd3fc"),
+		"desc": "同時攻擊 2 個目標，射速快；可對空。",
 	},
 }
 
 # ---------------------------------------------------------------------------
-# 怪獸（12 種）
+# 怪獸（20 種，五級）
+# unit_cost × count = 每次派出總價；income_gain 為「每次派出」永久加嘅收入。
 # ---------------------------------------------------------------------------
 const MONSTERS := {
+	# ---- 木 Wood ----
+	"swarm": {
+		"name": "蟲群", "short": "蟲", "tier": "wood", "unit_cost": 3, "count": 12,
+		"income_gain": 3, "hp": 22.0, "armor": 0.0, "speed": 1.7, "bounty": 2,
+		"leak_damage": 1, "traits": [], "color": Color("#a3d977"),
+		"desc": "數量最多、最便宜；清唔切就係血漏。",
+	},
 	"grunt": {
-		"name": "小兵", "short": "兵", "cost": 6, "income_gain": 1, "hp": 45.0,
-		"armor": 0.0, "speed": 1.4, "bounty": 4, "leak_damage": 1, "traits": [],
-		"color": Color("#8fd16a"), "desc": "便宜量產，收入 +1。",
+		"name": "小兵", "short": "兵", "tier": "wood", "unit_cost": 5, "count": 10,
+		"income_gain": 4, "hp": 40.0, "armor": 0.0, "speed": 1.4, "bounty": 3,
+		"leak_damage": 1, "traits": [], "color": Color("#8fd16a"),
+		"desc": "標準基礎怪模板（基礎波用）。",
 	},
 	"runner": {
-		"name": "疾行", "short": "行", "cost": 12, "income_gain": 2, "hp": 55.0,
-		"armor": 0.0, "speed": 2.4, "bounty": 8, "leak_damage": 1, "traits": [],
-		"color": Color("#fbbf24"), "desc": "跑得最快，搶漏怪。",
+		"name": "疾行", "short": "行", "tier": "wood", "unit_cost": 8, "count": 6,
+		"income_gain": 4, "hp": 45.0, "armor": 0.0, "speed": 2.6, "bounty": 5,
+		"leak_damage": 1, "traits": [], "color": Color("#fbbf24"),
+		"desc": "移速高但血防偏少。",
 	},
-	"brute": {
-		"name": "重甲", "short": "甲", "cost": 24, "income_gain": 3, "hp": 200.0,
-		"armor": 3.0, "speed": 1.0, "bounty": 16, "leak_damage": 2, "traits": [],
-		"color": Color("#a78bfa"), "desc": "厚血高甲，漏怪扣 2。",
+	"mossling": {
+		"name": "苔蘚怪", "short": "苔", "tier": "wood", "unit_cost": 9, "count": 5,
+		"income_gain": 4, "hp": 75.0, "armor": 1.0, "speed": 1.0, "bounty": 6,
+		"leak_damage": 1, "traits": ["regen"], "regen": {"hp_per_sec": 3.0},
+		"color": Color("#6f9e4a"),
+		"desc": "每秒回血 3；木階嘅「打唔死」入門版。",
 	},
-	"shade": {
-		"name": "幽影", "short": "影", "cost": 20, "income_gain": 2, "hp": 70.0,
-		"armor": 0.0, "speed": 1.8, "bounty": 13, "leak_damage": 1,
-		"traits": ["invisible"], "color": Color("#94a3b8"), "desc": "隱形，只有哨塔照到。",
-	},
-	"ram": {
-		"name": "破城", "short": "城", "cost": 45, "income_gain": 4, "hp": 320.0,
-		"armor": 2.0, "speed": 0.9, "bounty": 30, "leak_damage": 3,
-		"traits": ["siege"], "color": Color("#e07a5f"), "desc": "拆路徑旁嘅塔，漏怪扣 3。",
+	# ---- 銅 Bronze ----
+	"bat": {
+		"name": "飛蝠", "short": "蝠", "tier": "bronze", "unit_cost": 13, "count": 4,
+		"income_gain": 5, "hp": 55.0, "armor": 0.0, "speed": 1.8, "bounty": 9,
+		"leak_damage": 1, "traits": ["flying"], "color": Color("#7c3aed"),
+		"desc": "飛行：直線飛越，只有對空塔打得到。",
 	},
 	"shield": {
-		"name": "盾衛", "short": "盾", "cost": 30, "income_gain": 3, "hp": 160.0,
-		"armor": 1.0, "speed": 1.2, "bounty": 20, "leak_damage": 2,
-		"traits": ["shield"], "shield": {"amount": 40.0, "interval": 5.0},
-		"color": Color("#38bdf8"), "desc": "護盾每 5 秒回復。",
+		"name": "盾衛", "short": "盾", "tier": "bronze", "unit_cost": 14, "count": 4,
+		"income_gain": 5, "hp": 150.0, "armor": 1.0, "speed": 1.2, "bounty": 10,
+		"leak_damage": 1, "traits": ["shield"], "shield": {"amount": 35.0, "interval": 5.0},
+		"color": Color("#38bdf8"),
+		"desc": "護盾每 5 秒回 35。",
 	},
-	"healer": {
-		"name": "僧侶", "short": "僧", "cost": 35, "income_gain": 3, "hp": 90.0,
-		"armor": 0.0, "speed": 1.3, "bounty": 22, "leak_damage": 2,
-		"traits": ["heal"], "heal": {"amount": 15.0, "interval": 2.0, "radius": 2.0},
-		"color": Color("#fef08a"), "desc": "每 2 秒治療周圍同伴 15。",
+	"shade": {
+		"name": "幽影", "short": "影", "tier": "bronze", "unit_cost": 15, "count": 4,
+		"income_gain": 5, "hp": 70.0, "armor": 0.0, "speed": 1.9, "bounty": 11,
+		"leak_damage": 1, "traits": ["invisible"], "color": Color("#94a3b8"),
+		"desc": "隱身：哨塔 3 格內先照到。",
 	},
+	"brute": {
+		"name": "重甲", "short": "甲", "tier": "bronze", "unit_cost": 16, "count": 3,
+		"income_gain": 4, "hp": 200.0, "armor": 4.0, "speed": 0.9, "bounty": 11,
+		"leak_damage": 2, "traits": [], "color": Color("#a78bfa"),
+		"desc": "高防、移速偏低；前期箭塔打唔入。",
+	},
+	# ---- 銀 Silver ----
 	"bomber": {
-		"name": "自爆兵", "short": "爆", "cost": 26, "income_gain": 3, "hp": 80.0,
-		"armor": 0.0, "speed": 1.6, "bounty": 18, "leak_damage": 2,
-		"traits": ["bomb"], "bomb": {"damage": 40.0, "radius": 1.5},
-		"color": Color("#f87171"), "desc": "死亡時炸傷周圍嘅塔。",
+		"name": "自爆兵", "short": "爆", "tier": "silver", "unit_cost": 20, "count": 4,
+		"income_gain": 7, "hp": 80.0, "armor": 0.0, "speed": 1.6, "bounty": 14,
+		"leak_damage": 2, "traits": ["bomb"], "bomb": {"damage": 40.0, "radius": 1.5},
+		"color": Color("#f87171"),
+		"desc": "死亡時炸周圍塔 40（半徑 1.5 格）。",
 	},
 	"berserker": {
-		"name": "狂戰士", "short": "狂", "cost": 40, "income_gain": 4, "hp": 180.0,
-		"armor": 1.0, "speed": 1.1, "bounty": 28, "leak_damage": 2,
-		"traits": ["berserk"], "berserk": {"hp_pct": 0.5, "speed_pct": 0.5},
-		"color": Color("#fb7185"), "desc": "半血以下加速 50%。",
+		"name": "狂戰士", "short": "狂", "tier": "silver", "unit_cost": 25, "count": 3,
+		"income_gain": 7, "hp": 180.0, "armor": 1.0, "speed": 1.1, "bounty": 17,
+		"leak_damage": 2, "traits": ["berserk"], "berserk": {"hp_pct": 0.5, "speed_pct": 0.5},
+		"color": Color("#fb7185"),
+		"desc": "半血以下加速 50%。",
+	},
+	"healer": {
+		"name": "僧侶", "short": "僧", "tier": "silver", "unit_cost": 26, "count": 3,
+		"income_gain": 7, "hp": 95.0, "armor": 0.0, "speed": 1.3, "bounty": 18,
+		"leak_damage": 1, "traits": ["heal"], "heal": {"amount": 15.0, "interval": 2.0, "radius": 2.0},
+		"color": Color("#fef08a"),
+		"desc": "每 2 秒治療周圍同伴 15（半徑 2 格）。",
+	},
+	"ram": {
+		"name": "破城", "short": "城", "tier": "silver", "unit_cost": 28, "count": 3,
+		"income_gain": 7, "hp": 320.0, "armor": 2.0, "speed": 0.9, "bounty": 20,
+		"leak_damage": 2, "traits": ["siege"], "siege": {"damage": 15.0, "radius": 1.5, "interval": 1.0},
+		"color": Color("#e07a5f"),
+		"desc": "拆塔：每秒傷附近塔 15（半徑 1.5 格）。",
+	},
+	# ---- 金 Gold ----
+	"splitter": {
+		"name": "分裂體", "short": "裂", "tier": "gold", "unit_cost": 32, "count": 3,
+		"income_gain": 9, "hp": 150.0, "armor": 0.0, "speed": 1.2, "bounty": 22,
+		"leak_damage": 2, "traits": ["split"], "split": {"type": "grunt", "count": 2},
+		"color": Color("#4ade80"),
+		"desc": "死亡時分裂成 2 隻小兵（無賞金）。",
+	},
+	"gargoyle": {
+		"name": "石像鬼", "short": "鬼", "tier": "gold", "unit_cost": 45, "count": 2,
+		"income_gain": 8, "hp": 280.0, "armor": 4.0, "speed": 1.4, "bounty": 30,
+		"leak_damage": 2, "traits": ["flying"], "color": Color("#a8a29e"),
+		"desc": "飛行＋高防；考對空火力。",
 	},
 	"colossus": {
-		"name": "巨像", "short": "像", "cost": 60, "income_gain": 5, "hp": 520.0,
-		"armor": 5.0, "speed": 0.7, "bounty": 45, "leak_damage": 4,
-		"traits": ["unslowable"], "color": Color("#cbd5e1"), "desc": "免疫減速，超高血甲。",
+		"name": "巨像", "short": "巨", "tier": "gold", "unit_cost": 50, "count": 2,
+		"income_gain": 9, "hp": 540.0, "armor": 5.0, "speed": 0.7, "bounty": 35,
+		"leak_damage": 3, "traits": ["unslowable"], "color": Color("#cbd5e1"),
+		"desc": "免疫減速；高血高甲低速。",
 	},
 	"warlord": {
-		"name": "領主", "short": "主", "cost": 70, "income_gain": 6, "hp": 420.0,
-		"armor": 3.0, "speed": 0.9, "bounty": 55, "leak_damage": 4,
-		"traits": ["aura"], "aura": {"speed_pct": 0.15, "radius": 2.5},
-		"color": Color("#f59e0b"), "desc": "周圍怪獸加速 15%。",
+		"name": "領主", "short": "主", "tier": "gold", "unit_cost": 55, "count": 2,
+		"income_gain": 10, "hp": 430.0, "armor": 3.0, "speed": 0.9, "bounty": 38,
+		"leak_damage": 3, "traits": ["aura"], "aura": {"speed_pct": 0.15, "radius": 2.5},
+		"color": Color("#f59e0b"),
+		"desc": "光環：周圍怪獸加速 15%（半徑 2.5 格）。",
 	},
-	"splitter": {
-		"name": "分裂體", "short": "裂", "cost": 32, "income_gain": 3, "hp": 140.0,
-		"armor": 0.0, "speed": 1.2, "bounty": 22, "leak_damage": 2,
-		"traits": ["split"], "split": {"type": "grunt", "count": 2},
-		"color": Color("#4ade80"), "desc": "死亡時分裂成 2 隻小兵。",
+	# ---- 鑽 Diamond ----
+	"assassin": {
+		"name": "暗影刺客", "short": "刺", "tier": "diamond", "unit_cost": 70, "count": 2,
+		"income_gain": 13, "hp": 260.0, "armor": 0.0, "speed": 3.0, "bounty": 45,
+		"leak_damage": 2, "traits": ["invisible"], "color": Color("#475569"),
+		"desc": "隱身＋高速低血防；哨塔一鬆就穿過。",
+	},
+	"immortal": {
+		"name": "不朽者", "short": "朽", "tier": "diamond", "unit_cost": 130, "count": 1,
+		"income_gain": 12, "hp": 850.0, "armor": 4.0, "speed": 1.0, "bounty": 62,
+		"leak_damage": 4, "traits": ["regen"], "regen": {"hp_per_sec": 25.0},
+		"color": Color("#e9d5ff"),
+		"desc": "每秒回血 25；要用爆發一次打死。",
+	},
+	"dragon": {
+		"name": "古龍", "short": "龍", "tier": "diamond", "unit_cost": 150, "count": 1,
+		"income_gain": 14, "hp": 1100.0, "armor": 6.0, "speed": 0.75, "bounty": 70,
+		"leak_damage": 4, "traits": ["flying", "unslowable"], "color": Color("#f97316"),
+		"desc": "飛行＋免疫減速；要對空高 DPS／破甲。",
+	},
+	"titan": {
+		"name": "攻城泰坦", "short": "泰", "tier": "diamond", "unit_cost": 160, "count": 1,
+		"income_gain": 15, "hp": 1400.0, "armor": 7.0, "speed": 0.55, "bounty": 80,
+		"leak_damage": 5, "traits": ["siege"], "siege": {"damage": 40.0, "radius": 2.0, "interval": 1.0},
+		"color": Color("#facc15"),
+		"desc": "拆塔 40／秒（半徑 2 格）＋高防低速；隻身拆晒成條防線。",
 	},
 }
 
 const TRAIT_TEXT := {
-	"invisible": "隱形：只有哨塔 3 格內先會現形",
-	"siege": "破城：會拆路徑旁嘅塔",
+	"flying": "飛行：直線飛越，只有對空塔打得到",
+	"regen": "每秒回血：慢慢回復 HP",
+	"invisible": "隱身：只有哨塔 3 格內先會現形",
+	"siege": "拆塔：經過塔附近時會攻擊塔",
 	"shield": "護盾：每 5 秒回復護盾",
 	"heal": "治療：每 2 秒治療周圍同伴",
 	"bomb": "自爆：死亡時炸傷周圍嘅塔",
@@ -270,6 +398,8 @@ const BUILD_KEY_LABELS := ["Q", "W", "E", "R", "T", "Y"]
 const SUMMON_KEY_LABELS := ["1", "2", "3", "4", "5", "6"]
 const BUILD_KEYCODES := [KEY_Q, KEY_W, KEY_E, KEY_R, KEY_T, KEY_Y]
 const SUMMON_KEYCODES := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
+const CAMERA_LEFT_KEYS := [KEY_A, KEY_LEFT]
+const CAMERA_RIGHT_KEYS := [KEY_D, KEY_RIGHT]
 
 # ---------------------------------------------------------------------------
 # 版面色
@@ -286,6 +416,7 @@ const COL_HP := Color("#ff5d68")
 const COL_GOOD := Color("#7ee787")
 const COL_BAD := Color("#ff6b6b")
 const COL_WARN := Color("#f6a04d")
+const COL_TIER_NEUTRAL := Color("#8a97b3")
 
 
 # ---------------------------------------------------------------------------
@@ -313,13 +444,87 @@ static func tower_upgrade_cost(def: Dictionary, target_level: int) -> int:
 	return int(round(float(def["cost"]) * float(TOWER_UPGRADE_COST_MULT[target_level])))
 
 
+static func monster_unit_cost(type: String) -> int:
+	var def: Dictionary = MONSTERS.get(type, {})
+	if def.is_empty():
+		return 0
+	return int(def["unit_cost"])
+
+
+static func monster_count(type: String) -> int:
+	var def: Dictionary = MONSTERS.get(type, {})
+	if def.is_empty():
+		return 0
+	return max(1, int(def.get("count", 1)))
+
+
+static func monster_total_cost(type: String) -> int:
+	return monster_unit_cost(type) * monster_count(type)
+
+
 static func monster_upgrade_cost(type: String, target_level: int) -> int:
 	if not MONSTER_UPGRADE_COST_MULT.has(target_level):
 		return -1
 	var def: Dictionary = MONSTERS.get(type, {})
 	if def.is_empty():
 		return -1
-	return int(round(float(def["cost"]) * float(MONSTER_UPGRADE_COST_MULT[target_level])))
+	return int(round(float(monster_total_cost(type)) * float(MONSTER_UPGRADE_COST_MULT[target_level])))
+
+
+static func monster_tier(type: String) -> String:
+	var def: Dictionary = MONSTERS.get(type, {})
+	return str(def.get("tier", "wood"))
+
+
+static func tier_def(tier_id: String) -> Dictionary:
+	return TIERS.get(tier_id, TIERS["wood"])
+
+
+static func tier_name(tier_id: String) -> String:
+	return str(tier_def(tier_id).get("name", "木"))
+
+
+static func tier_color(tier_id: String) -> Color:
+	return tier_def(tier_id).get("color", COL_TIER_NEUTRAL)
+
+
+static func card_tier(card_id: String) -> String:
+	if MONSTERS.has(card_id):
+		return monster_tier(card_id)
+	return ""
+
+
+## 升星所需複製數：怪獸跟級別表，塔沿用舊表。
+static func star_copy_cost(card_id: String, target_star: int) -> int:
+	if target_star <= 1 or target_star > MAX_STARS:
+		return -1
+	if MONSTERS.has(card_id):
+		var copies: Dictionary = tier_def(monster_tier(card_id)).get("star_copies", STAR_COPY_COST)
+		return int(copies.get(target_star, -1))
+	return int(STAR_COPY_COST.get(target_star, -1))
+
+
+static func chest_weight(card_id: String) -> int:
+	if MONSTERS.has(card_id):
+		return int(tier_def(monster_tier(card_id)).get("weight", 1))
+	if TOWERS.has(card_id):
+		return CHEST_TOWER_WEIGHT
+	return 0
+
+
+static func is_flying(type: String) -> bool:
+	var def: Dictionary = MONSTERS.get(type, {})
+	return (def.get("traits", []) as Array).has("flying")
+
+
+static func is_anti_air(tower_type: String) -> bool:
+	var def: Dictionary = TOWERS.get(tower_type, {})
+	return bool(def.get("anti_air", false))
+
+
+static func base_wave_hp_mult(elapsed: float) -> float:
+	var steps: int = max(0, int(floor(elapsed / BASE_WAVE_HP_STEP)))
+	return pow(BASE_WAVE_HP_MULT, float(steps))
 
 
 static func player_card_star(owner, kind: String, type: String) -> int:
@@ -416,8 +621,8 @@ static func scatter_cells() -> Array:
 	var cells: Array = []
 	var col: int = 2
 	while col < COLS - 2:
+		cells.append(Vector2i(col, 4))
 		cells.append(Vector2i(col, 6))
-		cells.append(Vector2i(col, 8))
 		col += 3
 	return cells
 
@@ -440,7 +645,7 @@ static func comb_teeth_cells() -> Array:
 	var i: int = 0
 	var col: int = 3
 	while col < COLS - 3:
-		var rows: Array = [0, 1, 2, 3, 4] if i % 2 == 0 else [ROWS - 1, ROWS - 2, ROWS - 3, ROWS - 4, ROWS - 5]
+		var rows: Array = [0, 1, 2, 3] if i % 2 == 0 else [ROWS - 1, ROWS - 2, ROWS - 3, ROWS - 4]
 		for row in rows:
 			cells.append(Vector2i(col, int(row)))
 		i += 1
@@ -450,7 +655,7 @@ static func comb_teeth_cells() -> Array:
 
 static func zigzag_cells() -> Array:
 	var cells: Array = []
-	var rows := [4, 9]
+	var rows := [3, 6]
 	for i in range(rows.size()):
 		var row: int = rows[i]
 		var gap: int = 3 if i == 0 else COLS - 4
@@ -500,6 +705,13 @@ static func tower_tip(type: String, star: int = 1) -> Array:
 		])
 	else:
 		lines.append("不攻擊")
+	if float(def.get("damage", 0.0)) > 0.0:
+		if bool(def.get("anti_air", false)):
+			lines.append("可對空（打得到飛行怪）")
+		else:
+			lines.append("只打地面（打唔到飛行怪）")
+	elif bool(def.get("ground_only", false)):
+		lines.append("只影響地面怪（唔影響飛行怪）")
 	lines.append("%s · 局內最高 Lv%d" % [stars_text(star), max_level_for_star(star)])
 	var special: Array = []
 	if def.has("splash"):
@@ -521,7 +733,7 @@ static func tower_tip(type: String, star: int = 1) -> Array:
 	if def.has("buff"):
 		special.append("周圍塔攻速 +%d%%" % int(round(float(def["buff"]["interval_pct"]) * 100.0)))
 	if def.has("shred"):
-		special.append("周圍敵人護甲 −%s" % _num(float(def["shred"]["armor"])))
+		special.append("周圍地面敵人護甲 −%s" % _num(float(def["shred"]["armor"])))
 	if def.has("income_bonus"):
 		special.append("每次結算 +%d 金" % int(def["income_bonus"]))
 	if str(def.get("targeting", "")) == "strongest":
@@ -534,13 +746,17 @@ static func tower_tip(type: String, star: int = 1) -> Array:
 
 static func monster_tip(type: String, level: int, max_level: int, star: int, upgrade_cost: int) -> Array:
 	var def: Dictionary = MONSTERS[type]
+	var tier_id: String = monster_tier(type)
+	var unit_cost: int = int(def["unit_cost"])
+	var count: int = monster_count(type)
 	var lines: Array = []
-	lines.append("%s · 造價 %d 金 · %s" % [def["name"], int(def["cost"]), stars_text(star)])
-	lines.append("收入 +%d（每 20 秒結算）" % int(def["income_gain"]))
-	lines.append("%s HP · 速度 %s 格／s · 裝甲 %s" % [
+	lines.append("%s · %s階 · %s" % [def["name"], tier_name(tier_id), stars_text(star)])
+	lines.append("每次派出：%d 隻 × %d 金 ＝ %d 金" % [count, unit_cost, unit_cost * count])
+	lines.append("收入 +%d（每次派出）" % int(def["income_gain"]))
+	lines.append("每隻：%s HP · 速度 %s 格／s · 裝甲 %s" % [
 		_num(float(def["hp"])), _num(float(def["speed"])), _num(float(def["armor"])),
 	])
-	lines.append("擊殺賞金 %d · 漏怪 −%d 生命" % [int(def["bounty"]), int(def["leak_damage"])])
+	lines.append("擊殺賞金 %d／隻 · 漏怪 −%d 生命" % [int(def["bounty"]), int(def["leak_damage"])])
 	if level < max_level and upgrade_cost >= 0:
 		lines.append("局內 Lv%d／%d · 升級 %d 金（點中央「＋」）" % [level, max_level, upgrade_cost])
 	else:

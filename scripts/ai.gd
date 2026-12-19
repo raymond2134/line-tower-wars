@@ -91,7 +91,8 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 
 	var spent_build: int = int(ctx["spent"])
 	var tick_left: float = state.next_income_at - state.t
-	var burst: bool = true if difficulty == "easy" else tick_left <= 4.0
+	var burst_window: float = 2.5 if state.fast_income else 4.0
+	var burst: bool = true if difficulty == "easy" else tick_left <= burst_window
 	var call_cap: int = 4 if difficulty == "easy" else (10 if difficulty == "normal" else 25)
 	var summon_share: float = min(0.7, max(0.25, (0.35 if difficulty == "easy" else 0.5) + (aggression - 1.0) * 0.4))
 
@@ -107,18 +108,25 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 		var target_id: String = ""
 		if difficulty == "hard":
 			target_id = weakest_target(state.players, player_id, fallback_id)
+		var target_player: Simulation.PlayerState = null
+		if target_id != "":
+			for p in state.players:
+				if p.id == target_id:
+					target_player = p
+					break
 		var gold: int = int(floor(float(player.gold - spent_build) * summon_share))
 		var count: int = 0
 		while count < call_cap:
 			count += 1
-			var monster_type: String = pick_monster(difficulty, player.monster_cards, gold, state.tick + count)
+			var ctx_pick: Dictionary = {"target": target_player, "state": state}
+			var monster_type: String = pick_monster(difficulty, player.monster_cards, gold, state.tick + count, ctx_pick)
 			if monster_type == "":
 				break
 			var action: Dictionary = {"kind": "summon", "monster_type": monster_type}
 			if target_id != "":
 				action["target"] = target_id
 			actions.append(action)
-			gold -= int(GameData.MONSTERS[monster_type]["cost"])
+			gold -= GameData.monster_total_cost(monster_type)
 
 	if difficulty != "easy" and not defending and player.gold - spent_build > 120:
 		for tower in mine:
@@ -136,7 +144,7 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			var level: int = int(player.monster_levels.get(monster_type, 1))
 			var max_level: int = GameData.player_max_level(player, "monster", monster_type)
 			var cost: int = GameData.monster_upgrade_cost(monster_type, level + 1) if level < max_level else -1
-			if cost >= 0 and cost <= 40:
+			if cost >= 0 and cost <= 120:
 				actions.append({"kind": "upgradeMonster", "monster_type": monster_type})
 
 	return actions
@@ -150,21 +158,105 @@ static func target_towers_for(difficulty: String, elapsed: float) -> int:
 	return min(20, 7 + int(floor(elapsed / 45.0)))
 
 
-static func pick_monster(difficulty: String, deck: Array, gold: int, tick: int) -> String:
+## 每個難度可用嘅怪獸級別；easy 偶爾（每 8 次）放行一隻銀。
+static func allowed_tiers(difficulty: String, tick: int) -> Array:
+	if difficulty == "easy":
+		var tiers: Array = ["wood", "bronze"]
+		if tick % 8 == 0:
+			tiers.append("silver")
+		return tiers
+	if difficulty == "normal":
+		return ["wood", "bronze", "silver", "gold"]
+	return ["wood", "bronze", "silver", "gold", "diamond"]
+
+
+static func target_tower_count(state: Simulation.MatchState, target: Simulation.PlayerState) -> int:
+	var n: int = 0
+	for tower in state.towers:
+		if tower.lane == target.index:
+			n += 1
+	return n
+
+
+static func target_anti_air_count(state: Simulation.MatchState, target: Simulation.PlayerState) -> int:
+	var n: int = 0
+	for tower in state.towers:
+		if tower.lane == target.index and GameData.is_anti_air(tower.type):
+			n += 1
+	return n
+
+
+static func _first_with_trait(sorted: Array, trait_id: String) -> String:
+	for type_id in sorted:
+		if (GameData.MONSTERS[type_id]["traits"] as Array).has(trait_id):
+			return str(type_id)
+	return ""
+
+
+## 目標賽道有幾多座範圍／多目標塔（砲塔濺射、火焰脈衝、電塔連鎖、雙管塔）。
+static func target_aoe_count(state: Simulation.MatchState, target: Simulation.PlayerState) -> int:
+	var n: int = 0
+	for tower in state.towers:
+		if tower.lane != target.index:
+			continue
+		var def: Dictionary = GameData.TOWERS.get(tower.type, {})
+		if def.has("splash") or bool(def.get("aoe", false)) or int(def.get("targets", 1)) > 1 \
+				or int(def.get("chain", 0)) > 0:
+			n += 1
+	return n
+
+
+## 困難 AI 針對目標防線：少對空 → 出飛行；多塔 → 出拆塔；多單體 → 出蟲群／分裂。
+static func _hard_counter_pick(sorted: Array, target: Simulation.PlayerState, state: Simulation.MatchState, tick: int) -> String:
+	if target == null:
+		return ""
+	if tick % 2 == 0 and target_anti_air_count(state, target) == 0:
+		var flyer: String = _first_with_trait(sorted, "flying")
+		if flyer != "":
+			return flyer
+	if tick % 2 == 1 and target_tower_count(state, target) >= 6:
+		var breaker: String = _first_with_trait(sorted, "siege")
+		if breaker != "":
+			return breaker
+	if tick % 3 == 2:
+		var towers: int = target_tower_count(state, target)
+		if towers >= 4 and target_aoe_count(state, target) * 2 <= towers:
+			for type_id in ["swarm", "splitter"]:
+				if sorted.has(type_id):
+					return str(type_id)
+	return ""
+
+
+static func pick_monster(difficulty: String, deck: Array, gold: int, tick: int, ctx: Dictionary = {}) -> String:
+	var tiers: Array = allowed_tiers(difficulty, tick)
 	var affordable: Array = []
 	for type in deck:
-		if int(GameData.MONSTERS[type]["cost"]) <= gold:
+		if not GameData.MONSTERS.has(type):
+			continue
+		if not tiers.has(GameData.monster_tier(type)):
+			continue
+		if GameData.monster_total_cost(type) <= gold:
 			affordable.append(type)
 	if affordable.is_empty():
 		return ""
 	var sorted: Array = affordable.duplicate()
 	Simulation._insertion_sort(sorted, func(a, b):
-		return int(GameData.MONSTERS[a]["cost"]) < int(GameData.MONSTERS[b]["cost"])
+		var ca: int = GameData.monster_total_cost(a)
+		var cb: int = GameData.monster_total_cost(b)
+		if ca != cb:
+			return ca < cb
+		return str(a) < str(b)
 	)
 	if difficulty == "easy":
 		return str(sorted[0])
 	if difficulty == "normal":
 		return str(sorted[min(sorted.size() - 1, tick % sorted.size())])
+	var special_target = ctx.get("target", null)
+	var special_state = ctx.get("state", null)
+	if special_target != null and special_state != null:
+		var counter: String = _hard_counter_pick(sorted, special_target, special_state, tick)
+		if counter != "":
+			return counter
 	return str(sorted[min(sorted.size() - 1, (tick + 1) % sorted.size())])
 
 

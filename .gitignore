@@ -8,3 +8,6 @@ build/
 *.pck
 *.zip
 *.tmp
+
+# Godot import metadata for screenshots
+screenshots/*.import

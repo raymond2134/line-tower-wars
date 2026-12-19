@@ -54,8 +54,8 @@ func _center(rect: Rect2) -> Vector2:
 	return rect.position + rect.size * 0.5
 
 
-func _cell_pos(col: int, row: int) -> Vector2:
-	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
+func _cell_pos(main, col: int, row: int) -> Vector2:
+	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE) - float(main.camera_x), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
 
 
 func _stats(main) -> String:
@@ -134,14 +134,16 @@ func _run() -> void:
 	var human = main._human()
 	human.gold = 6000
 	var spots := [
-		[4, 3, 0], [4, 9, 0], [7, 5, 1], [7, 10, 1], [10, 3, 2], [10, 9, 2],
-		[13, 5, 3], [13, 10, 3], [16, 3, 4], [16, 9, 4], [19, 5, 5], [19, 10, 5],
-		[22, 3, 0], [22, 9, 1],
+		[5, 0, 0], [5, 1, 0], [5, 2, 1], [5, 3, 1], [5, 4, 2],
+		[9, 5, 2], [9, 6, 3], [9, 7, 3], [9, 8, 4], [9, 9, 4],
+		[13, 0, 0], [13, 1, 1], [13, 2, 1], [13, 3, 2], [13, 4, 2],
+		[17, 5, 3], [17, 6, 4], [17, 7, 4], [17, 8, 5], [17, 9, 5],
+		[21, 0, 0], [21, 1, 0], [21, 2, 1], [21, 3, 2], [21, 4, 3],
 	]
 	for sp in spots:
 		_try_build(main, str(human.tower_cards[int(sp[2])]), int(sp[0]), int(sp[1]))
 	var upgraded: int = 0
-	for col in range(4, 23):
+	for col in range(4, 24):
 		for row in range(GameData.ROWS):
 			var tw = main._tower_at(0, col, row)
 			if tw != null and tw.owner == human.id and upgraded < 6:
@@ -177,14 +179,15 @@ func _run() -> void:
 			break
 	if best != null:
 		main._select_tower(int(best.id))
-		_motion(main, _cell_pos(int(best.col), int(best.row)))
+		_motion(main, _cell_pos(main, int(best.col), int(best.row)))
 		await _frames(2)
 		print("selected tower ", best.type, " lv", best.level)
 		await _capture(shot_dir + "05_tower_selected.png")
 
 	# 06 起塔預覽（合法格＋路徑差）
 	main._select_build(str(human.tower_cards[0]))
-	_motion(main, _cell_pos(6, 6))
+	main.camera_x = 0.0
+	_motion(main, _cell_pos(main, 6, 5))
 	await _frames(2)
 	print("build preview hover=", main.hover_cell)
 	await _capture(shot_dir + "06_build_preview.png")
@@ -216,6 +219,26 @@ func _run() -> void:
 	print("lane 1 ", _stats(main))
 	await _capture(shot_dir + "10_lane_other.png")
 	main._set_active_lane(0)
+
+	# 15 新 8 種怪獸美術（直接放上玩家賽道；x 揀牆柱之間嘅空位）
+	main.camera_x = 0.0
+	main._set_active_lane(0)
+	main.selected_build = ""
+	main.hover_pos = Vector2(-9999, -9999)
+	var new_species: Array = ["swarm", "mossling", "bat", "gargoyle", "assassin", "immortal", "dragon", "titan"]
+	var news_x: Array = [2.5, 6.5, 8.5, 10.5, 12.5, 14.5, 16.5, 20.5]
+	for idx in range(new_species.size()):
+		main.sim.spawn_monster_at(human.id, 0, str(new_species[idx]), float(news_x[idx]), 5.5, {})
+	await _frames(2)
+	print("new monsters ", _stats(main))
+	await _capture(shot_dir + "15_new_monsters.png")
+
+	# 16 鏡頭向右捲到最尾
+	main.camera_x = float(GameData.SCROLL_MAX)
+	await _frames(2)
+	await _capture(shot_dir + "16_camera_scrolled.png")
+	main.camera_x = 0.0
+	await _frames(1)
 
 	# 11 真實打完一場（玩家唔操作）→ 結算
 	var guard: int = 0
@@ -260,11 +283,20 @@ func _run() -> void:
 	main.meta.card_entry("grunt")["copies"] = 7
 	main.meta.card_entry("cannon")["stars"] = 2
 	main.meta.card_entry("frost")["stars"] = 3
+	main.meta.card_entry("titan")["copies"] = 4
+	main.meta.card_entry("mossling")["stars"] = 2
 	main.meta.inventory["chests"] = max(1, main.meta.chests())
 	main.meta.save_profile()
 	main._open_collection()
 	await _frames(3)
 	await _capture(shot_dir + "13_collection.png")
+	# 17 收藏分級篩選（鑽石）
+	_click(main, _center(main._collection_filter_rect(6)))
+	await _frames(2)
+	print("collection filter=", main.collection_filter, " ids=", main._collection_filtered_ids())
+	await _capture(shot_dir + "17_collection_filter.png")
+	_click(main, _center(main._collection_filter_rect(0)))
+	await _frames(1)
 	_click(main, _center(main._collection_open_rect()))
 	await _frames(3)
 	print("collection reveal=", main.collection_reveal.size(), " chests=", main.meta.chests())

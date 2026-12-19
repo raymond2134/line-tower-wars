@@ -10,15 +10,18 @@ var _failures: Array = []
 func _initialize() -> void:
 	print("== test_ai ==")
 	_test_target_helpers()
+	_test_tier_limits()
 	_test_pick_monster()
 	_test_weakest_target()
 	_test_guard_conditions()
 	_test_normal_early_build()
 	_test_defending_and_summons()
 	_test_hard_targeting()
+	_test_hard_counters()
 	_test_easy_rules()
 	_test_watcher_special()
 	_test_upgrade_branch()
+	_test_fast_income_cadence()
 	_test_take_cell()
 	_test_determinism_and_apply()
 	if _failures.is_empty():
@@ -106,24 +109,50 @@ func _test_target_helpers() -> void:
 	_check(GameAI.target_towers_for("hard", 10000.0) == 20, "hard cap 20")
 
 
+func _test_tier_limits() -> void:
+	_check(GameAI.allowed_tiers("easy", 1) == ["wood", "bronze"], "easy tick 1 wood+bronze")
+	_check(GameAI.allowed_tiers("easy", 8) == ["wood", "bronze", "silver"], "easy tick 8 adds silver")
+	_check(GameAI.allowed_tiers("normal", 0) == ["wood", "bronze", "silver", "gold"], "normal up to gold")
+	_check(GameAI.allowed_tiers("normal", 500) == ["wood", "bronze", "silver", "gold"], "normal never diamond")
+	_check(GameAI.allowed_tiers("hard", 0) == ["wood", "bronze", "silver", "gold", "diamond"], "hard all tiers")
+	# 總價 = unit_cost × count
+	_check(GameData.monster_unit_cost("grunt") == 5 and GameData.monster_count("grunt") == 10, "grunt 5×10")
+	_check(GameData.monster_total_cost("grunt") == 50, "grunt total 50")
+	_check(GameData.monster_count("swarm") == 12 and GameData.monster_total_cost("swarm") == 36, "swarm 3×12=36")
+	_check(GameData.monster_total_cost("titan") == 160 and GameData.monster_count("titan") == 1, "titan 160×1")
+	# easy 唔會出金／鑽
+	_check(GameAI.pick_monster("easy", ["gargoyle"], 500, 1) == "", "easy excludes gold")
+	_check(GameAI.pick_monster("easy", ["gargoyle"], 500, 8) == "", "easy tick 8 still no gold")
+	_check(GameAI.pick_monster("easy", ["assassin"], 500, 0) == "", "easy excludes diamond")
+	# normal 唔會出鑽；hard 可以
+	_check(GameAI.pick_monster("normal", ["assassin", "grunt"], 500, 0) == "grunt", "normal excludes diamond")
+	_check(GameAI.pick_monster("hard", ["assassin", "grunt"], 500, 0) == "assassin", "hard allows diamond")
+
+
 func _test_pick_monster() -> void:
+	# 總價：brute 16×3=48、runner 8×6=48、grunt 5×10=50、shade 15×4=60
+	# 排序（同價按字母）：brute 48, runner 48, grunt 50, shade 60
 	var deck: Array = ["grunt", "runner", "brute", "shade"]
 	_check(GameAI.pick_monster("easy", deck, 0, 0) == "", "no affordable monster -> empty")
-	_check(GameAI.pick_monster("easy", deck, 5, 0) == "", "5 gold cannot afford grunt")
-	_check(GameAI.pick_monster("easy", deck, 10, 0) == "grunt", "easy only grunt at 10 gold")
-	_check(GameAI.pick_monster("easy", deck, 100, 3) == "grunt", "easy always cheapest")
+	_check(GameAI.pick_monster("easy", deck, 47, 0) == "", "47 gold cannot afford cheapest (48)")
+	_check(GameAI.pick_monster("easy", deck, 48, 0) == "brute", "easy cheapest brute at 48 gold")
+	_check(GameAI.pick_monster("easy", deck, 100, 3) == "brute", "easy always cheapest")
 	_check(GameAI.pick_monster("easy", [], 100, 0) == "", "empty deck -> empty")
-	# sorted by cost: grunt6, runner12, shade20, brute24
-	_check(GameAI.pick_monster("normal", deck, 25, 0) == "grunt", "normal tick0 -> sorted[0]")
-	_check(GameAI.pick_monster("normal", deck, 25, 1) == "runner", "normal tick1 -> sorted[1]")
-	_check(GameAI.pick_monster("normal", deck, 25, 2) == "shade", "normal tick2 -> sorted[2]")
-	_check(GameAI.pick_monster("normal", deck, 25, 3) == "brute", "normal tick3 -> sorted[3]")
-	_check(GameAI.pick_monster("normal", deck, 25, 4) == "grunt", "normal tick4 wraps")
-	_check(GameAI.pick_monster("normal", deck, 13, 1) == "runner", "normal tick1 affordable [grunt,runner] -> runner")
-	_check(GameAI.pick_monster("normal", deck, 13, 2) == "grunt", "normal tick2 affordable [grunt,runner] -> grunt")
-	_check(GameAI.pick_monster("hard", deck, 25, 0) == "runner", "hard tick0 -> sorted[1]")
-	_check(GameAI.pick_monster("hard", deck, 25, 2) == "brute", "hard tick2 -> sorted[3]")
-	_check(GameAI.pick_monster("hard", deck, 25, 3) == "grunt", "hard tick3 wraps (4%4)")
+	_check(GameAI.pick_monster("normal", deck, 50, 0) == "brute", "normal tick0 -> sorted[0]")
+	_check(GameAI.pick_monster("normal", deck, 50, 1) == "runner", "normal tick1 -> sorted[1]")
+	_check(GameAI.pick_monster("normal", deck, 50, 2) == "grunt", "normal tick2 -> sorted[2]")
+	_check(GameAI.pick_monster("normal", deck, 60, 3) == "shade", "normal tick3 -> sorted[3]")
+	_check(GameAI.pick_monster("normal", deck, 60, 4) == "brute", "normal tick4 wraps")
+	_check(GameAI.pick_monster("normal", deck, 48, 1) == "runner", "normal tick1 affordable [brute,runner] -> runner")
+	_check(GameAI.pick_monster("normal", deck, 48, 2) == "brute", "normal tick2 affordable [brute,runner] -> brute")
+	_check(GameAI.pick_monster("hard", deck, 60, 0) == "runner", "hard tick0 -> sorted[1]")
+	_check(GameAI.pick_monster("hard", deck, 60, 2) == "shade", "hard tick2 -> sorted[3]")
+	_check(GameAI.pick_monster("hard", deck, 60, 3) == "brute", "hard tick3 wraps")
+	_check(GameAI.pick_monster("hard", deck, 60, 4) == "runner", "hard tick4 wraps")
+	# 金唔夠買較貴嘅，只有平嘅可揀
+	var cheap_deck: Array = ["grunt", "ram"]
+	_check(GameAI.pick_monster("hard", cheap_deck, 60, 0) == "grunt", "hard only affordable grunt (ram 84)")
+	_check(GameAI.pick_monster("normal", cheap_deck, 49, 0) == "", "49 gold cannot afford grunt 50")
 
 
 func _test_weakest_target() -> void:
@@ -217,7 +246,7 @@ func _test_defending_and_summons() -> void:
 	s.state.tick = 0
 	var a3: Array = GameAI.decide(s, "azure", "normal")
 	_check(_count_kind(a3, "build") == 0, "target reached -> no more builds")
-	_check(_count_kind(a3, "summon") > 0, "not defending + burst -> summons")
+	_check(_count_kind(a3, "summon") == 2, "not defending + burst -> 2 summons (got %d)" % _count_kind(a3, "summon"))
 	_check(_count_kind(a3, "upgrade") == 0, "tower upgrade cost > 60 never chosen")
 	_check(_count_kind(a3, "upgradeMonster") == 1, "gold 200 > 80 -> monster upgrade")
 	var total_cost: int = 0
@@ -225,8 +254,9 @@ func _test_defending_and_summons() -> void:
 		if a.get("kind", "") == "summon":
 			_check(not a.has("target"), "normal summon has no target key")
 			_check(p.monster_cards.has(a.get("monster_type", "")), "normal summon type in deck")
-			total_cost += int(GameData.MONSTERS[a["monster_type"]]["cost"])
+			total_cost += GameData.monster_total_cost(str(a["monster_type"]))
 	_check(total_cost <= 100, "normal summons within 50%% share (cost=%d)" % total_cost)
+	_check(total_cost == 98, "normal summons runner 48 + grunt 50 = 98 (cost=%d)" % total_cost)
 	# 套用：全部要成功（正常情況），睇吓有冇因為估錯金而失敗
 	var fails: int = 0
 	for a in a3:
@@ -234,6 +264,7 @@ func _test_defending_and_summons() -> void:
 		if not r.get("ok", false):
 			fails += 1
 	_check(fails == 0, "all normal post-build actions succeed (fails=%d)" % fails)
+	_check(p.gold == 200 - 98 - 75, "gold after 2 summons + grunt lv2 (gold=%d)" % p.gold)
 	# 冇 burst（仲差 10 秒）就唔招怪
 	p.gold = 200
 	s.state.next_income_at = s.state.t + 10.0
@@ -246,7 +277,6 @@ func _test_defending_and_summons() -> void:
 	for i in range(4):
 		_check(_place(s2, 1, "arrow", 3 + i, 0), "place arrow %d" % i)
 	p2.gold = 500
-	p2.tower_cards = ["vault", "vault", "vault", "vault", "vault", "vault"]
 	p2.tower_cards = ["amplifier", "amplifier", "amplifier", "amplifier", "amplifier", "amplifier"]
 	s2.state.next_income_at = s2.state.t + 1.0
 	var a5: Array = GameAI.decide(s2, "azure", "normal")
@@ -272,6 +302,7 @@ func _test_hard_targeting() -> void:
 	var actions: Array = GameAI.decide(s, "verdant", "hard")
 	var summons: int = _count_kind(actions, "summon")
 	_check(summons > 0, "hard summons when not defending + burst")
+	_check(summons == 4, "hard 230 summon gold -> 4 summons (got %d)" % summons)
 	for a in actions:
 		if a.get("kind", "") == "summon":
 			_check(a.get("target", "") == "amber", "hard targets weakest (amber), got %s" % str(a.get("target", "")))
@@ -303,13 +334,74 @@ func _test_hard_targeting() -> void:
 	_check(_count_kind(a3, "summon") > 0, "hard still summons with one dead")
 
 
+func _test_hard_counters() -> void:
+	# 4 座砲塔（0 對空、4 範圍）作為目標
+	var s := _new_sim(90)
+	_setup_ai(s, 2, 0)
+	for i in range(4):
+		_check(_place(s, 3, "cannon", 3 + i, 0), "place amber cannon %d" % i)
+	var amber: Simulation.PlayerState = s.state.players[3]
+	var verdant: Simulation.PlayerState = s.state.players[2]
+	verdant.monster_cards = ["grunt", "swarm", "bat", "ram", "splitter"]
+	var ctx: Dictionary = {"target": amber, "state": s.state}
+	_check(GameAI.target_anti_air_count(s.state, amber) == 0, "amber 4 cannons -> 0 anti-air")
+	_check(GameAI.target_tower_count(s.state, amber) == 4, "amber 4 towers")
+	_check(GameAI.target_aoe_count(s.state, amber) == 4, "amber 4 aoe towers")
+	# 少對空 + even tick → 出飛行（bat）
+	_check(GameAI.pick_monster("hard", verdant.monster_cards, 500, 0, ctx) == "bat", "no anti-air -> flying bat")
+	# odd tick、4 塔 < 6 → 唔係拆塔；tick 3 %3=0 → fallback sorted[4]=splitter
+	_check(GameAI.pick_monster("hard", verdant.monster_cards, 500, 3, ctx) == "splitter", "no counter tick 3 -> fallback splitter")
+	# 目標多塔（6 座）→ odd tick 出拆塔（ram）
+	var s_siege := _new_sim(91)
+	_setup_ai(s_siege, 2, 0)
+	for i in range(4):
+		_check(_place(s_siege, 3, "cannon", 3 + i, 0), "siege target cannon %d" % i)
+	_check(_place(s_siege, 3, "arrow", 3, 1), "siege target arrow 1")
+	_check(_place(s_siege, 3, "arrow", 3, 2), "siege target arrow 2")
+	var amber2: Simulation.PlayerState = s_siege.state.players[3]
+	var verdant2: Simulation.PlayerState = s_siege.state.players[2]
+	verdant2.monster_cards = ["grunt", "swarm", "bat", "ram", "splitter"]
+	var ctx2: Dictionary = {"target": amber2, "state": s_siege.state}
+	_check(GameAI.target_tower_count(s_siege.state, amber2) == 6, "siege target 6 towers")
+	_check(GameAI.pick_monster("hard", verdant2.monster_cards, 500, 1, ctx2) == "ram", "6 towers -> siege ram")
+	_check(GameAI.pick_monster("hard", verdant2.monster_cards, 500, 0, ctx2) == "grunt", "6 towers even tick no counter -> fallback grunt")
+	# 多單體（4 箭塔、0 範圍）→ tick%3==2 出蟲群
+	var s_swarm := _new_sim(92)
+	_setup_ai(s_swarm, 2, 0)
+	for i in range(4):
+		_check(_place(s_swarm, 3, "arrow", 3 + i, 0), "place amber arrow %d" % i)
+	var amber3: Simulation.PlayerState = s_swarm.state.players[3]
+	var verdant3: Simulation.PlayerState = s_swarm.state.players[2]
+	verdant3.monster_cards = ["grunt", "swarm", "ram", "splitter"]
+	var ctx3: Dictionary = {"target": amber3, "state": s_swarm.state}
+	_check(GameAI.target_aoe_count(s_swarm.state, amber3) == 0, "4 arrows -> 0 aoe")
+	_check(GameAI.pick_monster("hard", verdant3.monster_cards, 500, 2, ctx3) == "swarm", "single-target defence -> swarm")
+	# 冇蟲群卡就用分裂體
+	var s_split := _new_sim(93)
+	_setup_ai(s_split, 2, 0)
+	for i in range(4):
+		_check(_place(s_split, 3, "arrow", 3 + i, 0), "place amber arrow %d" % i)
+	var verdant4: Simulation.PlayerState = s_split.state.players[2]
+	verdant4.monster_cards = ["grunt", "splitter"]
+	_check(GameAI.pick_monster("hard", verdant4.monster_cards, 500, 2, {"target": s_split.state.players[3], "state": s_split.state}) == "splitter", "no swarm card -> splitter")
+	# 多範圍（4 砲塔）→ 唔會揀蟲群（並冇飛行卡）
+	var s_aoe := _new_sim(94)
+	_setup_ai(s_aoe, 2, 0)
+	for i in range(4):
+		_check(_place(s_aoe, 3, "cannon", 3 + i, 0), "place amber cannon %d" % i)
+	var verdant5: Simulation.PlayerState = s_aoe.state.players[2]
+	verdant5.monster_cards = ["grunt", "swarm", "ram", "splitter"]
+	var ctx5: Dictionary = {"target": s_aoe.state.players[3], "state": s_aoe.state}
+	_check(GameAI.pick_monster("hard", verdant5.monster_cards, 500, 2, ctx5) == "splitter", "aoe defence -> no swarm counter (fallback splitter)")
+
+
 func _test_easy_rules() -> void:
 	var s := _new_sim(40)
 	var p := _setup_ai(s, 3, 1000)
 	p.aggression = 1.0
 	var actions: Array = GameAI.decide(s, "amber", "easy")
 	_check(_count_kind(actions, "build") == 4, "easy builds 4 towers (got %d)" % actions.size())
-	var expected_cells: Array = [Vector2i(2, 6), Vector2i(2, 8), Vector2i(5, 6), Vector2i(5, 8)]
+	var expected_cells: Array = [Vector2i(2, 4), Vector2i(2, 6), Vector2i(5, 4), Vector2i(5, 6)]
 	var expected_types: Array = ["arrow", "cannon", "frost", "watcher"]
 	for i in range(mini(actions.size(), 4)):
 		var a: Dictionary = actions[i]
@@ -331,10 +423,10 @@ func _test_easy_rules() -> void:
 	var cost_sum: int = 0
 	for a in a2:
 		if a.get("kind", "") == "summon":
-			_check(a.get("monster_type", "") == "grunt", "easy always cheapest grunt")
+			_check(a.get("monster_type", "") == "mossling", "easy always cheapest mossling (got %s)" % str(a.get("monster_type", "")))
 			_check(not a.has("target"), "easy summon has no target key")
-			cost_sum += int(GameData.MONSTERS["grunt"]["cost"])
-	_check(cost_sum == 24, "easy 4 grunts cost 24")
+			cost_sum += GameData.monster_total_cost(str(a["monster_type"]))
+	_check(cost_sum == 180, "easy 4 mossling cost 180 (got %d)" % cost_sum)
 	# easy 唔會特別起 watcher（牌組冇 watcher 時）
 	var s2 := _new_sim(41)
 	var p2 := _setup_ai(s2, 3, 1000)
@@ -404,6 +496,8 @@ func _test_upgrade_branch() -> void:
 	for id in GameData.TOWER_ORDER:
 		min_upgrade = mini(min_upgrade, int(GameData.tower_upgrade_cost(GameData.TOWERS[id], 2)))
 	_check(min_upgrade > 60, "min tower Lv2 upgrade cost %d > 60" % min_upgrade)
+	_check(GameData.monster_upgrade_cost("grunt", 2) == 75, "grunt Lv2 upgrade = 50×1.5 = 75")
+	_check(GameData.monster_upgrade_cost("grunt", 3) == 110, "grunt Lv3 upgrade = 50×2.2 = 110")
 
 	var s := _new_sim(60)
 	var p := _setup_ai(s, 1, 300)
@@ -419,7 +513,7 @@ func _test_upgrade_branch() -> void:
 		_check(a1[0].get("kind", "") == "upgradeMonster" and a1[0].get("monster_type", "") == "grunt", "upgradeMonster uses deck[0] grunt")
 		var r: Dictionary = s.apply_action("azure", a1[0])
 		_check(r.get("ok", false) and int(p.monster_levels["grunt"]) == 2, "grunt -> lv2")
-	_check(p.gold == 300 - 9, "grunt lv2 cost 9 (gold=%d)" % p.gold)
+	_check(p.gold == 300 - 75, "grunt lv2 cost 75 (gold=%d)" % p.gold)
 	# Lv2 -> Lv3
 	var a2: Array = GameAI.decide(s, "azure", "normal")
 	_check(_count_kind(a2, "upgradeMonster") == 1, "still upgradeMonster at lv2")
@@ -447,7 +541,7 @@ func _test_upgrade_branch() -> void:
 	s3.state.next_income_at = s3.state.t + 100.0
 	var a5: Array = GameAI.decide(s3, "amber", "easy")
 	_check(_count_kind(a5, "upgrade") == 0 and _count_kind(a5, "upgradeMonster") == 0, "easy never upgrades")
-	_check(_count_kind(a5, "summon") == 4, "easy bursts regardless of tick_left")
+	_check(_count_kind(a5, "summon") == 3, "easy bursts regardless of tick_left (175 gold -> 3 mossling, got %d)" % _count_kind(a5, "summon"))
 	# 防守中（4 座 < 5）唔升級、唔招怪，只起塔
 	var s4 := _new_sim(63)
 	var p4 := _setup_ai(s4, 1, 300)
@@ -458,6 +552,38 @@ func _test_upgrade_branch() -> void:
 	var a6: Array = GameAI.decide(s4, "azure", "normal")
 	_check(_count_kind(a6, "summon") == 0 and _count_kind(a6, "upgrade") == 0 and _count_kind(a6, "upgradeMonster") == 0, "4 towers defending -> only builds")
 	_check(_count_kind(a6, "build") == 1, "builds 5th tower (got %s)" % str(a6))
+
+
+func _test_fast_income_cadence() -> void:
+	var s := _new_sim(95)
+	var p := _setup_ai(s, 1, 300)
+	for i in range(5):
+		_check(_place(s, 1, "arrow", 3 + i, 0), "place fast-income arrow %d" % i)
+	p.gold = 300
+	p.aggression = 1.0
+	s.state.tick = 0
+	s.state.fast_income = false
+	s.state.next_income_at = s.state.t + 3.0
+	var a1: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a1, "summon") > 0, "normal 3s to income -> burst summons")
+	p.gold = 300
+	s.state.fast_income = true
+	s.state.next_income_at = s.state.t + 3.0
+	var a2: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a2, "summon") == 0, "fast income window 2.5s -> 3s not burst")
+	s.state.next_income_at = s.state.t + 2.0
+	var a3: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a3, "summon") > 0, "fast income 2s to income -> burst")
+	# easy 永遠 burst（唔受 fast_income 影響）
+	var s2 := _new_sim(96)
+	var p2 := _setup_ai(s2, 3, 500)
+	for i in range(4):
+		_check(_place(s2, 3, "arrow", 3 + i, 0), "place easy arrow %d" % i)
+	p2.gold = 500
+	s2.state.fast_income = true
+	s2.state.next_income_at = s2.state.t + 100.0
+	var a4: Array = GameAI.decide(s2, "amber", "easy")
+	_check(_count_kind(a4, "summon") > 0, "easy always bursts even with fast income")
 
 
 func _test_take_cell() -> void:

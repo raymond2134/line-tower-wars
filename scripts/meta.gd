@@ -3,7 +3,7 @@ extends RefCounted
 ## 局外成長：卡牌收藏（星級／複製）、寶箱、牌組、教學／音效設定。
 ## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，但存成單一 user://profile.json。
 
-const PROFILE_VERSION := 1
+const PROFILE_VERSION := 2
 const DEFAULT_PATH := "user://profile.json"
 
 var path: String = DEFAULT_PATH
@@ -25,7 +25,7 @@ static func create_initial_inventory() -> Dictionary:
 	var cards: Dictionary = {}
 	for id in GameData.ALL_CARD_IDS:
 		cards[id] = {"stars": 1, "copies": 0}
-	return {"version": 1, "cards": cards, "chests": 0}
+	return {"version": PROFILE_VERSION, "cards": cards, "chests": 0}
 
 
 static func _to_float(value, fallback: float) -> float:
@@ -160,7 +160,7 @@ func next_star_cost(card_id: String) -> int:
 	var stars: int = get_stars(card_id)
 	if stars >= GameData.MAX_STARS:
 		return -1
-	return int(GameData.STAR_COPY_COST.get(stars + 1, -1))
+	return GameData.star_copy_cost(card_id, stars + 1)
 
 
 func can_star_up(card_id: String) -> bool:
@@ -189,6 +189,22 @@ func chest_pool() -> Array:
 	return GameData.ALL_CARD_IDS.duplicate()
 
 
+## 按權重（怪獸跟級別 45/27/16/9/3，塔固定 25）喺 pool 揀一張。
+static func pick_weighted(pool: Array, r: float) -> String:
+	var total: int = 0
+	for id in pool:
+		total += GameData.chest_weight(id)
+	if total <= 0:
+		return str(pool[0]) if pool.size() > 0 else ""
+	var target: float = clampf(r, 0.0, 0.999999) * float(total)
+	var acc: int = 0
+	for id in pool:
+		acc += GameData.chest_weight(id)
+		if target < float(acc):
+			return str(id)
+	return str(pool[pool.size() - 1])
+
+
 ## 開一個寶箱：扣 1 箱，抽 CARD_RULES.cardsPerChest 張並加複製數。
 ## rng 可以係 Mulberry32（有 next_float()）；傳 null 就用 randf()。
 func open_chest(rng = null) -> Array:
@@ -199,8 +215,7 @@ func open_chest(rng = null) -> Array:
 	for _i in range(GameData.CARDS_PER_CHEST):
 		var pool: Array = chest_pool()
 		var r: float = rng.next_float() if rng != null else randf()
-		var index: int = clampi(int(floor(r * float(pool.size()))), 0, pool.size() - 1)
-		var card_id: String = str(pool[index])
+		var card_id: String = pick_weighted(pool, r)
 		var entry: Dictionary = card_entry(card_id)
 		entry["copies"] = int(entry.get("copies", 0)) + 1
 		reveals.append({"card_id": card_id, "copies": int(entry["copies"]), "stars": int(entry["stars"])})

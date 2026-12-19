@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_corrupted_and_bad_files()
 	_test_chests_and_star_up()
 	_test_chest_pool_and_open()
+	_test_monster_tiers_and_migration()
 	_test_deck_setter()
 	_test_settings_and_match_options()
 	_test_nested_dir_save()
@@ -66,10 +67,10 @@ func _read_text(path: String) -> String:
 # ---------------------------------------------------------------------------
 func _test_initial_inventory() -> void:
 	var inv: Dictionary = GameMeta.create_initial_inventory()
-	_check(inv.get("version", 0) == 1, "initial version 1")
+	_check(inv.get("version", 0) == 2, "initial version 2")
 	_check(int(inv.get("chests", -1)) == 0, "initial chests 0")
 	var cards: Dictionary = inv.get("cards", {})
-	_check(cards.size() == GameData.ALL_CARD_IDS.size(), "initial cards count 24 (got %d)" % cards.size())
+	_check(cards.size() == GameData.ALL_CARD_IDS.size(), "initial cards count 32 (got %d)" % cards.size())
 	for id in GameData.ALL_CARD_IDS:
 		var e: Dictionary = cards.get(id, {})
 		_check(e.get("stars", 0) == 1 and e.get("copies", -1) == 0, "initial card %s 1★/0" % id)
@@ -162,7 +163,7 @@ func _test_save_load_roundtrip() -> void:
 	m.save_profile()
 	_check(FileAccess.file_exists(p), "profile file written")
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
-	_check(int(parsed.get("version", 0)) == 1, "saved version 1")
+	_check(int(parsed.get("version", 0)) == 2, "saved version 2")
 	_check(parsed.has("inventory") and parsed.has("deck"), "saved inventory+deck keys")
 	var m2 := GameMeta.new(p)
 	_check(m2.get_stars("arrow") == 2 and m2.get_copies("arrow") == 4, "roundtrip arrow 2★/4")
@@ -248,7 +249,7 @@ func _test_chest_pool_and_open() -> void:
 	var m := GameMeta.new(p)
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "open with 0 chests -> []")
 	_check(m.chests() == 0, "open with 0 chests doesn't go negative")
-	_check(m.chest_pool().size() == GameData.ALL_CARD_IDS.size(), "fresh pool = all 24")
+	_check(m.chest_pool().size() == GameData.ALL_CARD_IDS.size(), "fresh pool = all 32")
 	# 將全部卡設 3★ 之前：先試 pool 排除 3★
 	m.inventory["cards"]["arrow"]["stars"] = 3
 	var pool: Array = m.chest_pool()
@@ -262,23 +263,23 @@ func _test_chest_pool_and_open() -> void:
 	var reveals: Array = m.open_chest(Mulberry32.new(1))
 	_check(reveals.size() == GameData.CARDS_PER_CHEST, "chest reveals 3 cards")
 	_check(m.chests() == 1, "chest count decremented")
-	_check(reveals[0]["card_id"] == "shade", "rng(1) reveal 0 shade (got %s)" % str(reveals[0].get("card_id", "")))
+	_check(reveals[0]["card_id"] == "mossling", "rng(1) reveal 0 mossling (got %s)" % str(reveals[0].get("card_id", "")))
 	_check(reveals[1]["card_id"] == "arrow", "rng(1) reveal 1 arrow (got %s)" % str(reveals[1].get("card_id", "")))
 	_check(reveals[2]["card_id"] == "grunt", "rng(1) reveal 2 grunt (got %s)" % str(reveals[2].get("card_id", "")))
 	_check(reveals[0]["copies"] == 1 and reveals[0]["stars"] == 1, "reveal 0 payload copies 1 stars 1")
-	_check(m.get_copies("shade") == 1 and m.get_copies("arrow") == 1 and m.get_copies("grunt") == 1, "copies added to inventory")
+	_check(m.get_copies("mossling") == 1 and m.get_copies("arrow") == 1 and m.get_copies("grunt") == 1, "copies added to inventory")
 	_check(m.get_copies("cannon") == 0, "undrawn cards unchanged")
 	# 再開：累積 copies
 	m.inventory["cards"]["grunt"]["copies"] = 9
 	var r2: Array = m.open_chest(Mulberry32.new(1))
-	_check(m.get_copies("shade") == 2 and m.get_copies("arrow") == 2, "second chest increments again")
+	_check(m.get_copies("mossling") == 2 and m.get_copies("arrow") == 2, "second chest increments again")
 	_check(m.get_copies("grunt") == 10 and m.get_stars("grunt") == 1, "copies reach 10 (no auto star-up)")
 	_check(m.can_star_up("grunt"), "grunt ready to star up manually")
 	_check(m.chests() == 0, "chests now 0")
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "empty again -> []")
 	# 開箱結果有存檔
 	var m2 := GameMeta.new(p)
-	_check(m2.get_copies("shade") == 2 and m2.get_copies("grunt") == 10, "open_chest persisted")
+	_check(m2.get_copies("mossling") == 2 and m2.get_copies("grunt") == 10, "open_chest persisted")
 	# 3★ 卡唔會喺寶箱出現：除 shade 外全部 3★，pool = [shade]，開箱一定出 shade 並自動封頂
 	var m3 := GameMeta.new(_temp_path("open3"))
 	for id in GameData.ALL_CARD_IDS:
@@ -331,7 +332,7 @@ func _test_settings_and_match_options() -> void:
 	_check(opts["deck"]["tower_cards"] == GameData.DEFAULT_TOWER_DECK, "options deck towers")
 	_check(opts["deck"]["monster_cards"] == GameData.DEFAULT_MONSTER_DECK, "options deck monsters")
 	_check(opts["tower_stars"].size() == GameData.TOWER_ORDER.size(), "tower_stars has all 12")
-	_check(opts["monster_stars"].size() == GameData.MONSTER_ORDER.size(), "monster_stars has all 12")
+	_check(opts["monster_stars"].size() == GameData.MONSTER_ORDER.size(), "monster_stars has all 20")
 	_check(opts["tower_stars"]["arrow"] == 3 and opts["tower_stars"]["cannon"] == 1, "tower stars values")
 	_check(opts["monster_stars"]["grunt"] == 2 and opts["monster_stars"]["runner"] == 1, "monster stars values")
 	# 可以用嚟開局
@@ -358,3 +359,95 @@ func _test_nested_dir_save() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
+
+
+func _test_monster_tiers_and_migration() -> void:
+	# 五級權重（寶箱）：木 45／銅 27／銀 16／金 9／鑽 3；塔固定 25
+	_check(GameData.chest_weight("grunt") == 45 and GameData.chest_weight("swarm") == 45, "wood weight 45")
+	_check(GameData.chest_weight("bat") == 27 and GameData.chest_weight("shade") == 27, "bronze weight 27")
+	_check(GameData.chest_weight("bomber") == 16 and GameData.chest_weight("ram") == 16, "silver weight 16")
+	_check(GameData.chest_weight("splitter") == 9 and GameData.chest_weight("warlord") == 9, "gold weight 9")
+	_check(GameData.chest_weight("assassin") == 3 and GameData.chest_weight("titan") == 3, "diamond weight 3")
+	_check(GameData.chest_weight("arrow") == 25 and GameData.chest_weight("vault") == 25, "tower weight 25")
+	var total_weight: int = 0
+	for id in GameData.ALL_CARD_IDS:
+		total_weight += GameData.chest_weight(id)
+	_check(total_weight == 700, "full pool weight 700 (towers 300 + monsters 400) (got %d)" % total_weight)
+	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.0) == "arrow", "pick_weighted r=0 -> first arrow")
+	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.1) == "frost", "pick_weighted r=0.1 -> 3rd tower frost")
+	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.999) == "titan", "pick_weighted r=0.999 -> last titan")
+	_check(GameMeta.pick_weighted(["grunt", "titan"], 0.9) == "grunt", "weighted grunt 45 vs titan 3 (r=0.9)")
+	_check(GameMeta.pick_weighted(["grunt", "titan"], 0.95) == "titan", "weighted titan past grunt 45/48")
+	# 升星複製數：木／銅 10,20；銀 8,16；金 6,12；鑽 4,8；塔沿用 10,20
+	for id in ["swarm", "grunt", "runner", "mossling", "bat", "shield", "shade", "brute"]:
+		_check(GameData.star_copy_cost(id, 2) == 10 and GameData.star_copy_cost(id, 3) == 20, "%s wood/bronze copy 10/20" % id)
+	for id in ["bomber", "berserker", "healer", "ram"]:
+		_check(GameData.star_copy_cost(id, 2) == 8 and GameData.star_copy_cost(id, 3) == 16, "%s silver copy 8/16" % id)
+	for id in ["splitter", "gargoyle", "colossus", "warlord"]:
+		_check(GameData.star_copy_cost(id, 2) == 6 and GameData.star_copy_cost(id, 3) == 12, "%s gold copy 6/12" % id)
+	for id in ["assassin", "immortal", "dragon", "titan"]:
+		_check(GameData.star_copy_cost(id, 2) == 4 and GameData.star_copy_cost(id, 3) == 8, "%s diamond copy 4/8" % id)
+	_check(GameData.star_copy_cost("arrow", 2) == 10 and GameData.star_copy_cost("twin", 3) == 20, "tower copy 10/20")
+	_check(GameData.star_copy_cost("grunt", 1) == -1 and GameData.star_copy_cost("grunt", 4) == -1, "invalid target star -> -1")
+	# 怪獸升星流程（銀：8/16）
+	var pm := GameMeta.new(_temp_path("monster_star"))
+	_check(pm.next_star_cost("bomber") == 8, "bomber 1★ next cost 8")
+	pm.inventory["cards"]["bomber"]["copies"] = 7
+	_check(not pm.can_star_up("bomber"), "bomber 7 copies not enough")
+	pm.inventory["cards"]["bomber"]["copies"] = 8
+	_check(pm.star_up("bomber") == true and pm.get_stars("bomber") == 2 and pm.get_copies("bomber") == 0, "bomber 1->2★ at 8 copies")
+	_check(pm.next_star_cost("bomber") == 16, "bomber 2★ next cost 16")
+	pm.inventory["cards"]["bomber"]["copies"] = 16
+	_check(pm.star_up("bomber") == true and pm.get_stars("bomber") == 3 and pm.get_copies("bomber") == 0, "bomber 2->3★ at 16 copies")
+	_check(pm.next_star_cost("bomber") == -1, "bomber 3★ max")
+	# 木怪 10/20
+	pm.inventory["cards"]["mossling"]["copies"] = 9
+	_check(not pm.can_star_up("mossling"), "mossling 9 copies not enough")
+	pm.inventory["cards"]["mossling"]["copies"] = 10
+	_check(pm.star_up("mossling") == true and pm.get_stars("mossling") == 2, "mossling 1->2★ at 10")
+	pm.inventory["cards"]["mossling"]["copies"] = 20
+	_check(pm.star_up("mossling") == true and pm.get_stars("mossling") == 3, "mossling 2->3★ at 20")
+	# 舊 v1 存檔遷移：舊 12 怪保留星級／複製，新 8 怪由 1★ 開始，寫返 version 2
+	var p: String = _temp_path("migrate_v1")
+	var old_cards: Dictionary = {
+		"arrow": {"stars": 2, "copies": 3},
+		"grunt": {"stars": 3, "copies": 7},
+		"shade": {"stars": 2, "copies": 5},
+		"healer": {"stars": 2, "copies": 1},
+		"splitter": {"stars": 3, "copies": 0},
+	}
+	var old_monsters: Array = ["grunt", "runner", "brute", "ram", "shield", "healer"]
+	var old_profile: Dictionary = {
+		"version": 1,
+		"inventory": {"version": 1, "cards": old_cards, "chests": 2},
+		"deck": {"tower_cards": GameData.DEFAULT_TOWER_DECK.duplicate(), "monster_cards": old_monsters},
+		"tutorial_seen": true,
+		"muted": false,
+	}
+	_write_text(p, JSON.stringify(old_profile))
+	var mm := GameMeta.new(p)
+	_check(mm.get_stars("grunt") == 3 and mm.get_copies("grunt") == 7, "migrate: old grunt keeps 3★/7")
+	_check(mm.get_stars("shade") == 2 and mm.get_copies("shade") == 5, "migrate: old shade keeps 2★/5")
+	_check(mm.get_stars("healer") == 2 and mm.get_copies("healer") == 1, "migrate: old healer keeps 2★/1")
+	_check(mm.get_stars("splitter") == 3 and mm.get_copies("splitter") == 0, "migrate: old splitter keeps 3★")
+	_check(mm.get_stars("arrow") == 2 and mm.get_copies("arrow") == 3, "migrate: tower keeps 2★/3")
+	_check(mm.get_stars("runner") == 1 and mm.get_copies("runner") == 0, "migrate: unlisted old card defaults 1★")
+	_check(mm.chests() == 2 and mm.tutorial_seen == true, "migrate: chests + flags kept")
+	var new_ids: Array = ["swarm", "mossling", "bat", "gargoyle", "assassin", "immortal", "dragon", "titan"]
+	for id in new_ids:
+		_check(mm.get_stars(id) == 1 and mm.get_copies(id) == 0, "migrate: new monster %s starts 1★/0" % id)
+	_check(mm.inventory["cards"].size() == GameData.ALL_CARD_IDS.size(), "migrate: inventory has all 32 cards")
+	_check(mm.get_deck()["monster_cards"] == old_monsters, "migrate: old 6-monster deck kept")
+	# 新怪可以放入牌組
+	_check(mm.set_deck(GameData.DEFAULT_TOWER_DECK, ["swarm", "mossling", "bat", "gargoyle", "assassin", "titan"]) == true, "new monsters accepted in deck")
+	# 寫返檔案係 version 2、全部卡齊
+	mm.save_profile()
+	var saved: Dictionary = JSON.parse_string(_read_text(p))
+	_check(int(saved.get("version", 0)) == 2, "migrated save writes version 2")
+	_check(saved["inventory"]["cards"].size() == 32, "migrated save has 32 cards")
+	_check(int(saved["inventory"]["cards"]["grunt"]["stars"]) == 3 and int(saved["inventory"]["cards"]["grunt"]["copies"]) == 7, "migrated save keeps grunt")
+	_check(int(saved["inventory"]["cards"]["titan"]["stars"]) == 1, "migrated save adds titan 1★")
+	# 再次載入冇變
+	var mm2 := GameMeta.new(p)
+	_check(mm2.get_stars("grunt") == 3 and mm2.get_copies("grunt") == 7 and mm2.get_stars("titan") == 1, "migrated profile reloads")
+	_check(mm2.get_deck()["monster_cards"] == ["swarm", "mossling", "bat", "gargoyle", "assassin", "titan"], "migrated new deck reloads")

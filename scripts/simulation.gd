@@ -39,6 +39,7 @@ class MonsterState extends RefCounted:
 	var heal_cooldown: float = 0.0
 	var poison_until: float = 0.0
 	var poison_dps: float = 0.0
+	var spawn_delay: float = 0.0
 
 class PlayerState extends RefCounted:
 	var id: String = ""
@@ -50,6 +51,8 @@ class PlayerState extends RefCounted:
 	var hp: float = 0.0
 	var income: int = 0
 	var alive: bool = true
+	var killed_bounty: int = 0
+	var eliminated_at: float = -1.0
 	var tower_cards: Array = []
 	var monster_cards: Array = []
 	var tower_stars: Dictionary = {}
@@ -67,7 +70,8 @@ class MatchState extends RefCounted:
 	var t: float = 0.0
 	var tick: int = 0
 	var next_income_at: float = 0.0
-	var next_safe_wave_at: float = 0.0
+	var next_base_wave_at: float = 0.0
+	var fast_income: bool = false
 	var players: Array = []
 	var lanes: Array = []
 	var towers: Array = []
@@ -75,6 +79,9 @@ class MatchState extends RefCounted:
 	var incoming: Array = [0, 0, 0, 0]
 	var status: String = "running"
 	var winner = null
+	var end_reason: String = ""
+	var ended_at: float = 0.0
+	var rank: Array = []
 
 var state: MatchState = MatchState.new()
 var rng: Mulberry32 = Mulberry32.new(1)
@@ -146,13 +153,17 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 	state.t = 0.0
 	state.tick = 0
 	state.next_income_at = GameData.INCOME_TICK
-	state.next_safe_wave_at = GameData.SAFE_WAVE_INTERVAL
+	state.next_base_wave_at = GameData.BASE_WAVE_FIRST
+	state.fast_income = false
 	state.players = players
 	state.towers = []
 	state.monsters = []
 	state.incoming = [0, 0, 0, 0]
 	state.status = "running"
 	state.winner = null
+	state.end_reason = ""
+	state.ended_at = 0.0
+	state.rank = []
 
 	var lanes: Array = []
 	for index in range(GameData.FACTIONS.size()):
@@ -202,11 +213,15 @@ func step(dt: float = GameData.FIXED_DT) -> void:
 	if state.status != "running":
 		return
 	state.t += dt
+	if not state.fast_income and state.t >= GameData.INCOME_FAST_AT - 1e-6:
+		state.fast_income = true
+		_emit({"event": "incomeFast"})
 	_update_income()
-	_update_safe_wave()
+	_update_base_wave()
 	_update_movement(dt)
 	_update_combat(dt)
 	_update_elimination()
+	_update_time_limit()
 
 
 func drain_events() -> Array:
@@ -388,6 +403,28 @@ func target_lane_index(from_id: String) -> int:
 	return GameData.next_index(from_index)
 
 
+## 順時針下一個未陣亡玩家（唔計自己）；冇就回 -1。
+func next_alive_index_after(index: int) -> int:
+	var count: int = state.players.size()
+	var idx: int = GameData.next_index(index)
+	for _i in range(max(0, count - 1)):
+		var p: PlayerState = state.players[idx]
+		if p != null and p.alive and p.index != index:
+			return idx
+		idx = GameData.next_index(idx)
+	return -1
+
+
+func income_interval_at(t: float) -> float:
+	if t >= GameData.INCOME_FAST_AT - 1e-6:
+		return GameData.INCOME_TICK_FAST
+	return GameData.INCOME_TICK
+
+
+func next_income_interval() -> float:
+	return income_interval_at(state.next_income_at)
+
+
 # ---------------------------------------------------------------------------
 # 動作（UI 同 AI 唯一入口）
 # ---------------------------------------------------------------------------
@@ -516,7 +553,9 @@ func _action_summon(player: PlayerState, action: Dictionary) -> Dictionary:
 	if not GameData.MONSTERS.has(monster_type):
 		return _fail("notFound")
 	var def: Dictionary = GameData.MONSTERS[monster_type]
-	if player.gold < int(def["cost"]):
+	var count: int = GameData.monster_count(monster_type)
+	var total_cost: int = GameData.monster_total_cost(monster_type)
+	if player.gold < total_cost:
 		return _fail("gold")
 
 	var lane_index: int = -1
@@ -533,12 +572,15 @@ func _action_summon(player: PlayerState, action: Dictionary) -> Dictionary:
 	if lane_player == null:
 		return _fail("noTarget")
 
-	player.gold -= int(def["cost"])
+	player.gold -= total_cost
 	player.income += int(def["income_gain"])
-	spawn_monster(player.id, lane_index, monster_type)
+	for i in range(count):
+		spawn_monster(player.id, lane_index, monster_type, {
+			"spawn_delay": float(i) * GameData.SUMMON_STAGGER,
+		})
 	_emit({
 		"event": "summoned", "player": player.id, "victim": lane_player.id,
-		"monster_type": monster_type,
+		"monster_type": monster_type, "count": count, "cost": total_cost,
 	})
 	return {"ok": true}
 
@@ -579,7 +621,8 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 		default_level = int(owner_player.monster_levels.get(type, 1))
 	var star: int = int(options.get("star", default_star))
 	var level: int = int(options.get("level", default_level))
-	var max_hp: float = round(float(def["hp"]) * float(GameData.monster_level_mod(level)["hp"]) * GameData.star_stat_multiplier(star))
+	var hp_mult: float = float(options.get("hp_mult", 1.0))
+	var max_hp: float = round(float(def["hp"]) * float(GameData.monster_level_mod(level)["hp"]) * GameData.star_stat_multiplier(star) * hp_mult)
 	var max_shield: float = 0.0
 	if def.has("shield"):
 		max_shield = round(float(def["shield"]["amount"]) * GameData.star_stat_multiplier(star))
@@ -608,6 +651,7 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	m.heal_cooldown = 0.0
 	m.poison_until = 0.0
 	m.poison_dps = 0.0
+	m.spawn_delay = max(0.0, float(options.get("spawn_delay", 0.0)))
 	state.monsters.append(m)
 	return m
 
@@ -626,42 +670,55 @@ func _update_income() -> void:
 	while state.t >= state.next_income_at and guard < 10000:
 		guard += 1
 		state.tick += 1
-		state.next_income_at += GameData.INCOME_TICK
+		var tick_time: float = state.next_income_at
+		var interval: float = income_interval_at(tick_time)
+		state.next_income_at = tick_time + interval
+		var fast: bool = interval < GameData.INCOME_TICK - 1e-6
 		for player in state.players:
 			if not player.alive:
 				continue
 			var amount: int = income_per_tick(player)
 			player.gold += amount
-			_emit({"event": "income", "player": player.id, "amount": amount})
+			_emit({"event": "income", "player": player.id, "amount": amount, "fast": fast})
 
 
 # ---------------------------------------------------------------------------
-# 系統：保底波
+# 系統：基礎波（每 30 秒、每賽道 10 隻；HP 每 3 分鐘 ×1.25）
 # ---------------------------------------------------------------------------
-func _update_safe_wave() -> void:
+func _update_base_wave() -> void:
 	var guard: int = 0
-	while state.t >= state.next_safe_wave_at and guard < 1000:
+	while state.t >= state.next_base_wave_at and guard < 1000:
 		guard += 1
-		state.next_safe_wave_at += GameData.SAFE_WAVE_INTERVAL
-		var count: int = 2 + int(floor(state.t / 180.0))
+		var wave_time: float = state.next_base_wave_at
+		state.next_base_wave_at = wave_time + GameData.BASE_WAVE_INTERVAL
+		var hp_mult: float = GameData.base_wave_hp_mult(wave_time)
 		for lane in state.lanes:
 			var owner: PlayerState = _player_by_index(lane.index)
 			if owner == null or not owner.alive:
 				continue
-			var upstream: PlayerState = state.players[(lane.index + state.players.size() - 1) % state.players.size()]
-			var upstream_id: String = upstream.id if upstream != null else owner.id
-			for _i in range(count):
-				spawn_monster(upstream_id, lane.index, "grunt", {"bounty_scale": 0.5})
+			var target: int = next_alive_index_after(owner.index)
+			if target < 0:
+				continue
+			for i in range(GameData.BASE_WAVE_COUNT):
+				spawn_monster(owner.id, target, "grunt", {
+					"bounty_scale": GameData.BASE_WAVE_BOUNTY_SCALE,
+					"level": 1, "star": 1, "hp_mult": hp_mult,
+					"spawn_delay": float(i) * 0.08,
+				})
+			_emit({
+				"event": "baseWave", "from": owner.id, "lane": target,
+				"count": GameData.BASE_WAVE_COUNT, "hp_mult": hp_mult,
+			})
 
 
 # ---------------------------------------------------------------------------
 # 系統：移動、破城、特性
 # ---------------------------------------------------------------------------
-func _tower_in_reach(monster: MonsterState) -> TowerState:
+func _tower_in_reach(monster: MonsterState, radius: float) -> TowerState:
 	for tower in state.towers:
 		if tower.lane != monster.lane:
 			continue
-		if _hypot(tower.col + 0.5 - monster.x, tower.row + 0.5 - monster.y) > GameData.SIEGE_RANGE:
+		if _hypot(tower.col + 0.5 - monster.x, tower.row + 0.5 - monster.y) > radius:
 			continue
 		return tower
 	return null
@@ -671,6 +728,8 @@ func _aura_boost(monster: MonsterState) -> float:
 	var pct: float = 0.0
 	for other in state.monsters:
 		if other == monster or not other.alive or other.lane != monster.lane:
+			continue
+		if other.spawn_delay > 0.0:
 			continue
 		var aura = GameData.MONSTERS[other.type].get("aura", null)
 		if aura == null:
@@ -682,9 +741,14 @@ func _aura_boost(monster: MonsterState) -> float:
 
 func _update_monster_abilities(dt: float) -> void:
 	for monster in state.monsters:
-		if not monster.alive:
+		if not monster.alive or monster.spawn_delay > 0.0:
 			continue
 		var def: Dictionary = GameData.MONSTERS[monster.type]
+
+		if def.has("regen"):
+			var regen: Dictionary = def["regen"]
+			if monster.hp > 0.0:
+				monster.hp = min(monster.max_hp, monster.hp + float(regen["hp_per_sec"]) * dt)
 
 		if def.has("shield"):
 			if monster.shield_cooldown > 0.0:
@@ -701,6 +765,8 @@ func _update_monster_abilities(dt: float) -> void:
 				for other in state.monsters:
 					if other == monster or not other.alive or other.lane != monster.lane:
 						continue
+					if other.spawn_delay > 0.0:
+						continue
 					if _hypot(other.x - monster.x, other.y - monster.y) > float(heal["radius"]):
 						continue
 					if other.hp >= other.max_hp:
@@ -708,11 +774,45 @@ func _update_monster_abilities(dt: float) -> void:
 					other.hp = min(other.max_hp, other.hp + float(heal["amount"]))
 
 
+## 怪獸到達賽道出口：活人賽道扣血，然後傳送去順時針下一個未陣亡賽道入口；
+## 狀態（HP／護盾／等級／星級／限時效果）全部保留。
+func _leave_lane(monster: MonsterState) -> void:
+	var def: Dictionary = GameData.MONSTERS[monster.type]
+	var from_lane: int = monster.lane
+	var victim: PlayerState = _player_by_index(from_lane)
+	var damage: int = 0
+	if victim != null and victim.alive:
+		damage = int(def["leak_damage"])
+		victim.hp = max(0.0, victim.hp - float(damage))
+		_emit({
+			"event": "leak", "victim": victim.id, "damage": damage,
+			"monster_type": monster.type, "owner": monster.owner, "lane": from_lane,
+		})
+	var next_lane: int = next_alive_index_after(from_lane)
+	if next_lane < 0:
+		monster.alive = false
+		return
+	monster.lane = next_lane
+	monster.x = clampf(float(GameData.ENTRY.x) + 0.5 + rng.next_float() * 0.3, 0.0, float(GameData.COLS - 1))
+	monster.y = clampf(float(GameData.ENTRY.y) + 0.5 + rng.range_float(-0.35, 0.35), 0.0, float(GameData.ROWS - 1))
+	monster.target_tower_id = -1
+	monster.attack_cooldown = 0.0
+	monster.spawn_delay = 0.0
+	_emit({
+		"event": "teleport", "monster_id": monster.id, "monster_type": monster.type,
+		"owner": monster.owner, "from_lane": from_lane, "to_lane": next_lane,
+		"damage": damage, "victim": victim.id if victim != null else "",
+	})
+
+
 func _update_movement(dt: float) -> void:
 	_update_monster_abilities(dt)
 
 	for monster in state.monsters:
 		if not monster.alive:
+			continue
+		if monster.spawn_delay > 0.0:
+			monster.spawn_delay = max(0.0, monster.spawn_delay - dt)
 			continue
 		var def: Dictionary = GameData.MONSTERS[monster.type]
 		var traits: Array = def["traits"]
@@ -724,23 +824,19 @@ func _update_movement(dt: float) -> void:
 			continue
 
 		if monster.x >= GameData.EXIT.x + 0.5:
-			monster.alive = false
-			var victim: PlayerState = _player_by_index(monster.lane)
-			if victim != null and victim.alive:
-				var damage: int = int(def["leak_damage"])
-				victim.hp = max(0.0, victim.hp - float(damage))
-				_emit({"event": "leak", "victim": victim.id, "damage": damage})
+			_leave_lane(monster)
 			continue
 
-		if traits.has("siege"):
+		if traits.has("siege") and not traits.has("flying"):
 			if monster.attack_cooldown > 0.0:
-				monster.attack_cooldown -= dt
-			var tower: TowerState = _tower_in_reach(monster)
+				monster.attack_cooldown = max(0.0, monster.attack_cooldown - dt)
+			var siege: Dictionary = def["siege"]
+			var tower: TowerState = _tower_in_reach(monster, float(siege["radius"]))
 			if tower != null:
 				monster.target_tower_id = tower.id
 				if monster.attack_cooldown <= 0.0:
-					monster.attack_cooldown = GameData.SIEGE_INTERVAL
-					tower.hp -= GameData.SIEGE_DAMAGE
+					monster.attack_cooldown = float(siege.get("interval", GameData.SIEGE_INTERVAL))
+					tower.hp -= float(siege["damage"])
 					if tower.hp <= 0.0:
 						remove_tower(tower)
 				continue
@@ -752,6 +848,18 @@ func _update_movement(dt: float) -> void:
 		if def.has("berserk") and monster.hp <= monster.max_hp * float(def["berserk"]["hp_pct"]):
 			speed *= 1.0 + float(def["berserk"]["speed_pct"])
 		speed *= 1.0 + _aura_boost(monster)
+
+		if traits.has("flying"):
+			var fly_x: float = float(GameData.EXIT.x) + 0.5
+			var fly_y: float = float(GameData.ENTRY.y) + 0.5
+			var fdx: float = fly_x - monster.x
+			var fdy: float = fly_y - monster.y
+			var flen: float = _hypot(fdx, fdy)
+			if flen > 1e-6:
+				var fstep: float = min(flen, speed * dt)
+				monster.x += (fdx / flen) * fstep
+				monster.y += (fdy / flen) * fstep
+			continue
 
 		var col: int = clampi(int(floor(monster.x)), 0, GameData.COLS - 1)
 		var row: int = clampi(int(floor(monster.y)), 0, GameData.ROWS - 1)
@@ -808,6 +916,8 @@ func _is_hidden(monster: MonsterState) -> bool:
 
 
 func _dist_field_of(monster: MonsterState) -> int:
+	if GameData.is_flying(monster.type):
+		return int(max(0.0, (float(GameData.EXIT.x) + 0.5 - monster.x) * 100.0))
 	var lane: LaneState = state.lanes[monster.lane]
 	if lane == null:
 		return GameData.INF
@@ -835,6 +945,8 @@ func _reveal_targets() -> void:
 
 func _effective_armor(monster: MonsterState) -> float:
 	var armor: float = GameData.monster_armor_of(monster.type, monster.level)
+	if GameData.is_flying(monster.type):
+		return armor
 	var shred: float = 0.0
 	for tower in state.towers:
 		if tower.lane != monster.lane:
@@ -878,8 +990,11 @@ func _kill_monster(monster: MonsterState) -> void:
 	var defender: PlayerState = _player_by_index(monster.lane)
 
 	if defender != null:
-		var bounty: int = max(1, int(round(float(def["bounty"]) * monster.bounty_scale)))
+		var bounty: int = 0
+		if monster.bounty_scale > 0.0:
+			bounty = max(1, int(round(float(def["bounty"]) * monster.bounty_scale)))
 		defender.gold += bounty
+		defender.killed_bounty += bounty
 		_emit({
 			"event": "kill", "defender": defender.id, "bounty": bounty,
 			"lane": monster.lane, "x": monster.x, "y": monster.y,
@@ -903,7 +1018,7 @@ func _kill_monster(monster: MonsterState) -> void:
 		for i in range(count):
 			var offset: float = (i - (count - 1) / 2.0) * 0.22 if count > 1 else 0.0
 			spawn_monster_at(monster.owner, monster.lane, str(split["type"]), monster.x, monster.y + offset, {
-				"bounty_scale": 0.5, "level": 1, "star": 1,
+				"bounty_scale": 0.0, "level": 1, "star": 1,
 			})
 
 
@@ -934,11 +1049,16 @@ func _effective_interval(tower: TowerState) -> float:
 func _visible_targets_in_range(tower: TowerState, attack_range: float) -> Array:
 	var tx: float = tower.col + 0.5
 	var ty: float = tower.row + 0.5
+	var anti_air: bool = GameData.is_anti_air(tower.type)
 	var out: Array = []
 	for monster in state.monsters:
 		if not monster.alive or monster.lane != tower.lane:
 			continue
+		if monster.spawn_delay > 0.0:
+			continue
 		if _is_hidden(monster):
+			continue
+		if GameData.is_flying(monster.type) and not anti_air:
 			continue
 		if _hypot(monster.x - tx, monster.y - ty) > attack_range:
 			continue
@@ -1045,6 +1165,7 @@ func _update_combat(dt: float) -> void:
 
 		# 連鎖閃電
 		if def.has("chain") and int(def["chain"]) > 0:
+			var chain_aa: bool = GameData.is_anti_air(tower.type)
 			var hit_ids: Dictionary = {}
 			var current: MonsterState = targets[0]
 			var jump_damage: float = damage
@@ -1060,6 +1181,10 @@ func _update_combat(dt: float) -> void:
 				for m in state.monsters:
 					if not m.alive or hit_ids.has(m.id) or m.lane != tower.lane or _is_hidden(m):
 						continue
+					if m.spawn_delay > 0.0:
+						continue
+					if GameData.is_flying(m.type) and not chain_aa:
+						continue
 					var d: float = _hypot(m.x - current.x, m.y - current.y)
 					if d <= GameData.CHAIN_JUMP_RANGE and d < best_dist:
 						best_dist = d
@@ -1068,6 +1193,7 @@ func _update_combat(dt: float) -> void:
 				hop += 1
 			continue
 
+		var splash_aa: bool = GameData.is_anti_air(tower.type)
 		for target in targets:
 			_emit_shot(tower, target)
 			_hit(target, damage)
@@ -1079,7 +1205,11 @@ func _update_combat(dt: float) -> void:
 					si += 1
 					if other == target or not other.alive or other.lane != tower.lane:
 						continue
+					if other.spawn_delay > 0.0:
+						continue
 					if _is_hidden(other):
+						continue
+					if GameData.is_flying(other.type) and not splash_aa:
 						continue
 					if _hypot(other.x - target.x, other.y - target.y) > float(def["splash"]):
 						continue
@@ -1119,27 +1249,92 @@ func remove_tower(tower: TowerState) -> void:
 # ---------------------------------------------------------------------------
 # 系統：淘汰
 # ---------------------------------------------------------------------------
-func _pick_by_tie_break(players: Array):
-	var max_hp: float = -INF
-	for player in players:
-		max_hp = max(max_hp, player.hp)
-	var hp_top: Array = []
-	for player in players:
-		if player.hp == max_hp:
-			hp_top.append(player)
-	if hp_top.size() == 1:
-		return hp_top[0].id
+func _eliminate_player(player: PlayerState) -> void:
+	if not player.alive:
+		return
+	player.alive = false
+	player.hp = 0.0
+	player.eliminated_at = state.t
+	var cleared: int = 0
+	var i: int = state.towers.size() - 1
+	while i >= 0:
+		var tower: TowerState = state.towers[i]
+		if tower.lane == player.index:
+			state.towers.remove_at(i)
+			cleared += 1
+		i -= 1
+	var lane: LaneState = state.lanes[player.index]
+	if lane != null:
+		lane.blocked.fill(0)
+		lane.dirty = true
+		_recompute_lane(lane)
+	_emit({"event": "towersCleared", "player": player.id, "count": cleared})
+	_emit({"event": "eliminated", "player": player.id, "at": state.t})
 
-	var max_income: float = -INF
-	for player in hp_top:
-		max_income = max(max_income, float(player.income))
-	var income_top: Array = []
-	for player in hp_top:
-		if float(player.income) == max_income:
-			income_top.append(player)
-	if income_top.size() == 1:
-		return income_top[0].id
-	return null
+
+func _compute_ranking() -> Array:
+	var survivors: Array = []
+	var eliminated: Array = []
+	for player in state.players:
+		if player.alive:
+			survivors.append(player)
+		else:
+			eliminated.append(player)
+	_insertion_sort(survivors, func(a, b):
+		if a.hp != b.hp:
+			return a.hp > b.hp
+		if a.killed_bounty != b.killed_bounty:
+			return a.killed_bounty > b.killed_bounty
+		return a.index < b.index
+	)
+	_insertion_sort(eliminated, func(a, b):
+		if a.eliminated_at != b.eliminated_at:
+			return a.eliminated_at > b.eliminated_at
+		return a.index < b.index
+	)
+	var ordered: Array = []
+	ordered.append_array(survivors)
+	ordered.append_array(eliminated)
+	var out: Array = []
+	var last_rank: int = 0
+	for i in range(ordered.size()):
+		var p: PlayerState = ordered[i]
+		var rank: int = i + 1
+		if i > 0:
+			var prev: PlayerState = ordered[i - 1]
+			var tied: bool = false
+			if p.alive and prev.alive:
+				tied = p.hp == prev.hp and p.killed_bounty == prev.killed_bounty
+			elif not p.alive and not prev.alive:
+				tied = p.eliminated_at == prev.eliminated_at
+			if tied:
+				rank = last_rank
+		last_rank = rank
+		out.append({
+			"player": p.id, "index": p.index, "rank": rank,
+			"hp": round(max(0.0, p.hp)), "alive": p.alive,
+			"eliminated_at": p.eliminated_at if not p.alive else -1.0,
+			"killed_bounty": p.killed_bounty,
+			"is_ai": p.is_ai, "difficulty": p.difficulty,
+		})
+	return out
+
+
+func _finish_match(reason: String) -> void:
+	if state.status != "running":
+		return
+	state.status = "ended"
+	state.end_reason = reason
+	state.ended_at = state.t
+	state.rank = _compute_ranking()
+	state.winner = str(state.rank[0]["player"]) if state.rank.size() > 0 else null
+	for monster in state.monsters:
+		monster.alive = false
+	state.monsters = []
+	_emit({
+		"event": "matchEnd", "winner": state.winner, "reason": reason,
+		"rank": state.rank, "time": state.t,
+	})
 
 
 func _update_elimination() -> void:
@@ -1148,11 +1343,7 @@ func _update_elimination() -> void:
 
 	for player in state.players:
 		if player.alive and player.hp <= 0.0:
-			player.alive = false
-			_emit({"event": "eliminated", "player": player.id})
-			for monster in state.monsters:
-				if monster.lane == player.index:
-					monster.alive = false
+			_eliminate_player(player)
 
 	var alive: Array = []
 	for player in state.players:
@@ -1161,9 +1352,14 @@ func _update_elimination() -> void:
 	if alive.size() > 1:
 		return
 
-	state.status = "ended"
 	if alive.size() == 1:
-		state.winner = alive[0].id
+		_finish_match("lastStanding")
 	else:
-		state.winner = _pick_by_tie_break(state.players)
-	_emit({"event": "matchEnd", "winner": state.winner})
+		_finish_match("allEliminated")
+
+
+func _update_time_limit() -> void:
+	if state.status != "running":
+		return
+	if state.t >= GameData.MATCH_TIME_LIMIT - 1e-6:
+		_finish_match("time")

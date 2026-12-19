@@ -14,9 +14,11 @@ const GRUNT_ANCHOR := Vector2(116.4, 186.7)
 const TOWER_SPRITE_SCALE := 0.25
 const TOWER_SPRITE_ANCHOR := Vector2(107.9, 190.3)
 const CREEP_RADIUS := {
-	"grunt": 11.0, "runner": 10.0, "brute": 16.0, "shade": 13.0, "ram": 19.0,
-	"shield": 14.0, "healer": 12.0, "bomber": 11.0, "berserker": 14.0,
-	"colossus": 20.0, "warlord": 17.0, "splitter": 13.0,
+	"swarm": 9.0, "grunt": 16.5, "runner": 15.0, "mossling": 15.0, "bat": 14.0,
+	"shield": 21.0, "shade": 19.5, "brute": 24.0, "bomber": 16.5, "berserker": 21.0,
+	"healer": 18.0, "ram": 28.5, "splitter": 19.5, "gargoyle": 22.0,
+	"colossus": 30.0, "warlord": 25.5, "assassin": 15.5, "immortal": 24.0,
+	"dragon": 27.0, "titan": 32.0,
 }
 
 var _canvas: CanvasItem = null
@@ -25,6 +27,18 @@ var _anim: float = 0.0
 var _font: Font = null
 var _tex_cache: Dictionary = {}
 var _base_xform: Transform2D = Transform2D.IDENTITY
+var _cur_xform: Transform2D = Transform2D.IDENTITY
+
+
+## 喺目前 transform 之上再套一層 local transform（例如塔／基地美術放大）。
+func _push_xform(local: Transform2D) -> void:
+	_cur_xform = _cur_xform * local
+	_canvas.draw_set_transform(_cur_xform.origin, _cur_xform.get_rotation(), _cur_xform.get_scale())
+
+
+func _pop_xform() -> void:
+	_cur_xform = _base_xform
+	_canvas.draw_set_transform(_base_xform.origin, _base_xform.get_rotation(), _base_xform.get_scale())
 
 
 # ---------------------------------------------------------------------------
@@ -34,7 +48,10 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_canvas = canvas
 	_sim = sim
 	_anim = anim_time
-	_base_xform = Transform2D.IDENTITY
+	var cam: float = clampf(float(st.get("camera_x", 0.0)), 0.0, float(GameData.SCROLL_MAX))
+	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(-cam, 0.0))
+	_cur_xform = _base_xform
+	canvas.draw_set_transform(_base_xform.origin, 0.0, Vector2.ONE)
 	if _font == null:
 		_font = _load_font()
 	var lane_i: int = int(st.get("active_lane", 0))
@@ -59,6 +76,9 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_draw_particles(st.get("particles", []))
 	_draw_floaters(st.get("floaters", []))
 	canvas.draw_rect(lane_rect, GameData.COL_BORDER, false, 2.0)
+	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_base_xform = Transform2D.IDENTITY
+	_cur_xform = Transform2D.IDENTITY
 	_canvas = null
 	_sim = null
 
@@ -73,9 +93,11 @@ func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, 
 		_font = _load_font()
 	if kind == "tower":
 		var def: Dictionary = GameData.TOWERS.get(type_key, {})
-		var s: float = minf(rect.size.x / 58.0, rect.size.y / 74.0)
+		# 塔美術而家喺 _draw_tower_art 入面放大 TILE/48 倍，所以 icon 基准相應縮細。
+		var s: float = minf(rect.size.x / 87.0, rect.size.y / 111.0)
 		var origin_a: Vector2 = rect.position + rect.size * 0.5 + Vector2(0, 6.0 * s)
 		_base_xform = Transform2D(0.0, Vector2(s, s), 0.0, origin_a)
+		_cur_xform = _base_xform
 		canvas.draw_set_transform(origin_a, 0.0, Vector2(s, s))
 		_draw_tower_art(Vector2.ZERO, type_key, level, -PI * 0.5, 0.0, 1.0, team, false)
 	else:
@@ -84,11 +106,13 @@ func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, 
 		var k: float = minf(rect.size.x / 36.0, rect.size.y / 36.0)
 		var origin_b: Vector2 = rect.position + rect.size * 0.5 + Vector2(0, 5.0 * k)
 		_base_xform = Transform2D(0.0, Vector2(k, k), 0.0, origin_b)
+		_cur_xform = _base_xform
 		canvas.draw_set_transform(origin_b, 0.0, Vector2(k, k))
 		_fill_ellipse(Vector2(0, 11.0), 13.0, 4.0, Color(0.04, 0.06, 0.1, 0.35))
 		_draw_creep_body(type_key, 12.0, col, team, 7, Vector2(1.0, -0.6), Vector2.ZERO, false)
 	canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	_base_xform = Transform2D.IDENTITY
+	_cur_xform = Transform2D.IDENTITY
 	_canvas = null
 
 
@@ -99,7 +123,7 @@ func minimap_cell_rect(rect: Rect2, index: int) -> Rect2:
 	return Rect2(rect.position.x + float(index % 2) * (w + gap), rect.position.y + float(index / 2) * (h + gap), w, h)
 
 
-func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane: int, anim_time: float = 0.0) -> void:
+func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane: int, anim_time: float = 0.0, camera_x: float = 0.0) -> void:
 	_canvas = canvas
 	_sim = sim
 	_anim = anim_time
@@ -138,10 +162,15 @@ func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane:
 				continue
 			var mp2 := Vector2(inner.position.x + m.x * cw, inner.position.y + m.y * ch)
 			canvas.draw_circle(mp2, 1.7, GameData.faction_color(m.owner).lightened(0.2))
-		var bp := Vector2(inner.position.x + 24.5 * cw, inner.position.y + 7.5 * ch)
+		var bp := Vector2(inner.position.x + (float(GameData.EXIT.x) + 0.5) * cw, inner.position.y + (float(GameData.EXIT.y) + 0.5) * ch)
 		canvas.draw_circle(bp, 3.0, team)
-		var pp := Vector2(inner.position.x + 0.9 * cw, inner.position.y + 7.5 * ch)
+		var pp := Vector2(inner.position.x + (float(GameData.ENTRY.x) + 0.5) * cw, inner.position.y + (float(GameData.ENTRY.y) + 0.5) * ch)
 		canvas.draw_circle(pp, 2.6, GameData.faction_color(GameData.FACTIONS[(i + 3) % 4]["id"]))
+		if i == active_lane and (float(GameData.LANE_W) > float(GameData.VIEW_W)):
+			var fx0: float = clampf(camera_x / float(GameData.LANE_W), 0.0, 1.0)
+			var fx1: float = clampf((camera_x + float(GameData.VIEW_W)) / float(GameData.LANE_W), 0.0, 1.0)
+			var vf := Rect2(inner.position.x + fx0 * inner.size.x, inner.position.y, maxf(2.0, (fx1 - fx0) * inner.size.x), inner.size.y)
+			canvas.draw_rect(vf, Color(1, 1, 1, 0.92), false, 1.4)
 		if player != null and not player.alive:
 			canvas.draw_rect(cr, Color(0, 0, 0, 0.55))
 			canvas.draw_line(cr.position + Vector2(6, 6), cr.end - Vector2(6, 6), Color("#ff6b6b"), 2.0)
@@ -342,11 +371,11 @@ func _draw_tiles(lane: Simulation.LaneState, team: Color) -> void:
 			if GameData.is_no_build(col, row):
 				_canvas.draw_rect(r, rock_c.darkened(0.22))
 				var h: float = _hash(col * 7 + 1, row * 13 + 2)
-				var rc := r.get_center() + Vector2((h - 0.5) * 8.0, (h * 0.7 - 0.35) * 6.0)
-				var rock := _ellipse_pts(rc, 15.0 + h * 4.0, 10.0 + h * 2.0, 9)
-				_grad_poly(rock, rock_c.lightened(0.18), rock_c.darkened(0.25), rc.y - 12.0, rc.y + 12.0)
-				_outline(rock, _a(COL_OUTLINE, 0.55), 1.6)
-				_line(rc + Vector2(-8, -3), rc + Vector2(1, -5), Color(1, 1, 1, 0.10), 1.6)
+				var rc := r.get_center() + Vector2((h - 0.5) * 12.0, (h * 0.7 - 0.35) * 9.0)
+				var rock := _ellipse_pts(rc, 22.0 + h * 6.0, 15.0 + h * 3.0, 9)
+				_grad_poly(rock, rock_c.lightened(0.18), rock_c.darkened(0.25), rc.y - 18.0, rc.y + 18.0)
+				_outline(rock, _a(COL_OUTLINE, 0.55), 2.0)
+				_line(rc + Vector2(-12, -4), rc + Vector2(2, -7), Color(1, 1, 1, 0.10), 2.0)
 			else:
 				var tc: Color = even_c if (col + row) % 2 == 0 else odd_c
 				_canvas.draw_rect(r, tc)
@@ -464,7 +493,10 @@ func _draw_base(lane_i: int) -> void:
 	var owner_id: String = _sim.state.lanes[lane_i].owner
 	var player: Simulation.PlayerState = _sim.find_player(owner_id)
 	var team: Color = GameData.faction_color(owner_id)
-	var p := Vector2(float(GameData.LANE_X) + 24.3 * float(GameData.TILE), float(GameData.LANE_Y) + 7.5 * float(GameData.TILE))
+	var p := Vector2(float(GameData.LANE_X) + (float(GameData.EXIT.x) + 0.3) * float(GameData.TILE), float(GameData.LANE_Y) + (float(GameData.EXIT.y) + 0.5) * float(GameData.TILE))
+	var sc: float = float(GameData.TILE) / 48.0
+	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, p))
+	p = Vector2.ZERO
 	# 地面陰影 + 石台
 	_fill_ellipse(p + Vector2(0, 22), 62.0, 20.0, Color(0, 0, 0, 0.35))
 	var plat := _chamfer_pts(Rect2(p.x - 52, p.y + 6, 104, 30), 8)
@@ -498,12 +530,16 @@ func _draw_base(lane_i: int) -> void:
 	_canvas.draw_rect(Rect2(bx0, by, bw, 8), Color("#2a1418"))
 	_canvas.draw_rect(Rect2(bx0, by, bw * ratio, 8), _hp_color(ratio))
 	_text_center("%d / %d" % [int(ceilf(hp)), int(GameData.START_HP)], Vector2(p.x, by + 3.0), 11, COL_TEXT)
+	_pop_xform()
 
 
 func _draw_portal(lane_i: int) -> void:
 	var src_faction: Dictionary = GameData.FACTIONS[(lane_i + 3) % 4]
 	var team: Color = Color(src_faction["color"])
-	var p := Vector2(float(GameData.LANE_X) + 0.9 * float(GameData.TILE), float(GameData.LANE_Y) + 7.5 * float(GameData.TILE))
+	var p := Vector2(float(GameData.LANE_X) + (float(GameData.ENTRY.x) + 0.9) * float(GameData.TILE), float(GameData.LANE_Y) + (float(GameData.ENTRY.y) + 0.5) * float(GameData.TILE))
+	var sc: float = float(GameData.TILE) / 48.0
+	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, p))
+	p = Vector2.ZERO
 	_fill_ellipse(p + Vector2(0, 22), 46.0, 16.0, Color(0, 0, 0, 0.3))
 	var plat := _chamfer_pts(Rect2(p.x - 34, p.y + 4, 68, 26), 6)
 	_grad_poly(plat, Color("#4b556e"), Color("#242c3e"), p.y + 4, p.y + 30)
@@ -529,6 +565,7 @@ func _draw_portal(lane_i: int) -> void:
 		var ang: float = _anim * 1.1 + float(i) * TAU / 4.0
 		var fp := c + Vector2(cos(ang) * 26.0, sin(ang) * 31.0)
 		_fill_ellipse(fp, 2.4, 2.4, _a(team.lightened(0.3), 0.85))
+	_pop_xform()
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +586,7 @@ func _draw_hover_hint(lane_i: int, st: Dictionary) -> void:
 		return
 	if str(st.get("selected_build", "")) != "":
 		return
-	_corner_brackets(Rect2(c.x - 22, c.y - 22, 44, 44), _a(COL_TEXT, 0.38), 1.8, 7.0)
+	_corner_brackets(Rect2(c.x - 31, c.y - 31, 62, 62), _a(COL_TEXT, 0.38), 2.0, 9.0)
 
 
 func _preview_path_len(lane: Simulation.LaneState, bc: int, br: int) -> int:
@@ -596,12 +633,12 @@ func _draw_build_preview(lane_i: int, st: Dictionary) -> void:
 	var lane: Simulation.LaneState = _sim.state.lanes[lane_i]
 	var res: Dictionary = _sim.can_place(lane, lane.owner, hc.y, hc.z)
 	var c := cell_px(hc.y, hc.z)
-	var cell_r := Rect2(c.x - 24, c.y - 24, 48, 48)
+	var cell_r := Rect2(c.x - 35, c.y - 35, 70, 70)
 	var def: Dictionary = GameData.TOWERS.get(btype, {})
 	var col: Color = Color(def.get("color", "#e8edf7"))
 	if bool(res.get("ok", false)):
-		_corner_brackets(cell_r.grow(-2), Color("#7ee787"), 2.6, 9.0)
-		_fill_ellipse(Vector2(c.x, c.y + 12), 17.0, 7.0, Color(0.04, 0.06, 0.1, 0.3))
+		_corner_brackets(cell_r.grow(-2), Color("#7ee787"), 2.8, 11.0)
+		_fill_ellipse(Vector2(c.x, c.y + 20), 26.0, 10.0, Color(0.04, 0.06, 0.1, 0.3))
 		_draw_tower_art(c, btype, 1, -PI * 0.5, 0.0, 0.62, GameData.faction_color(lane.owner), true)
 		var rng_cells: float = GameData.tower_range_of(btype, 1)
 		if rng_cells > 0.0:
@@ -614,10 +651,10 @@ func _draw_build_preview(lane_i: int, st: Dictionary) -> void:
 			var delta: int = new_len - old_len
 			var txt: String = ("路徑 +%d 格" % delta) if delta > 0 else ("路徑 %d 格" % delta)
 			var tc: Color = Color("#7ee787") if delta > 0 else Color("#ffd166")
-			_text_center(txt, Vector2(c.x, c.y - 36.0), 13, COL_OUTLINE)
-			_text_center(txt, Vector2(c.x, c.y - 38.0), 13, tc)
+			_text_center(txt, Vector2(c.x, c.y - 48.0), 14, COL_OUTLINE)
+			_text_center(txt, Vector2(c.x, c.y - 50.0), 14, tc)
 	else:
-		_corner_brackets(cell_r.grow(-2), Color("#ff6b6b"), 2.6, 9.0)
+		_corner_brackets(cell_r.grow(-2), Color("#ff6b6b"), 2.8, 11.0)
 		_canvas.draw_rect(cell_r.grow(-4), Color(1.0, 0.3, 0.3, 0.16))
 		var msg: String = GameData.action_message(str(res.get("reason", "")))
 		if msg != "":
@@ -651,7 +688,7 @@ func _draw_selected_range(lane_i: int, st: Dictionary) -> void:
 		return
 	var c := cell_px(tw.col, tw.row)
 	var base_col: Color = Color(def["color"])
-	_corner_brackets(Rect2(c.x - 22, c.y - 22, 44, 44), COL_GOLD, 2.4, 8.0)
+	_corner_brackets(Rect2(c.x - 31, c.y - 31, 62, 62), COL_GOLD, 2.6, 10.0)
 	var range_cells: float = _sim.tower_range(tw)
 	if range_cells > 0.0:
 		var rr: float = range_cells * float(GameData.TILE)
@@ -677,7 +714,7 @@ func _draw_items(lane_i: int, st: Dictionary) -> void:
 		if tw.lane == lane_i:
 			items.append({"y": cell_px(tw.col, tw.row).y, "kind": "tower", "ref": tw})
 	for m in _sim.state.monsters:
-		if m.alive and m.lane == lane_i:
+		if m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0:
 			items.append({"y": lane_px(m.x, m.y).y, "kind": "monster", "ref": m})
 	items.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
 	for it in items:
@@ -688,14 +725,14 @@ func _draw_items(lane_i: int, st: Dictionary) -> void:
 
 
 func _tower_aim_angle(tw) -> float:
-	var pivot := cell_px(tw.col, tw.row) + Vector2(0, -20)
+	var pivot := cell_px(tw.col, tw.row) + Vector2(0, -30)
 	var best_d: float = INF
 	var best_p: Vector2 = pivot + Vector2(0, -40)
 	var found: bool = false
 	for m in _sim.state.monsters:
 		if not m.alive or m.lane != tw.lane:
 			continue
-		var p := lane_px(m.x, m.y) + Vector2(0, -8)
+		var p := lane_px(m.x, m.y) + Vector2(0, -12)
 		var d: float = pivot.distance_squared_to(p)
 		if d < best_d:
 			best_d = d
@@ -717,22 +754,26 @@ func _draw_tower(tw, lane_i: int, st: Dictionary) -> void:
 	var fire: float = 0.0
 	if iv > 0.0:
 		fire = clampf(float(tw.cooldown) / iv, 0.0, 1.0)
-	_fill_ellipse(c + Vector2(0, 15.0), 19.0, 7.0, Color(0, 0, 0, 0.32))
-	_ring(c + Vector2(0, 15.0), 19.0, _a(team, 0.42), 1.6)
+	_fill_ellipse(c + Vector2(0, 22.0), 28.0, 10.0, Color(0, 0, 0, 0.32))
+	_ring(c + Vector2(0, 22.0), 28.0, _a(team, 0.42), 1.8)
 	if int(st.get("selected_tower_id", -1)) == tw.id:
-		_fill_ellipse(c, 24.0, 24.0, _a(COL_GOLD, 0.10))
+		_fill_ellipse(c, 34.0, 34.0, _a(COL_GOLD, 0.10))
 	_draw_tower_art(c, tw.type, tw.level, aim, fire, 1.0, team, false)
 	if tw.hp < tw.max_hp:
-		var w: float = 36.0
+		var w: float = 50.0
 		var ratio: float = clampf(float(tw.hp) / float(max(1, tw.max_hp)), 0.0, 1.0)
 		var x0: float = c.x - w * 0.5
-		var y0: float = c.y - 32.0
-		_canvas.draw_rect(Rect2(x0 - 1.5, y0 - 1.5, w + 3.0, 7.0), Color(0, 0, 0, 0.65))
-		_canvas.draw_rect(Rect2(x0, y0, w * ratio, 4.0), _hp_color(ratio))
+		var y0: float = c.y - 48.0
+		_canvas.draw_rect(Rect2(x0 - 1.5, y0 - 1.5, w + 3.0, 8.0), Color(0, 0, 0, 0.65))
+		_canvas.draw_rect(Rect2(x0, y0, w * ratio, 5.0), _hp_color(ratio))
 
 
 func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire: float, A: float, team: Color, ghost: bool) -> void:
-	var b: Vector2 = c + Vector2(0, 12)
+	var sc: float = float(GameData.TILE) / 48.0
+	var wc_x: float = c.x
+	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, c))
+	var b := Vector2(0, 12)
+	c = Vector2.ZERO
 	match type_key:
 		"arrow": _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
 		"cannon": _draw_cannon_tower(c, b, level, aim, fire, A, team, ghost)
@@ -748,14 +789,15 @@ func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire:
 		"twin": _draw_twin_tower(c, b, level, aim, fire, A, team, ghost)
 		_: _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
 	# 陣營小旗（一眼睇到座塔屬於邊營）
-	_draw_flag(Vector2(c.x - 21.0, c.y + 10.0), 17.0, _a(team, A * 0.95), float(int(c.x)) * 0.02, 6.0)
+	_draw_flag(Vector2(c.x - 21.0, c.y + 10.0), 17.0, _a(team, A * 0.95), wc_x * 0.02, 6.0)
+	_pop_xform()
 
 
 func _draw_anchored_tex(tex: Texture2D, anchor: Vector2, pos: Vector2, sc: float, tint: Color, alpha: float) -> void:
-	var xf: Transform2D = _base_xform * Transform2D(0.0, Vector2(sc, sc), 0.0, pos)
+	var xf: Transform2D = _cur_xform * Transform2D(0.0, Vector2(sc, sc), 0.0, pos)
 	_canvas.draw_set_transform(xf.origin, xf.get_rotation(), xf.get_scale())
 	_canvas.draw_texture(tex, -anchor, Color(tint.r, tint.g, tint.b, alpha))
-	_canvas.draw_set_transform(_base_xform.origin, _base_xform.get_rotation(), _base_xform.get_scale())
+	_canvas.draw_set_transform(_cur_xform.origin, _cur_xform.get_rotation(), _cur_xform.get_scale())
 
 
 func _draw_arrow_tower(c: Vector2, b: Vector2, level: int, aim: float, fire: float, A: float, team: Color, ghost: bool) -> void:
@@ -1074,24 +1116,36 @@ func _draw_creep(lane_i: int, m) -> void:
 	var traits: Array = def.get("traits", [])
 	var dir: Vector2 = _creep_dir(m)
 	var now: float = _sim.state.t
-	_fill_ellipse(p + Vector2(0, s * 0.78), s * 0.95, s * 0.36, Color(0.04, 0.06, 0.1, 0.35))
+	var flying: bool = traits.has("flying")
+	var bob: float = (sin(_anim * 3.4 + float(m.id) * 0.9) * s * 0.22) if flying else 0.0
+	var lift: float = (s * 1.25) if flying else 0.0
+	var bp: Vector2 = p + Vector2(0, -lift + bob)
+	_fill_ellipse(p + Vector2(0, s * 0.78), s * (0.82 if flying else 0.95), s * 0.36, Color(0.04, 0.06, 0.1, 0.35 if not flying else 0.24))
 	if float(m.bounty_scale) < 0.999:
 		_ring(p + Vector2(0, s * 0.78), s * 1.06, Color(1.0, 0.82, 0.4, 0.78), 2.0)
 	else:
 		_ring(p + Vector2(0, s * 0.78), s * 0.95, _a(team, 0.42), 1.6)
+	if flying:
+		_draw_dashed_ring(p + Vector2(0, s * 0.78), s * 0.72, _a(Color("#bfdbfe"), 0.45), 16, 1.6)
 	if now < float(m.slow_until) and not traits.has("unslowable"):
 		_ring(p + Vector2(0, s * 0.78), s * 1.12, Color(0.4, 0.91, 0.98, 0.75), 2.0)
 	if traits.has("berserk"):
 		var bt: Dictionary = def["berserk"]
 		if m.max_hp > 0 and float(m.hp) / float(m.max_hp) <= float(bt["hp_pct"]):
-			_fill_ellipse(p + Vector2(0, s * 0.2), s * 1.25, s * 1.1, _a(Color("#fb7185"), 0.22 + 0.1 * sin(_anim * 8.0)))
+			_fill_ellipse(bp + Vector2(0, s * 0.2 - bob), s * 1.25, s * 1.1, _a(Color("#fb7185"), 0.22 + 0.1 * sin(_anim * 8.0)))
 	if traits.has("aura"):
 		var au: Dictionary = def["aura"]
 		_ring(p + Vector2(0, s * 0.6), float(au["radius"]) * float(GameData.TILE), _a(Color("#f59e0b"), 0.28), 2.0)
+	if traits.has("regen"):
+		var rg: float = 0.5 + 0.5 * sin(_anim * 3.2 + float(m.id))
+		_ring(p + Vector2(0, s * 0.6), s * (1.0 + 0.14 * rg), _a(Color("#4ade80"), 0.34 + 0.24 * rg), 2.0)
+		for k in range(2):
+			var ph: float = fmod(_anim * 0.7 + float(k) * 0.5 + float(m.id) * 0.17, 1.0)
+			_fill_ellipse(p + Vector2((float(k) - 0.5) * s * 0.9, s * 0.5 - ph * s * 1.4), s * 0.14, s * 0.14, _a(Color("#86efac"), (1.0 - ph) * 0.85))
 	if m.max_shield > 0 and float(m.shield) > 0.0:
 		var sr: float = s * 1.45
-		_fill_ellipse(p + Vector2(0, s * 0.25), sr, sr * 1.05, _a(Color("#38bdf8"), 0.14))
-		_ring(p + Vector2(0, s * 0.25), sr, _a(Color("#7dd3fc"), 0.65), 2.0)
+		_fill_ellipse(bp + Vector2(0, s * 0.25), sr, sr * 1.05, _a(Color("#38bdf8"), 0.14))
+		_ring(bp + Vector2(0, s * 0.25), sr, _a(Color("#7dd3fc"), 0.65), 2.0)
 	if now < float(m.poison_until):
 		_fill_ellipse(p + Vector2(0, s * 0.6), s * 0.8, s * 0.3, _a(Color("#86efac"), 0.35))
 	if traits.has("siege") and int(m.target_tower_id) >= 0:
@@ -1099,16 +1153,16 @@ func _draw_creep(lane_i: int, m) -> void:
 		if tw != null and tw.lane == lane_i:
 			var tp: Vector2 = cell_px(tw.col, tw.row) + Vector2(0, -6)
 			var flick: float = 0.45 + 0.35 * sin(_anim * 12.0)
-			_line(p + Vector2(0, -s * 0.3), tp, _a(Color("#e07a5f"), flick), 2.4)
-			_fill_ellipse(tp, 4.0, 4.0, _a(COL_GOLD, flick))
+			_line(bp + Vector2(0, -s * 0.3), tp, _a(Color("#e07a5f"), flick), 2.8)
+			_fill_ellipse(tp, 5.0, 5.0, _a(COL_GOLD, flick))
 	if traits.has("heal"):
 		var rd: float = float(def["heal"]["radius"]) * float(GameData.TILE)
-		_ring(p + Vector2(0, s * 0.6), rd, _a(Color("#fef08a"), 0.16 + 0.10 * sin(_anim * 2.0)), 1.6)
+		_ring(p + Vector2(0, s * 0.6), rd, _a(Color("#fef08a"), 0.16 + 0.10 * sin(_anim * 2.0)), 1.8)
 	if _is_hidden(m):
-		_draw_hidden_shimmer(p, s, m)
+		_draw_hidden_shimmer(bp, s, m)
 	else:
-		_draw_creep_body(m.type, s, col, team, int(m.id), dir, p, true)
-	_draw_creep_bars(m, p, s)
+		_draw_creep_body(m.type, s, col, team, int(m.id), dir, bp, true)
+	_draw_creep_bars(m, bp, s)
 
 
 func _is_hidden(m) -> bool:
@@ -1153,20 +1207,24 @@ func _draw_grunt_sprite(s: float, dir: Vector2, anim_id: int, p: Vector2) -> boo
 	if tex == null:
 		return false
 	var sc: float = GRUNT_SCALE * (s / 11.0)
-	var xf: Transform2D = _base_xform * Transform2D(0.0, Vector2(sc, sc), 0.0, p + Vector2(0, 3.0))
+	var xf: Transform2D = _cur_xform * Transform2D(0.0, Vector2(sc, sc), 0.0, p + Vector2(0, 3.0))
 	_canvas.draw_set_transform(xf.origin, xf.get_rotation(), xf.get_scale())
 	_canvas.draw_texture(tex, -GRUNT_ANCHOR, Color.WHITE)
-	_canvas.draw_set_transform(_base_xform.origin, _base_xform.get_rotation(), _base_xform.get_scale())
+	_canvas.draw_set_transform(_cur_xform.origin, _cur_xform.get_rotation(), _cur_xform.get_scale())
 	return true
 
 
 func _draw_creep_body(type_key: String, s: float, col: Color, team: Color, anim_id: int, dir: Vector2, p: Vector2, use_sprite: bool = false) -> void:
 	var flip: float = -1.0 if dir.x < -0.15 else 1.0
+	if type_key == "grunt" and use_sprite and _draw_grunt_sprite(s, dir, anim_id, p):
+		return
+	# 美術 function 以 (0,0) 做怪獸中心，要用 local transform 搬去 p。
+	_push_xform(Transform2D(0.0, Vector2.ONE, 0.0, p))
 	match type_key:
-		"grunt":
-			if not (use_sprite and _draw_grunt_sprite(s, dir, anim_id, p)):
-				_draw_grunt_art(s, col, team, anim_id, flip)
+		"swarm": _draw_swarm_art(s, col, team, anim_id, flip)
 		"runner": _draw_runner_art(s, col, team, anim_id, flip)
+		"mossling": _draw_mossling_art(s, col, team, anim_id, flip)
+		"bat": _draw_bat_art(s, col, team, anim_id, flip)
 		"brute": _draw_brute_art(s, col, team, anim_id, flip)
 		"shade": _draw_shade_art(s, col, team, anim_id, flip)
 		"ram": _draw_ram_art(s, col, team, anim_id, flip)
@@ -1175,9 +1233,15 @@ func _draw_creep_body(type_key: String, s: float, col: Color, team: Color, anim_
 		"bomber": _draw_bomber_art(s, col, team, anim_id, flip)
 		"berserker": _draw_berserker_art(s, col, team, anim_id, flip)
 		"colossus": _draw_colossus_art(s, col, team, anim_id, flip)
+		"gargoyle": _draw_gargoyle_art(s, col, team, anim_id, flip)
 		"warlord": _draw_warlord_art(s, col, team, anim_id, flip)
 		"splitter": _draw_splitter_art(s, col, team, anim_id, flip)
+		"assassin": _draw_assassin_art(s, col, team, anim_id, flip)
+		"immortal": _draw_immortal_art(s, col, team, anim_id, flip)
+		"dragon": _draw_dragon_art(s, col, team, anim_id, flip)
+		"titan": _draw_titan_art(s, col, team, anim_id, flip)
 		_: _draw_grunt_art(s, col, team, anim_id, flip)
+	_pop_xform()
 
 
 func _draw_hidden_shimmer(p: Vector2, s: float, m) -> void:
@@ -1537,6 +1601,238 @@ func _draw_splitter_art(s: float, col: Color, team: Color, anim_id: int, flip: f
 	_ring(Vector2(-flip * s * 0.95, s * 0.55), s * 0.22, _a(COL_OUTLINE, a), s * 0.1)
 
 
+func _draw_swarm_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var wig: float = sin(_anim * 14.0 + float(anim_id)) * s * 0.16
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		_line(Vector2(0, s * 0.2), Vector2(side * s * 0.75 + wig * 0.4, s * 0.55), _a(col.lightened(0.35), 0.7 * a), s * 0.14)
+	_blob(Vector2(wig * 0.2, s * 0.08), s * 0.6, s * 0.5, col.lightened(0.3), col.darkened(0.25), s * 0.13, a, 12)
+	_line(Vector2(wig * 0.2, -s * 0.36), Vector2(wig * 0.2 + flip * s * 0.35, -s * 0.7), _a(COL_OUTLINE, a), s * 0.09)
+	_fill_ellipse(Vector2(wig * 0.2, s * 0.15), s * 0.2, s * 0.15, _a(team, 0.9 * a))
+	_eyes(Vector2(-s * 0.2 + wig * 0.2, -s * 0.18), Vector2(s * 0.2 + wig * 0.2, -s * 0.18), s * 0.11, a)
+
+
+func _draw_mossling_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = _mon_walk(anim_id, 4.0) * s * 0.08
+	var squish: float = sin(_anim * 3.5 + float(anim_id)) * s * 0.06
+	_fill_ellipse(Vector2(-s * 0.35, s * 0.7), s * 0.32, s * 0.2, col.darkened(0.4))
+	_fill_ellipse(Vector2(s * 0.35, s * 0.7), s * 0.32, s * 0.2, col.darkened(0.4))
+	var body := _ellipse_pts(Vector2(0, s * 0.22 + bob), s * 0.8 + squish, s * 0.68 - squish, 18)
+	_grad_poly(body, col.lightened(0.28), col.darkened(0.3), -s * 0.45, s * 0.9)
+	_outline(body, _a(COL_OUTLINE, a), s * 0.14)
+	_fill_ellipse(Vector2(-s * 0.2, s * 0.1 + bob), s * 0.24, s * 0.16, _a(col.lightened(0.5), 0.6 * a))
+	for i in range(3):
+		var ang: float = -PI * 0.5 + (float(i) - 1.0) * 0.55 + sin(_anim * 2.0 + float(i)) * 0.08
+		var tip: Vector2 = Vector2(0, -s * 0.25 + bob) + Vector2.from_angle(ang) * s * 0.95
+		_line(Vector2(0, -s * 0.2 + bob), tip, Color("#3f6b2c"), s * 0.12)
+		_fill_ellipse(tip, s * 0.22, s * 0.12, _a(Color("#86efac"), 0.95 * a))
+	_fill_ellipse(Vector2(0, s * 0.4 + bob), s * 0.3, s * 0.14, _a(team, 0.85))
+	_eyes(Vector2(-s * 0.26, s * 0.12 + bob), Vector2(s * 0.26, s * 0.12 + bob), s * 0.13, a)
+	_line(Vector2(-s * 0.14, s * 0.34 + bob), Vector2(s * 0.14, s * 0.34 + bob), _a(COL_OUTLINE, a), s * 0.08)
+	for i in range(3):
+		var ph: float = fmod(_anim * 0.8 + float(i) * 0.33 + float(anim_id) * 0.11, 1.0)
+		_fill_ellipse(Vector2(-s * 0.5 + float(i) * s * 0.5, s * 0.5 + bob - ph * s * 0.9), s * 0.1, s * 0.1, _a(Color("#bef264"), (1.0 - ph) * 0.8 * a))
+
+
+func _draw_bat_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var flap: float = sin(_anim * 11.0 + float(anim_id) * 0.8)
+	var wing_y: float = flap * s * 0.5
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		var w := PackedVector2Array([
+			Vector2(side * s * 0.22, 0), Vector2(side * s * 1.15, -s * 0.35 + wing_y * 0.4),
+			Vector2(side * s * 0.95, s * 0.1 + wing_y * 0.2), Vector2(side * s * 0.72, s * 0.32 - wing_y * 0.2),
+			Vector2(side * s * 0.5, s * 0.12), Vector2(side * s * 0.3, s * 0.3),
+		])
+		_grad_poly(w, col.lightened(0.15), col.darkened(0.35), -s * 0.5, s * 0.4)
+		_outline(w, _a(COL_OUTLINE, a), s * 0.12)
+	var hc := Vector2(0, s * 0.05)
+	_blob(hc, s * 0.36, s * 0.4, col.lightened(0.25), col.darkened(0.2), s * 0.13, a, 14)
+	_poly(PackedVector2Array([hc + Vector2(-s * 0.28, -s * 0.26), hc + Vector2(-s * 0.42, -s * 0.72), hc + Vector2(-s * 0.06, -s * 0.34)]), col.darkened(0.15))
+	_poly(PackedVector2Array([hc + Vector2(s * 0.28, -s * 0.26), hc + Vector2(s * 0.42, -s * 0.72), hc + Vector2(s * 0.06, -s * 0.34)]), col.darkened(0.15))
+	_fill_ellipse(hc + Vector2(0, s * 0.2), s * 0.18, s * 0.14, _a(team, 0.9))
+	_fill_ellipse(hc + Vector2(-s * 0.13, -s * 0.04), s * 0.09, s * 0.08, _a(Color("#fde68a"), a))
+	_fill_ellipse(hc + Vector2(s * 0.13, -s * 0.04), s * 0.09, s * 0.08, _a(Color("#fde68a"), a))
+
+
+func _draw_gargoyle_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = sin(_anim * 3.0 + float(anim_id)) * s * 0.08
+	var flap: float = sin(_anim * 5.0 + float(anim_id)) * s * 0.18
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		var w := PackedVector2Array([
+			Vector2(side * s * 0.3, -s * 0.25 + bob), Vector2(side * s * 1.25, -s * 0.55 + bob + flap),
+			Vector2(side * s * 1.05, -s * 0.05 + bob - flap * 0.5), Vector2(side * s * 0.85, s * 0.2 + bob),
+			Vector2(side * s * 0.55, s * 0.02 + bob), Vector2(side * s * 0.35, s * 0.28 + bob),
+		])
+		_grad_poly(w, col.lightened(0.2), col.darkened(0.35), -s * 0.6, s * 0.3)
+		_outline(w, _a(COL_OUTLINE, a), s * 0.13)
+		_line(Vector2(side * s * 0.45, -s * 0.28 + bob), Vector2(side * s * 1.0, -s * 0.4 + bob + flap * 0.6), _a(col.lightened(0.4), 0.6 * a), s * 0.08)
+	_blob(Vector2(0, s * 0.2 + bob), s * 0.6, s * 0.62, col.lightened(0.18), col.darkened(0.3), s * 0.15, a, 16)
+	_fill_ellipse(Vector2(0, s * 0.32 + bob), s * 0.24, s * 0.2, _a(team, 0.85))
+	var hc := Vector2(0, -s * 0.42 + bob)
+	var head := _chamfer_pts(Rect2(hc.x - s * 0.42, hc.y - s * 0.38, s * 0.84, s * 0.74), s * 0.16)
+	_grad_poly(head, col.lightened(0.28), col.darkened(0.15), hc.y - s * 0.38, hc.y + s * 0.36)
+	_outline(head, _a(COL_OUTLINE, a), s * 0.14)
+	_poly(PackedVector2Array([hc + Vector2(-s * 0.36, -s * 0.28), hc + Vector2(-s * 0.62, -s * 0.85), hc + Vector2(-s * 0.14, -s * 0.38)]), col.darkened(0.2))
+	_poly(PackedVector2Array([hc + Vector2(s * 0.36, -s * 0.28), hc + Vector2(s * 0.62, -s * 0.85), hc + Vector2(s * 0.14, -s * 0.38)]), col.darkened(0.2))
+	var glow: float = 0.7 + 0.3 * sin(_anim * 4.0 + float(anim_id))
+	_fill_ellipse(hc + Vector2(-s * 0.17, -s * 0.02), s * 0.09, s * 0.06, _a(Color("#f97316"), glow * a))
+	_fill_ellipse(hc + Vector2(s * 0.17, -s * 0.02), s * 0.09, s * 0.06, _a(Color("#f97316"), glow * a))
+	_line(hc + Vector2(-s * 0.16, s * 0.2), hc + Vector2(s * 0.16, s * 0.2), _a(COL_OUTLINE, a), s * 0.09)
+
+
+func _draw_assassin_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = _mon_walk(anim_id, 11.0) * s * 0.1
+	var step: float = _mon_walk_signed(anim_id, 11.0) * s * 0.5
+	for i in range(2):
+		var ph: float = fmod(_anim * 0.9 + float(i) * 0.5 + float(anim_id) * 0.1, 1.0)
+		_fill_ellipse(Vector2(-flip * s * (0.6 + ph * 0.5), s * 0.55 - ph * s * 0.3), s * 0.32 * (1.0 - ph * 0.5), s * 0.2, _a(col.lightened(0.4), (1.0 - ph) * 0.35 * a))
+	_line(Vector2(-s * 0.12, s * 0.42), Vector2(-s * 0.2 + step * 0.4, s * 0.92), col.darkened(0.3), s * 0.2)
+	_line(Vector2(s * 0.12, s * 0.42), Vector2(s * 0.2 - step * 0.4, s * 0.92), col.darkened(0.3), s * 0.2)
+	var cloak := PackedVector2Array([
+		Vector2(-s * 0.4, -s * 0.3 + bob), Vector2(s * 0.4, -s * 0.3 + bob),
+		Vector2(s * 0.56, s * 0.62 + bob), Vector2(0, s * 0.78 + bob), Vector2(-s * 0.56, s * 0.62 + bob),
+	])
+	_grad_poly(cloak, col.lightened(0.22), col.darkened(0.35), -s * 0.3, s * 0.8)
+	_outline(cloak, _a(COL_OUTLINE, a), s * 0.14)
+	_line(Vector2(-flip * s * 0.15, s * 0.05 + bob), Vector2(flip * s * 0.3, s * 0.62 + bob), _a(team, 0.95 * a), s * 0.15)
+	var hc := Vector2(flip * s * 0.05, -s * 0.44 + bob)
+	var hood := PackedVector2Array([
+		hc + Vector2(-s * 0.42, s * 0.28), hc + Vector2(-s * 0.34, -s * 0.42), hc + Vector2(0, -s * 0.66),
+		hc + Vector2(s * 0.34, -s * 0.42), hc + Vector2(s * 0.42, s * 0.28), hc + Vector2(0, s * 0.12),
+	])
+	_grad_poly(hood, col.lightened(0.28), col.darkened(0.12), hc.y - s * 0.66, hc.y + s * 0.28)
+	_outline(hood, _a(COL_OUTLINE, a), s * 0.13)
+	_fill_ellipse(hc + Vector2(0, s * 0.02), s * 0.26, s * 0.2, Color("#0b1020"))
+	var glow: float = 0.75 + 0.25 * sin(_anim * 6.0 + float(anim_id))
+	_fill_ellipse(hc + Vector2(-s * 0.12, 0.0), s * 0.07, s * 0.045, _a(Color("#fb7185"), glow * a))
+	_fill_ellipse(hc + Vector2(s * 0.12, 0.0), s * 0.07, s * 0.045, _a(Color("#fb7185"), glow * a))
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		var base := Vector2(side * s * 0.72, s * 0.12 + bob + side * step * 0.25)
+		_line(base, base + Vector2(side * s * 0.18, -s * 0.62), Color("#e2e8f0"), s * 0.1)
+		_line(base, base + Vector2(-side * s * 0.12, s * 0.14), Color("#7c5a33"), s * 0.11)
+
+
+func _draw_immortal_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = sin(_anim * 2.2 + float(anim_id)) * s * 0.1
+	var glow: float = 0.6 + 0.4 * sin(_anim * 3.0 + float(anim_id))
+	_fill_ellipse(Vector2(0, bob), s * 1.35, s * 1.45, _a(Color("#e9d5ff"), 0.14 * glow * a))
+	var robe := PackedVector2Array([
+		Vector2(-s * 0.5, -s * 0.05 + bob), Vector2(s * 0.5, -s * 0.05 + bob),
+		Vector2(s * 0.78, s * 0.86), Vector2(0, s * 0.98), Vector2(-s * 0.78, s * 0.86),
+	])
+	_grad_poly(robe, col.lightened(0.2), col.darkened(0.32), -s * 0.1, s * 1.0)
+	_outline(robe, _a(COL_OUTLINE, a), s * 0.14)
+	_line(Vector2(-s * 0.32, bob), Vector2(-s * 0.5, s * 0.84), _a(team, 0.85 * a), s * 0.12)
+	_line(Vector2(s * 0.32, bob), Vector2(s * 0.5, s * 0.84), _a(team, 0.85 * a), s * 0.12)
+	var chest := _chamfer_pts(Rect2(-s * 0.36, -s * 0.15 + bob, s * 0.72, s * 0.62), s * 0.12)
+	_grad_poly(chest, col.lightened(0.42), col.darkened(0.05), -s * 0.15, s * 0.5)
+	_outline(chest, _a(COL_OUTLINE, a), s * 0.12)
+	_diamond(Vector2(0, s * 0.18 + bob), s * 0.18, _a(team.lightened(0.2), glow * a), _a(COL_OUTLINE, a))
+	var hc := Vector2(0, -s * 0.44 + bob)
+	_blob(hc, s * 0.36, s * 0.4, col.lightened(0.5), col.lightened(0.05), s * 0.13, a, 14)
+	_fill_ellipse(hc + Vector2(-s * 0.13, -s * 0.02), s * 0.075, s * 0.06, _a(Color("#a5f3fc"), glow * a))
+	_fill_ellipse(hc + Vector2(s * 0.13, -s * 0.02), s * 0.075, s * 0.06, _a(Color("#a5f3fc"), glow * a))
+	_ring(hc + Vector2(0, -s * 0.56), s * 0.34, _a(Color("#fff3b0"), (0.65 + 0.35 * glow) * a), s * 0.11)
+	for i in range(4):
+		var ang: float = _anim * 0.9 + float(i) * TAU / 4.0
+		var sp := Vector2(cos(ang) * s * 1.05, sin(ang) * s * 0.9 - s * 0.1 + bob)
+		_diamond(sp, s * 0.11, _a(Color("#f5f3ff"), 0.8 * a), _a(COL_OUTLINE, 0.4 * a))
+
+
+func _draw_dragon_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = sin(_anim * 2.8 + float(anim_id)) * s * 0.1
+	var flap: float = sin(_anim * 4.5 + float(anim_id)) * s * 0.42
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		var w := PackedVector2Array([
+			Vector2(side * s * 0.3, -s * 0.4 + bob), Vector2(side * s * 1.35, -s * 1.0 + bob - flap),
+			Vector2(side * s * 1.15, -s * 0.35 + bob - flap * 0.45), Vector2(side * s * 1.25, s * 0.1 + bob - flap * 0.2),
+			Vector2(side * s * 0.9, -s * 0.1 + bob), Vector2(side * s * 0.85, s * 0.35 + bob),
+			Vector2(side * s * 0.4, s * 0.08 + bob),
+		])
+		_grad_poly(w, col.lightened(0.25), col.darkened(0.4), -s * 1.1, s * 0.4)
+		_outline(w, _a(COL_OUTLINE, a), s * 0.14)
+		_line(Vector2(side * s * 0.45, -s * 0.42 + bob), Vector2(side * s * 1.15, -s * 0.78 + bob - flap * 0.8), _a(Color("#fde68a"), 0.55 * a), s * 0.09)
+	var tail := PackedVector2Array([
+		Vector2(-flip * s * 0.25, s * 0.25 + bob), Vector2(-flip * s * 1.15, s * 0.42 + bob + sin(_anim * 3.0 + float(anim_id)) * s * 0.16),
+		Vector2(-flip * s * 1.45, s * 0.78 + bob), Vector2(-flip * s * 0.82, s * 0.62 + bob), Vector2(-flip * s * 0.2, s * 0.56 + bob),
+	])
+	_grad_poly(tail, col.lightened(0.12), col.darkened(0.35), s * 0.2, s * 0.85)
+	_outline(tail, _a(COL_OUTLINE, a), s * 0.13)
+	_blob(Vector2(0, s * 0.16 + bob), s * 0.72, s * 0.68, col.lightened(0.22), col.darkened(0.35), s * 0.16, a, 18)
+	_fill_ellipse(Vector2(0, s * 0.34 + bob), s * 0.36, s * 0.28, _a(team, 0.75))
+	_line(Vector2(-s * 0.2, s * 0.22 + bob), Vector2(s * 0.2, s * 0.22 + bob), _a(Color("#fde68a"), 0.6 * a), s * 0.09)
+	var neck := Vector2(flip * s * 0.48, -s * 0.32 + bob)
+	_line(Vector2(flip * s * 0.2, -s * 0.05 + bob), neck, col.darkened(0.12), s * 0.34)
+	var hc := Vector2(flip * s * 0.78, -s * 0.5 + bob)
+	var head := PackedVector2Array([
+		hc + Vector2(-s * 0.38, -s * 0.16), hc + Vector2(s * 0.22, -s * 0.34), hc + Vector2(s * 0.58, -s * 0.12),
+		hc + Vector2(s * 0.42, s * 0.18), hc + Vector2(-s * 0.2, s * 0.24), hc + Vector2(-s * 0.42, s * 0.06),
+	])
+	_grad_poly(head, col.lightened(0.3), col.darkened(0.2), hc.y - s * 0.34, hc.y + s * 0.24)
+	_outline(head, _a(COL_OUTLINE, a), s * 0.14)
+	_line(hc + Vector2(-s * 0.18, -s * 0.24), hc + Vector2(-s * 0.62, -s * 0.72), Color("#f5e6c8"), s * 0.14)
+	_line(hc + Vector2(s * 0.08, -s * 0.3), hc + Vector2(-s * 0.2, -s * 0.86), Color("#f5e6c8"), s * 0.12)
+	var glow: float = 0.7 + 0.3 * sin(_anim * 5.0 + float(anim_id))
+	_fill_ellipse(hc + Vector2(s * 0.12, -s * 0.06), s * 0.1, s * 0.065, _a(Color("#fde047"), glow * a))
+	for i in range(3):
+		var ph: float = fmod(_anim * 1.6 + float(i) * 0.33 + float(anim_id) * 0.12, 1.0)
+		var fp: Vector2 = hc + Vector2(flip * (s * 0.62 + ph * s * 0.5), s * 0.08 - ph * s * 0.25)
+		_fill_ellipse(fp, s * 0.13 * (1.0 - ph * 0.6), s * 0.1 * (1.0 - ph * 0.6), _a(Color("#fb923c"), (1.0 - ph) * 0.8 * a))
+
+
+func _draw_titan_art(s: float, col: Color, team: Color, anim_id: int, flip: float) -> void:
+	var a: float = col.a
+	var bob: float = _mon_walk(anim_id, 3.2) * s * 0.06
+	var step: float = _mon_walk_signed(anim_id, 3.2) * s * 0.2
+	var dark: Color = col.darkened(0.45)
+	for i in range(2):
+		var side: float = -1.0 if i == 0 else 1.0
+		var lr := _chamfer_pts(Rect2(side * s * 0.46 - s * 0.24 - step * 0.3 * (1.0 if i == 0 else -1.0), s * 0.38, s * 0.48, s * 0.6), s * 0.1)
+		_grad_poly(lr, col.lightened(0.1), dark, s * 0.38, s * 0.98)
+		_outline(lr, _a(COL_OUTLINE, a), s * 0.13)
+	for i in range(2):
+		var side2: float = -1.0 if i == 0 else 1.0
+		_blob(Vector2(side2 * s * 0.94, -s * 0.12 + bob), s * 0.42, s * 0.44, col.lightened(0.25), dark, s * 0.14, a, 14)
+		_fill_ellipse(Vector2(side2 * s * 0.94, -s * 0.12 + bob), s * 0.16, s * 0.16, _a(team, 0.9 * a))
+		_line(Vector2(side2 * s * 0.9, s * 0.15 + bob), Vector2(side2 * s * 1.0, s * 0.62 + bob), col.darkened(0.25), s * 0.3)
+		_fill_ellipse(Vector2(side2 * s * 1.0, s * 0.68 + bob), s * 0.24, s * 0.22, col.lightened(0.12))
+		_ring(Vector2(side2 * s * 1.0, s * 0.68 + bob), s * 0.24, _a(COL_OUTLINE, a), s * 0.11)
+	var torso := PackedVector2Array([
+		Vector2(-s * 0.72, -s * 0.42 + bob), Vector2(s * 0.72, -s * 0.42 + bob),
+		Vector2(s * 0.84, s * 0.12 + bob), Vector2(s * 0.56, s * 0.52 + bob),
+		Vector2(-s * 0.56, s * 0.52 + bob), Vector2(-s * 0.84, s * 0.12 + bob),
+	])
+	_grad_poly(torso, col.lightened(0.24), dark, -s * 0.5, s * 0.55)
+	_outline(torso, _a(COL_OUTLINE, a), s * 0.16)
+	var glow: float = 0.65 + 0.35 * sin(_anim * 3.2 + float(anim_id))
+	_fill_ellipse(Vector2(0, s * 0.05 + bob), s * 0.3, s * 0.3, _a(team, 0.32 * glow * a))
+	_diamond(Vector2(0, s * 0.05 + bob), s * 0.2, _a(team.lightened(0.2), glow * a), _a(COL_OUTLINE, a))
+	var hc := Vector2(0, -s * 0.66 + bob)
+	var head := _chamfer_pts(Rect2(hc.x - s * 0.34, hc.y - s * 0.3, s * 0.68, s * 0.56), s * 0.12)
+	_grad_poly(head, col.lightened(0.28), col.darkened(0.2), hc.y - s * 0.3, hc.y + s * 0.26)
+	_outline(head, _a(COL_OUTLINE, a), s * 0.14)
+	_line(hc + Vector2(-s * 0.24, -s * 0.14), hc + Vector2(-s * 0.52, -s * 0.5), col.lightened(0.35), s * 0.14)
+	_line(hc + Vector2(s * 0.24, -s * 0.14), hc + Vector2(s * 0.52, -s * 0.5), col.lightened(0.35), s * 0.14)
+	_fill_ellipse(hc + Vector2(-s * 0.14, 0.0), s * 0.085, s * 0.06, _a(Color("#fde047"), glow * a))
+	_fill_ellipse(hc + Vector2(s * 0.14, 0.0), s * 0.085, s * 0.06, _a(Color("#fde047"), glow * a))
+	var hx: float = flip * s * 1.28
+	_line(Vector2(hx, s * 0.72), Vector2(hx, -s * 0.62 + bob), Color("#6b4a2c"), s * 0.17)
+	var ram_c := Vector2(hx, -s * 0.72 + bob)
+	_blob(ram_c, s * 0.34, s * 0.3, col.lightened(0.2), col.darkened(0.3), s * 0.13, a, 12)
+	_fill_ellipse(ram_c + Vector2(-flip * s * 0.12, -s * 0.1), s * 0.1, s * 0.08, _a(Color("#fde047"), glow * a))
+
+
 # ---------------------------------------------------------------------------
 # 特效 / 粒子 / 飄字
 # ---------------------------------------------------------------------------
@@ -1564,6 +1860,15 @@ func _draw_effects(effects: Array) -> void:
 			_ring(e.get("pos", Vector2.ZERO), r, _a(col, (1.0 - t) * 0.8), w)
 		elif kind == "shot":
 			_draw_shot_effect(e, t)
+		elif kind == "portal":
+			var pp: Vector2 = e.get("pos", Vector2.ZERO)
+			var pc: Color = e.get("color", Color.WHITE)
+			_ring(pp, 10.0 + 44.0 * t, _a(pc, (1.0 - t) * 0.9), maxf(1.0, 3.4 - 2.0 * t))
+			_ring(pp, 4.0 + 26.0 * t, _a(pc.lightened(0.35), (1.0 - t) * 0.7), 2.0)
+			for k in range(6):
+				var ang: float = float(k) * TAU / 6.0 + t * 3.0
+				var q: Vector2 = pp + Vector2(cos(ang), sin(ang) * 0.72) * (10.0 + 34.0 * t)
+				_fill_ellipse(q, 3.2 * (1.0 - t) + 1.0, 3.2 * (1.0 - t) + 1.0, _a(pc.lightened(0.55), 1.0 - t))
 
 
 func _draw_shot_effect(e: Dictionary, t: float) -> void:

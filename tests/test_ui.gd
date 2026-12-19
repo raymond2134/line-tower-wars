@@ -27,6 +27,21 @@ func _click(main, pos: Vector2, button: int = MOUSE_BUTTON_LEFT) -> void:
 	ev.button_index = button
 	ev.pressed = true
 	main._gui_input(ev)
+	var rel := InputEventMouseButton.new()
+	rel.position = pos
+	rel.global_position = pos
+	rel.button_index = button
+	rel.pressed = false
+	main._gui_input(rel)
+
+
+func _mb(main, pos: Vector2, button: int, pressed: bool) -> void:
+	var ev := InputEventMouseButton.new()
+	ev.position = pos
+	ev.global_position = pos
+	ev.button_index = button
+	ev.pressed = pressed
+	main._gui_input(ev)
 
 
 func _motion(main, pos: Vector2) -> void:
@@ -48,8 +63,8 @@ func _center(rect: Rect2) -> Vector2:
 	return rect.position + rect.size * 0.5
 
 
-func _cell_pos(col: int, row: int) -> Vector2:
-	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
+func _cell_pos(main, col: int, row: int) -> Vector2:
+	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE) - float(main.camera_x), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
 
 
 func _find_cell(sim, lane: int, actor_id: String, start_col: int = 4) -> Vector2i:
@@ -188,7 +203,7 @@ func _run() -> void:
 	_check(main.active_lane == 1, "撳頭像切去賽道 1")
 	var cell_other: Vector2i = _free_cell(main.sim, 1, 4)
 	var enemy_towers0: int = _tower_count(main.sim, 1)
-	_click(main, _cell_pos(cell_other.x, cell_other.y))
+	_click(main, _cell_pos(main, cell_other.x, cell_other.y))
 	_check(_tower_count(main.sim, 1) == enemy_towers0, "對手賽道唔可以起塔")
 	_check(main.toast_text != "", "有提示")
 	# 切返賽道 0（小地圖）
@@ -197,24 +212,24 @@ func _run() -> void:
 	var cell0: Vector2i = _find_cell(main.sim, 0, "crimson")
 	_check(cell0.x >= 0, "搵到合法起塔格")
 	if cell0.x >= 0:
-		_click(main, _cell_pos(cell0.x, cell0.y))
+		_click(main, _cell_pos(main, cell0.x, cell0.y))
 		_check(_tower_count(main.sim, 0) == 1, "撳格起到第一座塔")
 		_check(int(human.gold) < gold0, "起塔扣金")
 		_check(main.selected_build == str(human.tower_cards[0]), "起完塔保持揀卡方便連起")
 		var tw = main._tower_at(0, cell0.x, cell0.y)
 		_check(tw != null and tw.type == str(human.tower_cards[0]), "格上有正確塔")
 		# 同格再撳 → 揀塔唔會重複起
-		_click(main, _cell_pos(cell0.x, cell0.y))
+		_click(main, _cell_pos(main, cell0.x, cell0.y))
 		_check(main.selected_tower_id == tw.id, "撳已有塔會揀佢")
 		_check(_tower_count(main.sim, 0) == 1, "唔會重複起塔")
 		# 右掣取消
-		_click(main, _cell_pos(cell0.x, cell0.y), MOUSE_BUTTON_RIGHT)
+		_click(main, _cell_pos(main, cell0.x, cell0.y), MOUSE_BUTTON_RIGHT)
 		_check(main.selected_tower_id == -1, "右掣取消選取")
 
 	# --- 升級（U）＋賣塔（X） ---
 	human.gold = 500
 	if cell0.x >= 0:
-		_click(main, _cell_pos(cell0.x, cell0.y))
+		_click(main, _cell_pos(main, cell0.x, cell0.y))
 		var tw = main._tower_at(0, cell0.x, cell0.y)
 		_check(main.selected_tower_id == tw.id, "左鍵揀自己座塔")
 		_key(main, KEY_U)
@@ -228,11 +243,11 @@ func _run() -> void:
 		var cell1: Vector2i = _find_cell(main.sim, 0, "crimson", cell0.x + 1)
 		human.gold = 500
 		if cell1.x >= 0:
-			_click(main, _cell_pos(cell1.x, cell1.y))
+			_click(main, _cell_pos(main, cell1.x, cell1.y))
 			_check(_tower_count(main.sim, 0) == 2, "起到第二座塔")
 			var tw1 = main._tower_at(0, cell1.x, cell1.y)
 			if tw1 != null:
-				_click(main, _cell_pos(cell1.x, cell1.y))
+				_click(main, _cell_pos(main, cell1.x, cell1.y))
 				var g_before: int = int(human.gold)
 				_key(main, KEY_X)
 				_check(_tower_count(main.sim, 0) == 1, "X 賣走 Lv1 塔")
@@ -240,7 +255,7 @@ func _run() -> void:
 				_check(main.selected_tower_id == -1, "賣完清選取")
 				_check(_log_has(main, "賣咗"), "戰報有賣塔")
 		# 撳升級掣（滑鼠）
-		_click(main, _cell_pos(cell0.x, cell0.y))
+		_click(main, _cell_pos(main, cell0.x, cell0.y))
 		human.gold = 500
 		var lv_before: int = tw.level
 		_click(main, _center(main._upgrade_rect()))
@@ -250,13 +265,63 @@ func _run() -> void:
 		_key(main, KEY_ESCAPE)
 		_check(main.selected_tower_id == -1 and main.overlay == "", "Esc 清選取但唔暫停")
 
+	# --- 鏡頭：右／中鍵拖曳、邊緣捲動、選塔自動跟隨 ---
+	main.camera_x = 0.0
+	_check(main._clamp_camera(-50.0) == 0.0 and main._clamp_camera(9999.0) == GameData.SCROLL_MAX, "鏡頭範圍 0..272")
+	_check(main._cell_at(Vector2(1650.0, 200.0)) == Vector3i(-1, -1, -1), "畫面外座標唔算格")
+	_mb(main, Vector2(800.0, 400.0), MOUSE_BUTTON_RIGHT, true)
+	_motion(main, Vector2(680.0, 400.0))
+	_check(absf(main.camera_x - 120.0) < 0.01, "右鍵向左拖 120px → 鏡頭右移 120")
+	_check(main.overlay == "" and main.selected_tower_id == -1, "拖曳唔會開暫停")
+	_mb(main, Vector2(680.0, 400.0), MOUSE_BUTTON_RIGHT, false)
+	_check(main.overlay == "" and main.selected_tower_id == -1, "拖完放開唔會當右鍵取消")
+	_mb(main, Vector2(400.0, 400.0), MOUSE_BUTTON_MIDDLE, true)
+	_motion(main, Vector2(500.0, 400.0))
+	_check(absf(main.camera_x - 20.0) < 0.01, "中鍵向右拖 100px → 鏡頭左移 100")
+	_mb(main, Vector2(500.0, 400.0), MOUSE_BUTTON_MIDDLE, false)
+	main.camera_x = 100.0
+	_motion(main, Vector2(float(GameData.VIEW_W) - 5.0, 300.0))
+	main._update_camera(0.1)
+	_check(main.camera_x > 100.0, "滑鼠去到右邊緣自動向右捲")
+	main.camera_x = 100.0
+	_motion(main, Vector2(5.0, 300.0))
+	main._update_camera(0.1)
+	_check(main.camera_x < 100.0, "滑鼠去到左邊緣自動向左捲")
+	main.camera_x = 100.0
+	_motion(main, Vector2(800.0, 400.0))
+	main._update_camera(0.1)
+	_check(absf(main.camera_x - 100.0) < 0.01, "畫面中間唔會自動捲")
+	# 選中畫面外嘅塔 → 鏡頭自動捲過去
+	human.gold = 500
+	var far_cell: Vector2i = Vector2i(-1, -1)
+	for row in range(0, GameData.ROWS):
+		var r: Dictionary = main.sim.can_place(main.sim.state.lanes[0], "crimson", 23, row)
+		if bool(r.get("ok", false)):
+			far_cell = Vector2i(23, row)
+			break
+	_check(far_cell.x == 23, "最右欄搵到合法格")
+	if far_cell.x == 23:
+		_check(main._human_action({"kind": "build", "tower_type": str(human.tower_cards[0]), "col": 23, "row": far_cell.y}), "最右欄起到塔")
+		var far_tw = main._tower_at(0, 23, far_cell.y)
+		main.camera_x = 0.0
+		main._select_tower(int(far_tw.id))
+		_check(main.camera_x > 0.0, "選中畫面外塔會自動捲鏡頭")
+		var sx: float = 23.5 * float(GameData.TILE) - main.camera_x
+		_check(sx >= 0.0 and sx <= float(GameData.VIEW_W), "選中塔喺畫面內")
+		_check(main.selected_tower_id == int(far_tw.id), "選中塔 id 正確")
+		_key(main, KEY_ESCAPE)
+	main.camera_x = 0.0
+	_motion(main, Vector2(800.0, 400.0))
+
 	# --- 派怪（鍵 1）＋升級怪（撳 +） ---
 	human.gold = 500
 	var mtype: String = str(human.monster_cards[0])
+	var mcount: int = GameData.monster_count(mtype)
+	var mtotal: int = GameData.monster_total_cost(mtype)
 	var income0: int = int(main.sim.income_per_tick(human))
 	var monsters0: int = _monster_count(main.sim, "crimson")
 	_key(main, KEY_1)
-	_check(_monster_count(main.sim, "crimson") == monsters0 + 1, "鍵 1 派到怪")
+	_check(_monster_count(main.sim, "crimson") == monsters0 + mcount, "鍵 1 一次派 N 隻怪（%d 隻）" % mcount)
 	_check(int(main.sim.income_per_tick(human)) > income0, "派怪增加收入")
 	var target_lane: int = int(main.sim.target_lane_index("crimson"))
 	_check(target_lane == 1, "派怪目標係順時針下一個（1）")
@@ -266,8 +331,9 @@ func _run() -> void:
 	_check(int(human.monster_levels.get(mtype, 1)) == lv0 + 1, "撳 + 升級怪獸")
 	# 撳怪獸卡身 → 派怪
 	monsters0 = _monster_count(main.sim, "crimson")
+	human.gold = 500
 	_click(main, _center(main._monster_card_rect(0)))
-	_check(_monster_count(main.sim, "crimson") == monsters0 + 1, "撳怪獸卡派怪")
+	_check(_monster_count(main.sim, "crimson") == monsters0 + mcount, "撳怪獸卡派怪")
 	# 撳塔卡揀卡
 	_click(main, _center(main._tower_card_rect(1)))
 	_check(main.selected_build == str(human.tower_cards[1]), "撳塔卡揀卡")
@@ -308,7 +374,7 @@ func _run() -> void:
 	_key(main, KEY_Q)
 	var cell2: Vector2i = _find_cell(main.sim, 0, "crimson", 12)
 	if cell2.x >= 0:
-		_click(main, _cell_pos(cell2.x, cell2.y))
+		_click(main, _cell_pos(main, cell2.x, cell2.y))
 		_check(main.tutorial_step == 1, "起塔自動推進教學到 step 1")
 	_key(main, KEY_1)
 	_check(main.tutorial_step == 2, "派怪自動推進教學到 step 2")
@@ -321,7 +387,7 @@ func _run() -> void:
 	if cell3.x >= 0:
 		main.selected_build = str(human.tower_cards[0])
 		var towers_before: int = _tower_count(main.sim, 0)
-		_click(main, _cell_pos(cell3.x, cell3.y))
+		_click(main, _cell_pos(main, cell3.x, cell3.y))
 		_check(_tower_count(main.sim, 0) == towers_before, "唔夠金起唔到塔")
 		_check(main.toast_text != "", "唔夠金有 toast")
 	main.selected_build = ""
@@ -358,7 +424,15 @@ func _run() -> void:
 	_check(main.overlay == "result", "打完彈最終結算")
 	_check(main.last_result_chest == 0, "唔會重複發寶箱")
 	_check(main.meta.chests() == 1, "寶箱數不變")
-	_check(main.last_result_title == "對戰結束", "已淘汰但打完：對戰結束")
+	_check(main.last_result_title.begins_with("對戰結束"), "已淘汰但打完：對戰結束（%s）" % main.last_result_title)
+	_check(main.last_result_rows.size() == 4, "結算排名表有 4 隊")
+	var human_row_ok: bool = false
+	for row_i in main.last_result_rows:
+		_check(row_i.has("rank") and row_i.has("hp") and row_i.has("eliminated_at") and row_i.has("killed_bounty") and row_i.has("alive"), "排名表欄位齊全")
+		if str(row_i.get("player", "")) == "crimson" and not bool(row_i.get("alive", true)):
+			human_row_ok = true
+			_check(int(row_i.get("rank", 0)) == 4, "淘汰玩家排第 4")
+	_check(human_row_ok, "排名表有我哋淘汰行")
 	# 再嚟一場（Enter）
 	_key(main, KEY_ENTER)
 	_check(main.screen == main.SCREEN_BATTLE and main.overlay == "", "Enter 再嚟一場")
@@ -381,8 +455,24 @@ func _run() -> void:
 	await process_frame
 	_click(main, _center(main._collection_open_rect()))
 	_check(main.collection_reveal.size() == 3, "開箱抽 3 張")
+	_check(str(main.collection_reveal[0].get("card_id", "")) == "mossling", "寶箱第 1 張 mossling（木）")
+	_check(str(main.collection_reveal[1].get("card_id", "")) == "arrow", "寶箱第 2 張 arrow")
+	_check(str(main.collection_reveal[2].get("card_id", "")) == "grunt", "寶箱第 3 張 grunt")
+	_check(main.meta.get_copies("mossling") == 1 and main.meta.get_copies("arrow") == 1 and main.meta.get_copies("grunt") == 1, "開箱每張 +1 複製")
 	_check(main.meta.chests() == 0, "開箱扣寶箱")
 	_check(main.toast_text != "", "開箱有 toast")
+	await process_frame
+	# 五階篩選
+	_click(main, _center(main._collection_filter_rect(1)))
+	_check(main.collection_filter == "tower" and main._collection_filtered_ids().size() == 12, "收藏篩選：塔 12 張")
+	_click(main, _center(main._collection_filter_rect(2)))
+	_check(main.collection_filter == "wood" and main._collection_filtered_ids().size() == 4, "收藏篩選：木 4 張")
+	for fid in main._collection_filtered_ids():
+		_check(GameData.monster_tier(str(fid)) == "wood", "木篩選只出木怪")
+	_click(main, _center(main._collection_filter_rect(6)))
+	_check(main.collection_filter == "diamond" and main._collection_filtered_ids().size() == 4, "收藏篩選：鑽 4 張")
+	_click(main, _center(main._collection_filter_rect(0)))
+	_check(main.collection_filter == "all" and main._collection_filtered_ids().size() == 32, "收藏篩選：全部 32 張")
 	await process_frame
 	# 冇寶箱再開 → 失敗提示
 	_click(main, _center(main._collection_open_rect()))

@@ -1,6 +1,6 @@
 extends SceneTree
 ## 無畫面測試：RNG、棋盤、建造／升級／賣塔、收入、召喚、移動、破城、
-## 戰鬥、全部塔同怪獸特性、保底波、淘汰、確定性、AI 全自動對局。
+## 戰鬥、全部塔同怪獸特性、基礎波、漏怪傳送、淘汰、時間上限排名、確定性、AI 全自動對局。
 ## 行法：Godot --headless --path . -s res://tests/test_sim.gd
 
 var failures: int = 0
@@ -20,7 +20,8 @@ func _initialize() -> void:
 	_test_targeting_aoe_specials()
 	_test_monster_abilities()
 	_test_elimination()
-	_test_safe_wave()
+	_test_base_wave()
+	_test_time_limit_ranking()
 	_test_determinism()
 	_test_full_ai_match()
 	print("")
@@ -95,6 +96,14 @@ func _events_named(events: Array, name: String) -> Array:
 	return out
 
 
+func _monsters_of(s: Simulation, type: String) -> Array:
+	var out: Array = []
+	for m in s.state.monsters:
+		if m.type == type:
+			out.append(m)
+	return out
+
+
 # ---------------------------------------------------------------------------
 func _test_rng() -> void:
 	var r := Mulberry32.new(1)
@@ -128,10 +137,15 @@ func _test_rng() -> void:
 func _test_initial_state() -> void:
 	var s := _new_sim(7)
 	var st = s.state
-	_check(GameData.COLS == 26 and GameData.ROWS == 14 and GameData.TILE == 48.0, "lane 26x14 tile 48")
+	_check(GameData.COLS == 26 and GameData.ROWS == 10 and GameData.TILE == 72.0, "lane 26x10 tile 72")
 	_check(GameData.CANVAS_W == 1600.0 and GameData.CANVAS_H == 900.0, "canvas 1600x900")
-	_check(GameData.LANE_X == 176.0 and GameData.LANE_Y == 56.0, "lane origin 176,56")
-	_check(GameData.LANE_W == 1248.0 and GameData.LANE_H == 672.0, "lane size 1248x672")
+	_check(GameData.LANE_X == 0.0 and GameData.LANE_Y == 44.0, "lane origin 0,44")
+	_check(GameData.LANE_W == 1872.0 and GameData.LANE_H == 720.0, "lane size 1872x720")
+	_check(GameData.VIEW_W == 1600.0 and GameData.VIEW_H == 720.0, "viewport 1600x720")
+	_check(GameData.SCROLL_MAX == 272.0 and GameData.TOP_H == 44.0 and GameData.BOTTOM_H == 136.0, "scroll 272 / top 44 / bottom 136")
+	_check(GameData.ENTRY == Vector2i(0, 5) and GameData.EXIT == Vector2i(25, 5), "entry (0,5) exit (25,5)")
+	_check(GameData.START_HP == 100 and GameData.START_GOLD == 150 and GameData.BASE_INCOME == 12, "start hp 100 gold 150 income 12")
+	_check(GameData.MATCH_TIME_LIMIT == 900.0 and GameData.INCOME_FAST_AT == 600.0, "15 min limit / fast income at 600")
 	_check(st.players.size() == 4, "4 players")
 	var ids := ["crimson", "azure", "verdant", "amber"]
 	var diffs := ["", "normal", "hard", "easy"]
@@ -142,14 +156,15 @@ func _test_initial_state() -> void:
 		_check(p.is_ai == (i != 0), "is_ai %d" % i)
 		_check(p.difficulty == diffs[i], "difficulty %d (got '%s')" % [i, p.difficulty])
 		_check(p.gold == 150, "start gold %d" % i)
-		_check(_approx(p.hp, 60.0), "start hp %d" % i)
+		_check(_approx(p.hp, 100.0), "start hp %d" % i)
 		_check(p.income == 12, "start income %d" % i)
-		_check(p.alive, "alive %d" % i)
+		_check(p.alive and p.eliminated_at < 0.0 and p.killed_bounty == 0, "alive/clean fields %d" % i)
 		_check(p.aggression >= 0.8 - 1e-9 and p.aggression <= 1.2 + 1e-9, "aggression range %d" % i)
 		_check(p.tower_cards.size() == 6 and p.monster_cards.size() == 6, "deck size %d" % i)
-		_check(p.tower_stars.size() == 12 and p.monster_stars.size() == 12, "stars map size %d" % i)
+		_check(p.tower_stars.size() == 12 and p.monster_stars.size() == 20, "stars map 12 towers / 20 monsters %d" % i)
 	_check(st.players[0].tower_cards == GameData.DEFAULT_TOWER_DECK, "human default tower deck")
 	_check(st.players[0].monster_cards == GameData.DEFAULT_MONSTER_DECK, "human default monster deck")
+	_check(st.players[0].monster_cards == ["grunt", "runner", "mossling", "shield", "shade", "ram"], "default monster deck contents")
 	for i in range(1, 4):
 		var p = st.players[i]
 		var seen := {}
@@ -168,14 +183,15 @@ func _test_initial_state() -> void:
 		_check(int(st.players[0].monster_stars[id]) == 1, "monster star 1: " + id)
 	_check(st.lanes.size() == 4, "4 lanes")
 	for lane in st.lanes:
-		_check(lane.dist[GameData.grid_idx(0, 7)] == 25, "start path length 25")
-		_check(lane.dist[GameData.grid_idx(25, 7)] == 0, "exit dist 0")
-	_check(st.next_income_at == 20.0 and st.next_safe_wave_at == 45.0, "timers 20 / 45")
-	_check(st.status == "running" and st.winner == null, "status running")
+		_check(lane.dist[GameData.grid_idx(GameData.ENTRY.x, GameData.ENTRY.y)] == 25, "start path length 25")
+		_check(lane.dist[GameData.grid_idx(GameData.EXIT.x, GameData.EXIT.y)] == 0, "exit dist 0")
+	_check(st.next_income_at == 20.0 and st.next_base_wave_at == 10.0, "timers 20 / 10")
+	_check(not st.fast_income, "fast income off at start")
+	_check(st.status == "running" and st.winner == null and st.rank.is_empty() and st.end_reason == "", "status running")
 	var path: Array = s.trace_path(0)
 	_check(path.size() == 26, "trace_path straight size 26 (got %d)" % path.size())
 	if path.size() == 26:
-		_check(path[0] == Vector2i(0, 7) and path[25] == Vector2i(25, 7), "trace_path endpoints")
+		_check(path[0] == Vector2i(0, 5) and path[25] == Vector2i(25, 5), "trace_path endpoints")
 	# 4 條 lane 初始一樣
 	for li in range(1, 4):
 		_check(s.trace_path(li) == path, "lane %d same initial path" % li)
@@ -214,19 +230,19 @@ func _test_board_and_build() -> void:
 	var s := _new_sim(3)
 	var st = s.state
 	var p = st.players[0]
-	var r: Dictionary = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 7})
+	var r: Dictionary = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 5})
 	_check(r.get("ok", false), "build arrow ok")
 	_check(p.gold == 110, "build deducted 40 gold (gold=%d)" % p.gold)
 	_check(st.towers.size() == 1, "tower exists")
 	var tower = st.towers[0]
 	_check(tower.type == "arrow" and tower.level == 1 and tower.owner == "crimson" and tower.lane == 0, "tower fields")
 	_check(_approx(tower.hp, 160.0) and _approx(tower.max_hp, 160.0), "tower hp 160")
-	_check(tower.col == 5 and tower.row == 7, "tower pos")
-	_check(s.is_blocked(st.lanes[0], 5, 7), "lane blocked")
+	_check(tower.col == 5 and tower.row == 5, "tower pos")
+	_check(s.is_blocked(st.lanes[0], 5, 5), "lane blocked")
 	_check(s.path_length(0) == 27, "detour path length 27 (got %d)" % s.path_length(0))
 	var path: Array = s.trace_path(0)
 	_check(path.size() == 28, "detour trace size 28 (got %d)" % path.size())
-	_check(not path.has(Vector2i(5, 7)), "trace avoids tower cell")
+	_check(not path.has(Vector2i(5, 5)), "trace avoids tower cell")
 	var contiguous := true
 	for i in range(1, path.size()):
 		var a: Vector2i = path[i - 1]
@@ -237,29 +253,29 @@ func _test_board_and_build() -> void:
 	var events: Array = s.drain_events()
 	_check(_events_named(events, "towerBuilt").size() == 1, "towerBuilt event")
 	# 重複格
-	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 7})
+	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 5})
 	_check(not r.get("ok", true) and r.get("reason", "") == "occupied", "occupied reason")
 	_check(p.gold == 110, "occupied no gold change")
 	# 每個玩家只可以喺自己 lane 起塔（apply_action 用自己嘅 lane）
 	var azure = st.players[1]
 	azure.tower_cards.append("arrow")
-	r = s.apply_action("azure", {"kind": "build", "tower_type": "arrow", "col": 6, "row": 7})
+	r = s.apply_action("azure", {"kind": "build", "tower_type": "arrow", "col": 6, "row": 5})
 	_check(r.get("ok", false), "azure builds on own lane 1")
-	_check(_tower(s, 1, 6, 7) != null, "azure tower on lane 1")
-	_check(st.lanes[0].dist[GameData.grid_idx(6, 7)] != GameData.INF, "azure tower didn't block lane 0")
-	# 禁建區
-	for cell in [Vector2i(0, 7), Vector2i(1, 7), Vector2i(1, 6), Vector2i(24, 8), Vector2i(25, 7), Vector2i(24, 6)]:
+	_check(_tower(s, 1, 6, 5) != null, "azure tower on lane 1")
+	_check(st.lanes[0].dist[GameData.grid_idx(6, 5)] != GameData.INF, "azure tower didn't block lane 0")
+	# 禁建區（入口／出口兩格內，上下各一行）
+	for cell in [Vector2i(0, 5), Vector2i(1, 5), Vector2i(1, 4), Vector2i(1, 6), Vector2i(24, 6), Vector2i(25, 5), Vector2i(24, 4)]:
 		r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": cell.x, "row": cell.y})
 		_check(r.get("reason", "") == "noBuildZone", "noBuildZone %s" % str(cell))
 	# 越界
-	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": -1, "row": 7})
+	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": -1, "row": 5})
 	_check(r.get("reason", "") == "outOfBounds", "outOfBounds col")
-	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 14})
+	r = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 10})
 	_check(r.get("reason", "") == "outOfBounds", "outOfBounds row")
 	# 唔喺牌組
 	p.tower_cards.erase("sniper")
 	p.gold = 1000
-	r = s.apply_action("crimson", {"kind": "build", "tower_type": "sniper", "col": 6, "row": 6})
+	r = s.apply_action("crimson", {"kind": "build", "tower_type": "sniper", "col": 6, "row": 4})
 	_check(r.get("reason", "") == "notInDeck", "notInDeck reason")
 	_check(p.gold == 1000, "notInDeck no gold change")
 	# 金唔夠
@@ -272,43 +288,45 @@ func _test_board_and_build() -> void:
 	p.tower_cards.append("nonexistent")
 	r = s.apply_action("crimson", {"kind": "build", "tower_type": "nonexistent", "col": 6, "row": 6})
 	_check(not r.get("ok", true), "unknown tower rejected")
-	# 封路：填滿成列留 row 7，再補 row 7 → wouldBlock
+	# 封路：填滿成列留 row 5，再補 row 5 → wouldBlock
 	var s2 := _new_sim(4)
 	var p2 = s2.state.players[0]
 	p2.gold = 10000
 	var wall_ok := true
 	for row in range(GameData.ROWS):
-		if row == 7:
+		if row == 5:
 			continue
 		if not _build(s2, 0, "arrow", 5, row).get("ok", false):
 			wall_ok = false
 	_check(wall_ok, "wall cells build ok")
 	_check(s2.path_length(0) == 25, "wall with gap still passable straight (len=%d)" % s2.path_length(0))
-	_check(s2.state.towers.size() == 13, "13 wall towers")
-	r = s2.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 7})
+	_check(s2.state.towers.size() == 9, "9 wall towers")
+	r = s2.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 5})
 	_check(r.get("reason", "") == "wouldBlock", "wouldBlock reason (got %s)" % str(r.get("reason", "")))
-	_check(s2.path_length(0) == 25 and s2.state.towers.size() == 13, "wouldBlock unchanged")
-	_check(p2.gold == 10000 - 13 * 40, "wouldBlock no gold charged (gold=%d)" % p2.gold)
+	_check(s2.path_length(0) == 25 and s2.state.towers.size() == 9, "wouldBlock unchanged")
+	_check(p2.gold == 10000 - 9 * 40, "wouldBlock no gold charged (gold=%d)" % p2.gold)
 	# can_place 直接查
-	var cp: Dictionary = s2.can_place(s2.state.lanes[0], "crimson", 5, 7)
+	var cp: Dictionary = s2.can_place(s2.state.lanes[0], "crimson", 5, 5)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "wouldBlock", "can_place wouldBlock")
 	cp = s2.can_place(s2.state.lanes[0], "crimson", 5, 6)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "occupied", "can_place occupied")
 	cp = s2.can_place(s2.state.lanes[1], "crimson", 5, 5)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "notOwner", "can_place notOwner")
-	cp = s2.can_place(s2.state.lanes[0], "crimson", 1, 6)
+	cp = s2.can_place(s2.state.lanes[0], "crimson", 1, 4)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "noBuildZone", "can_place noBuildZone near entry")
-	cp = s2.can_place(s2.state.lanes[0], "crimson", 24, 8)
+	cp = s2.can_place(s2.state.lanes[0], "crimson", 24, 4)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "noBuildZone", "can_place noBuildZone near exit")
 	cp = s2.can_place(s2.state.lanes[0], "crimson", 26, 0)
 	_check(not cp.get("ok", true) and cp.get("reason", "") == "outOfBounds", "can_place outOfBounds")
 	cp = s2.can_place(s2.state.lanes[0], "crimson", 2, 0)
-	_check(cp.get("ok", false), "can_place corner (2,0) ok")
+	_check(cp.get("ok", false), "can_place (2,0) ok")
 	cp = s2.can_place(s2.state.lanes[0], "crimson", 0, 0)
 	_check(cp.get("ok", false), "can_place (0,0) outside the no-build strip ok")
+	cp = s2.can_place(s2.state.lanes[0], "crimson", 25, 0)
+	_check(cp.get("ok", false), "can_place (25,0) corner ok")
 	# 每條 lane 互相獨立
 	var s3 := _new_sim(5)
-	_build(s3, 0, "arrow", 10, 7)
+	_build(s3, 0, "arrow", 10, 5)
 	_check(s3.path_length(0) == 27, "lane 0 blocked")
 	_check(s3.path_length(1) == 25 and s3.path_length(2) == 25 and s3.path_length(3) == 25, "other lanes unaffected")
 
@@ -317,9 +335,9 @@ func _test_board_and_build() -> void:
 func _test_upgrade_and_sell() -> void:
 	var s := _new_sim(10)
 	var p = s.state.players[0]
-	_build(s, 0, "arrow", 5, 7)
+	_build(s, 0, "arrow", 5, 5)
 	_check(p.gold == 150 - 40, "build deducted 40 (gold=%d)" % p.gold)
-	var tower = _tower(s, 0, 5, 7)
+	var tower = _tower(s, 0, 5, 5)
 	p.gold = 1000
 	var r: Dictionary = s.apply_action("crimson", {"kind": "upgrade", "tower_id": tower.id})
 	_check(r.get("ok", false), "upgrade lv2 ok")
@@ -358,8 +376,8 @@ func _test_upgrade_and_sell() -> void:
 	_check(r.get("reason", "") == "notFound", "upgrade other's tower")
 	# 金唔夠升級
 	var s2 := _new_sim(11)
-	_build(s2, 0, "arrow", 5, 7)
-	var t3 = _tower(s2, 0, 5, 7)
+	_build(s2, 0, "arrow", 5, 5)
+	var t3 = _tower(s2, 0, 5, 5)
 	s2.state.players[0].gold = 10
 	r = s2.apply_action("crimson", {"kind": "upgrade", "tower_id": t3.id})
 	_check(r.get("reason", "") == "gold" and t3.level == 1, "upgrade gold reason")
@@ -367,8 +385,8 @@ func _test_upgrade_and_sell() -> void:
 	# 3★ 可以升到 Lv4
 	var s3 := _new_sim(12, {"tower_stars": {"arrow": 3}})
 	var p3 = s3.state.players[0]
-	_build(s3, 0, "arrow", 5, 7)
-	var t4 = _tower(s3, 0, 5, 7)
+	_build(s3, 0, "arrow", 5, 5)
+	var t4 = _tower(s3, 0, 5, 5)
 	_check(_approx(t4.max_hp, round(160.0 * 1.3)), "3★ lv1 hp 208")
 	p3.gold = 10000
 	for lv in [2, 3, 4]:
@@ -381,8 +399,8 @@ func _test_upgrade_and_sell() -> void:
 	_check(_approx(t4.max_hp, round(160.0 * 2.5 * 1.3)), "3★ lv4 hp 520")
 	# 2★
 	var s5 := _new_sim(14, {"tower_stars": {"cannon": 2}})
-	_build(s5, 0, "cannon", 5, 7)
-	var t5 = _tower(s5, 0, 5, 7)
+	_build(s5, 0, "cannon", 5, 5)
+	var t5 = _tower(s5, 0, 5, 5)
 	_check(_approx(t5.max_hp, round(130.0 * 1.15)), "2★ cannon hp 150")
 	_check(_approx(s5.tower_damage(t5), 30.0 * 1.15), "2★ cannon damage 34.5")
 	_check(_approx(s5.tower_range(t5), 3.0), "lv1 range base")
@@ -408,28 +426,32 @@ func _test_income_and_vault() -> void:
 	_check(s.state.tick == 1, "tick 1 after 20s")
 	var inc: Array = _events_named(events, "income")
 	_check(inc.size() == 4, "income event per alive player (got %d)" % inc.size())
-	_check(inc.size() > 0 and int(inc[0].get("amount", 0)) == 12 and inc[0].get("player", "") == "crimson", "income event payload")
+	_check(inc.size() > 0 and int(inc[0].get("amount", 0)) == 12 and inc[0].get("player", "") == "crimson" and not bool(inc[0].get("fast", true)), "income event payload")
 	_advance(s, 20.0)
 	_check(p.gold == 174, "second income at 40s (got %d)" % p.gold)
 	_check(s.state.tick == 2, "tick 2 after 40s")
 	# 死咗唔收錢
 	s.state.players[1].alive = false
 	s.state.players[1].hp = 0.0
-	s.state.status = "running"
 	events = _advance(s, 20.0)
 	inc = _events_named(events, "income")
 	_check(inc.size() == 3, "dead player gets no income (got %d events)" % inc.size())
+	var dead_income := false
+	for e in inc:
+		if e.get("player", "") == "azure":
+			dead_income = true
+	_check(not dead_income, "azure absent from income events")
 	# 金庫塔
 	var s2 := _new_sim(21)
 	var p2 = s2.state.players[0]
 	p2.tower_cards.append("vault")
 	p2.gold = 1000
-	_check(s2.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 7}).get("ok", false), "build vault")
+	_check(s2.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5}).get("ok", false), "build vault")
 	s2.drain_events()
 	_check(p2.gold == 925, "vault cost 75")
 	_check(s2.vault_income_bonus(p2) == 5, "vault bonus 5")
 	_check(s2.income_per_tick(p2) == 17, "income per tick 17")
-	var vt = _tower(s2, 0, 5, 7)
+	var vt = _tower(s2, 0, 5, 5)
 	p2.gold = 1000
 	_check(s2.apply_action("crimson", {"kind": "upgrade", "tower_id": vt.id}).get("ok", false), "upgrade vault")
 	s2.drain_events()
@@ -444,21 +466,39 @@ func _test_income_and_vault() -> void:
 	_check(s2.vault_income_bonus(p2) == 0, "dead lane owner no vault bonus")
 	# 多座金庫疊加
 	var s3 := _new_sim(22)
-	_build(s3, 0, "vault", 5, 7)
-	_build(s3, 0, "vault", 5, 8)
+	_build(s3, 0, "vault", 5, 5)
+	_build(s3, 0, "vault", 5, 6)
 	_check(s3.vault_income_bonus(s3.state.players[0]) == 10, "two vaults +10")
 	# 金庫只幫自己主人（喺自己 lane）
 	var s3b := _new_sim(23)
-	_build(s3b, 1, "vault", 5, 7)
+	_build(s3b, 1, "vault", 5, 5)
 	_check(s3b.vault_income_bonus(s3b.state.players[0]) == 0, "other's vault doesn't help")
 	_check(s3b.vault_income_bonus(s3b.state.players[1]) == 5, "owner gets vault bonus")
-	# 召喚加收入
+	# 召喚加收入（一次過加，唔係每隻計）
 	var s4 := _new_sim(24)
 	var p4 = s4.state.players[0]
 	_check(s4.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"}).get("ok", false), "summon grunt ok")
-	_check(p4.income == 13, "summon grunt income +1")
+	_check(p4.income == 16, "summon grunt income +4 once (got %d)" % p4.income)
+	_check(p4.gold == 100, "grunt total cost 50 (gold=%d)" % p4.gold)
 	_advance(s4, 20.1)
-	_check(p4.gold == 150 - 6 + 13, "income includes monster income (got %d)" % p4.gold)
+	_check(p4.gold == 150 - 50 + 16, "income includes monster income (got %d)" % p4.gold)
+	# 10 分鐘後加速收入：20 秒 → 10 秒，金額不變
+	var s5 := _new_sim(25)
+	s5.state.t = 599.99
+	s5.state.next_income_at = 600.0
+	s5.state.next_base_wave_at = 9999.0
+	events = _step_once(s5)
+	_check(s5.income_interval_at(599.0) == 20.0 and s5.income_interval_at(600.0) == 10.0, "income interval 20 -> 10 at 600s")
+	_check(s5.state.fast_income, "fast_income flag set at 600s")
+	_check(_events_named(events, "incomeFast").size() == 1, "incomeFast event emitted")
+	_check(s5.state.next_income_at == 610.0, "next income at 610 (got %.2f)" % s5.state.next_income_at)
+	_check(s5.next_income_interval() == 10.0, "next_income_interval 10")
+	_check(s5.state.players[0].gold == 162, "income at 600 pays 12 (got %d)" % s5.state.players[0].gold)
+	inc = _events_named(events, "income")
+	_check(inc.size() == 4 and bool(inc[0].get("fast", false)) and int(inc[0].get("amount", 0)) == 12, "600s income event marked fast, same amount")
+	_advance(s5, 10.0)
+	_check(s5.state.tick == 2, "second fast tick after 10s (tick=%d)" % s5.state.tick)
+	_check(s5.state.players[0].gold == 174, "fast tick pays 12 again (gold=%d)" % s5.state.players[0].gold)
 
 
 # ---------------------------------------------------------------------------
@@ -468,137 +508,240 @@ func _test_summon() -> void:
 	var r: Dictionary = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	var events: Array = s.drain_events()
 	_check(r.get("ok", false), "summon default ok")
-	_check(p.gold == 144, "summon cost 6")
-	_check(p.income == 13, "summon income +1")
-	_check(s.state.monsters.size() == 1, "monster spawned")
-	var m = s.state.monsters[0]
-	_check(m.type == "grunt" and m.owner == "crimson" and m.lane == 1, "default target next clockwise (azure)")
-	_check(m.x >= 0.5 and m.x <= 0.7, "spawn x in range (%.3f)" % m.x)
-	_check(m.y >= 7.2 - 1e-9 and m.y <= 7.8 + 1e-9, "spawn y in range (%.3f)" % m.y)
-	_check(_approx(m.hp, 45.0) and m.alive and m.revealed, "grunt hp/alive")
+	_check(p.gold == 100, "summon grunt total cost 5x10=50 (gold=%d)" % p.gold)
+	_check(p.income == 16, "summon grunt income +4 once")
+	_check(s.state.monsters.size() == 10, "grunt spawns 10 monsters (got %d)" % s.state.monsters.size())
+	var grunts := _monsters_of(s, "grunt")
+	_check(grunts.size() == 10, "10 grunt monsters")
+	var spawn_ok := true
+	var stagger_ok := true
+	for i in range(grunts.size()):
+		var m = grunts[i]
+		if m.owner != "crimson" or m.lane != 1:
+			spawn_ok = false
+		if m.x < 0.5 - 1e-9 or m.x > 0.7 + 1e-9:
+			spawn_ok = false
+		if m.y < 5.2 - 1e-9 or m.y > 5.8 + 1e-9:
+			spawn_ok = false
+		if not _approx(m.hp, 40.0) or not _approx(m.max_hp, 40.0) or not m.alive or not m.revealed:
+			spawn_ok = false
+		if not _approx(m.spawn_delay, float(i) * GameData.SUMMON_STAGGER):
+			stagger_ok = false
+	_check(spawn_ok, "grunt spawns on target lane entry with hp 40 and entry pos")
+	_check(stagger_ok, "grunts staggered 0.18s")
+	_check(s.state.monsters[0].lane == 1 and s.state.monsters[0].owner == "crimson", "default target next clockwise (azure)")
 	var ev_s: Array = _events_named(events, "summoned")
-	_check(ev_s.size() == 1 and ev_s[0].get("victim", "") == "azure" and ev_s[0].get("monster_type", "") == "grunt" and ev_s[0].get("player", "") == "crimson", "summoned event")
+	_check(ev_s.size() == 1 and ev_s[0].get("victim", "") == "azure" and ev_s[0].get("monster_type", "") == "grunt" and ev_s[0].get("player", "") == "crimson" and int(ev_s[0].get("count", 0)) == 10 and int(ev_s[0].get("cost", 0)) == 50, "summoned event payload")
+	# 錯開出場：0.1 秒後只有第 1 隻郁咗
+	var first_x: float = grunts[0].x
+	var last_x: float = grunts[9].x
+	_advance(s, 0.1)
+	_check(grunts[0].x > first_x + 0.1, "first grunt starts moving immediately")
+	_check(_approx(grunts[9].x, last_x), "last grunt still waiting (delay %.2f)" % grunts[9].spawn_delay)
+	_check(grunts[9].spawn_delay > 1.5 and grunts[9].spawn_delay < 1.62, "last grunt delay counting down (%.3f)" % grunts[9].spawn_delay)
 	# 指定目標
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "runner", "target": "verdant"})
 	var ev2: Array = s.drain_events()
-	_check(r.get("ok", false) and s.state.monsters[1].lane == 2, "summon explicit target verdant")
-	_check(s.state.monsters[1].type == "runner", "runner spawned")
-	_check(p.gold == 144 - 12 and p.income == 15, "runner cost 12 income +2")
-	_check(_events_named(ev2, "summoned")[0].get("victim", "") == "verdant", "explicit target event victim")
+	_check(r.get("ok", false), "summon explicit target ok")
+	_check(p.gold == 100 - 48 and p.income == 20, "runner cost 8x6=48 income +4 (gold=%d income=%d)" % [p.gold, p.income])
+	var runners := _monsters_of(s, "runner")
+	_check(runners.size() == 6, "runner spawns 6 (got %d)" % runners.size())
+	var runner_ok := true
+	for i in range(runners.size()):
+		var m = runners[i]
+		if m.lane != 2 or m.owner != "crimson" or not _approx(m.hp, 45.0):
+			runner_ok = false
+		if not _approx(m.spawn_delay, float(i) * GameData.SUMMON_STAGGER):
+			runner_ok = false
+	_check(runner_ok, "runners on verdant lane hp 45 staggered")
+	_check(ev2.size() > 0 and _events_named(ev2, "summoned")[0].get("victim", "") == "verdant", "explicit target event victim")
 	# 目標已死
 	s.state.players[2].alive = false
 	s.state.players[1].alive = false
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt", "target": "verdant"})
 	_check(r.get("reason", "") == "noTarget", "dead target noTarget")
-	_check(p.gold == 132, "failed summon no gold change")
+	_check(p.gold == 52, "failed summon no gold change")
 	# 預設目標跳過已死玩家（azure、verdant 死 → amber）
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
-	s.drain_events()
-	_check(r.get("ok", false) and s.state.monsters[2].lane == 3, "default target skips dead -> amber")
+	var ev3: Array = s.drain_events()
+	_check(r.get("ok", false) and p.gold == 2, "default target skips dead ok (gold=%d)" % p.gold)
+	_check(_events_named(ev3, "summoned")[0].get("victim", "") == "amber", "default target skipped dead -> amber")
+	var amber_grunts := 0
+	for m in s.state.monsters:
+		if m.type == "grunt" and m.lane == 3 and m.owner == "crimson":
+			amber_grunts += 1
+	_check(amber_grunts == 10, "10 new grunts on amber lane 3 (got %d)" % amber_grunts)
 	# 全部對手死晒 → nextIndex(from)（照參考實作）
 	s.state.players[3].alive = false
 	_check(s.target_lane_index("crimson") == 1, "all others dead -> nextIndex")
+	p.gold = 100
+	var before_n: int = s.state.monsters.size()
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	s.drain_events()
-	_check(r.get("ok", false) and s.state.monsters[3].lane == 1, "summon into dead next lane when alone")
+	_check(r.get("ok", false) and s.state.monsters.size() == before_n + 10, "summon into dead next lane when alone")
+	var solo_on_lane1 := 0
+	for i in range(before_n, s.state.monsters.size()):
+		if s.state.monsters[i].lane == 1:
+			solo_on_lane1 += 1
+	_check(solo_on_lane1 == 10, "all 10 spawn on lane 1")
 	# 唔喺牌組
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "colossus"})
 	_check(r.get("reason", "") == "notInDeck", "summon notInDeck")
 	# 金唔夠
-	p.gold = 5
+	p.gold = 49
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	_check(r.get("reason", "") == "gold", "summon gold reason")
 	# target 自己合法
 	p.gold = 100
+	var before_self: int = s.state.monsters.size()
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt", "target": "crimson"})
 	s.drain_events()
-	_check(r.get("ok", false) and s.state.monsters[4].lane == 0, "summon target self allowed")
+	_check(r.get("ok", false) and s.state.monsters.size() == before_self + 10, "summon target self allowed")
+	var self_on_lane0 := 0
+	for i in range(before_self, s.state.monsters.size()):
+		if s.state.monsters[i].lane == 0:
+			self_on_lane0 += 1
+	_check(self_on_lane0 == 10, "self-target grunts on lane 0")
 	# 已淘汰玩家唔可以出手
 	r = s.apply_action("azure", {"kind": "summon", "monster_type": "grunt"})
 	_check(not r.get("ok", true), "dead player action rejected")
 	# 未知 action
 	r = s.apply_action("crimson", {"kind": "nope"})
 	_check(not r.get("ok", true), "unknown action kind rejected")
-	# 怪獸升級
+	# 怪獸升級：升級費 = 總價 × 1.5 / 2.2 / 3.0
 	var s2 := _new_sim(31)
 	var p2 = s2.state.players[0]
 	var r2: Dictionary = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
-	var ev3: Array = s2.drain_events()
+	var ev4: Array = s2.drain_events()
 	_check(r2.get("ok", false), "upgradeMonster ok")
 	_check(int(p2.monster_levels["grunt"]) == 2, "monster level 2")
-	_check(p2.gold == 150 - 9, "grunt lv2 cost 9")
-	var up_ev: Array = _events_named(ev3, "monsterUpgraded")
+	_check(p2.gold == 150 - 75, "grunt lv2 cost round(50*1.5)=75 (gold=%d)" % p2.gold)
+	var up_ev: Array = _events_named(ev4, "monsterUpgraded")
 	_check(up_ev.size() == 1 and up_ev[0].get("monster_type", "") == "grunt" and int(up_ev[0].get("level", 0)) == 2, "monsterUpgraded event")
 	r2 = s2.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	s2.drain_events()
-	_check(r2.get("ok", false) and int(s2.state.monsters[0].level) == 2, "spawn uses monster level 2")
-	_check(_approx(s2.state.monsters[0].max_hp, round(45.0 * 1.35)), "lv2 grunt hp 61")
-	_check(_approx(s2.state.monsters[0].hp, round(45.0 * 1.35)), "lv2 grunt current hp")
-	_check(_approx(s2.state.monsters[0].max_shield, 0.0), "grunt no shield")
+	_check(r2.get("ok", false) and p2.gold == 25, "summon lv2 grunt cost 50 (gold=%d)" % p2.gold)
+	var lv2_grunts := _monsters_of(s2, "grunt")
+	_check(lv2_grunts.size() == 10 and int(lv2_grunts[0].level) == 2, "spawn uses monster level 2")
+	_check(_approx(lv2_grunts[0].max_hp, round(40.0 * 1.35)), "lv2 grunt hp 54 (got %.0f)" % lv2_grunts[0].max_hp)
+	_check(_approx(lv2_grunts[0].hp, round(40.0 * 1.35)), "lv2 grunt current hp")
+	_check(_approx(lv2_grunts[0].max_shield, 0.0), "grunt no shield")
 	p2.gold = 1000
 	r2 = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
 	_check(r2.get("ok", false) and int(p2.monster_levels["grunt"]) == 3, "monster level 3")
-	_check(p2.gold == 1000 - round(6 * 2.2), "grunt lv3 cost 13")
+	_check(p2.gold == 1000 - 110, "grunt lv3 cost round(50*2.2)=110 (gold=%d)" % p2.gold)
 	r2 = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
 	_check(r2.get("reason", "") == "maxLevel", "1★ monster max level 3")
 	r2 = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "colossus"})
 	_check(r2.get("reason", "") == "notInDeck", "upgradeMonster notInDeck")
 	p2.gold = 0
 	r2 = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
-	_check(r2.get("ok", true) == false, "upgradeMonster capped before gold check")
-	# 3★ 怪獸可以升到 Lv4
+	_check(r2.get("reason", "") == "maxLevel", "maxLevel checked before gold")
+	# 3★ 怪獸可以升到 Lv4，升級費 ×3.0
 	var s3 := _new_sim(32, {"monster_stars": {"grunt": 3}})
 	var p3 = s3.state.players[0]
 	p3.gold = 10000
 	for lv in [2, 3, 4]:
 		r2 = s3.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
 		_check(r2.get("ok", false) and int(p3.monster_levels["grunt"]) == lv, "3★ monster upgrade lv%d" % lv)
-	_check(p3.gold == 10000 - 9 - 13 - 18, "3★ grunt upgrade costs 9/13/18 (gold=%d)" % p3.gold)
+	_check(p3.gold == 10000 - 75 - 110 - 150, "3★ grunt upgrade costs 75/110/150 (gold=%d)" % p3.gold)
 	r2 = s3.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
 	_check(r2.get("reason", "") == "maxLevel", "3★ monster max level 4")
 	r2 = s3.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	s3.drain_events()
-	var m4 = s3.state.monsters[0]
-	_check(_approx(m4.max_hp, round(45.0 * 2.2 * 1.3)), "lv4 3★ grunt hp 129")
+	var m4s := _monsters_of(s3, "grunt")
+	_check(m4s.size() == 10 and int(m4s[0].level) == 4, "summon lv4 grunts")
+	_check(_approx(m4s[0].max_hp, round(40.0 * 2.2 * 1.3)), "lv4 3★ grunt hp 114 (got %.0f)" % m4s[0].max_hp)
 	_check(_approx(GameData.monster_speed_of("grunt", 4), 1.4 * 1.15, 1e-9), "lv4 speed x1.15")
-	_check(_approx(GameData.monster_armor_of("brute", 3), 3.0 + 2.0, 1e-9), "lv3 armor +2")
+	_check(_approx(GameData.monster_armor_of("brute", 3), 4.0 + 2.0, 1e-9), "lv3 brute armor 4+2")
+	# 卡牌規則 helper
+	_check(GameData.monster_unit_cost("grunt") == 5 and GameData.monster_count("grunt") == 10 and GameData.monster_total_cost("grunt") == 50, "grunt 5x10=50")
+	_check(GameData.monster_total_cost("runner") == 48 and GameData.monster_total_cost("swarm") == 36 and GameData.monster_total_cost("titan") == 160, "runner/swarm/titan total costs")
+	_check(GameData.monster_tier("grunt") == "wood" and GameData.monster_tier("bat") == "bronze" and GameData.monster_tier("ram") == "silver" and GameData.monster_tier("gargoyle") == "gold" and GameData.monster_tier("titan") == "diamond", "monster tiers")
+	_check(GameData.star_copy_cost("grunt", 2) == 10 and GameData.star_copy_cost("grunt", 3) == 20, "wood star copies 10/20")
+	_check(GameData.star_copy_cost("shield", 2) == 10 and GameData.star_copy_cost("ram", 2) == 8 and GameData.star_copy_cost("ram", 3) == 16, "bronze/silver star copies")
+	_check(GameData.star_copy_cost("gargoyle", 2) == 6 and GameData.star_copy_cost("gargoyle", 3) == 12, "gold star copies 6/12")
+	_check(GameData.star_copy_cost("titan", 2) == 4 and GameData.star_copy_cost("titan", 3) == 8, "diamond star copies 4/8")
+	_check(GameData.star_copy_cost("arrow", 2) == 10 and GameData.star_copy_cost("arrow", 3) == 20, "tower star copies 10/20")
+	_check(GameData.chest_weight("grunt") == 45 and GameData.chest_weight("shield") == 27 and GameData.chest_weight("ram") == 16 and GameData.chest_weight("gargoyle") == 9 and GameData.chest_weight("titan") == 3, "tier chest weights 45/27/16/9/3")
+	_check(GameData.chest_weight("arrow") == 25, "tower chest weight 25")
+	_check(GameData.tier_name("wood") == "木" and GameData.tier_name("diamond") == "鑽", "tier names")
 
 
 # ---------------------------------------------------------------------------
 func _test_movement_leak_siege() -> void:
 	# 移動：沿路場行
 	var s := _new_sim(40)
-	var m = s.spawn_monster_at("crimson", 0, "grunt", 0.5, 7.5)
+	var m = s.spawn_monster_at("crimson", 0, "grunt", 0.5, 5.5)
 	s.drain_events()
 	_advance(s, 1.0)
 	_check(_approx(m.x, 0.5 + 1.4, 0.01), "grunt moves 1.4 tiles/s (x=%.3f)" % m.x)
-	_check(_approx(m.y, 7.5, 0.01), "grunt stays row 7")
+	_check(_approx(m.y, 5.5, 0.01), "grunt stays row 5")
 	_check(m.lane == 0 and m.alive, "grunt alive on lane 0")
-	# 漏怪扣血（生成位置夾喺 x<=25，要行到 x>=25.5 先算漏）
+	# 漏怪：扣血，怪獸唔消失，傳送去下一個未陣亡玩家入口（保留狀態）
 	var s2 := _new_sim(41)
 	s2.state.players[0].hp = 60.0
-	var runner_leak = s2.spawn_monster_at("azure", 0, "runner", 25.4, 7.5)
-	_check(_approx(runner_leak.x, 25.0), "spawn x clamped to 25.0 (got %.2f)" % runner_leak.x)
+	var leak_m = s2.spawn_monster_at("azure", 0, "grunt", 25.0, 5.5)
 	s2.drain_events()
-	var events: Array = _advance(s2, 0.5)
+	var events: Array = _advance(s2, 0.4)
 	var leaks: Array = _events_named(events, "leak")
 	_check(_approx(s2.state.players[0].hp, 59.0), "leak -1 hp (got %.2f)" % s2.state.players[0].hp)
 	_check(leaks.size() == 1, "leak event (got %d)" % leaks.size())
 	if leaks.size() == 1:
-		_check(leaks[0].get("victim", "") == "crimson" and int(leaks[0].get("damage", 0)) == 1, "leak event payload")
-	_check(s2.state.monsters.is_empty(), "leaked monster removed")
+		_check(leaks[0].get("victim", "") == "crimson" and int(leaks[0].get("damage", 0)) == 1 and leaks[0].get("monster_type", "") == "grunt" and leaks[0].get("owner", "") == "azure" and int(leaks[0].get("lane", -1)) == 0, "leak event payload")
+	_check(leak_m.alive, "leaked monster stays alive")
+	_check(s2.state.monsters.size() == 1, "leaked monster not removed")
+	_check(leak_m.lane == 1, "leaked monster teleported to next alive lane 1 (got %d)" % leak_m.lane)
+	_check(leak_m.x >= 0.5 - 1e-9 and leak_m.x <= 0.8 + 1e-9, "teleport x in entry range (%.3f)" % leak_m.x)
+	_check(leak_m.y >= 5.15 - 1e-9 and leak_m.y <= 5.85 + 1e-9, "teleport y in entry range (%.3f)" % leak_m.y)
+	var tps: Array = _events_named(events, "teleport")
+	_check(tps.size() == 1, "teleport event")
+	if tps.size() == 1:
+		_check(int(tps[0].get("monster_id", -1)) == leak_m.id and tps[0].get("monster_type", "") == "grunt" and tps[0].get("owner", "") == "azure" and int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 1 and int(tps[0].get("damage", -1)) == 1 and tps[0].get("victim", "") == "crimson", "teleport event payload")
 	# 重甲漏怪扣 2
 	var s3 := _new_sim(42)
 	s3.state.players[0].hp = 20.0
-	s3.spawn_monster_at("azure", 0, "brute", 25.4, 7.5)
+	var brute_leak = s3.spawn_monster_at("azure", 0, "brute", 25.0, 5.5)
 	s3.drain_events()
 	_advance(s3, 0.7)
 	_check(_approx(s3.state.players[0].hp, 18.0), "brute leak -2 hp (hp=%.2f)" % s3.state.players[0].hp)
+	_check(brute_leak.alive and brute_leak.lane == 1, "brute teleported to lane 1 alive")
+	# 傳送保留 HP／護盾／等級／星級／限時效果／隱身／主人
+	var s3b := _new_sim(43)
+	s3b.state.players[0].hp = 60.0
+	var shade = s3b.spawn_monster_at("azure", 0, "shade", 25.0, 5.5, {"level": 2, "star": 2})
+	shade.hp = 30.0
+	shade.shield = 7.0
+	shade.max_shield = 10.0
+	shade.slow_until = 5.0
+	shade.slow_pct = 0.4
+	s3b.drain_events()
+	events = _advance(s3b, 0.5)
+	_check(shade.alive and shade.lane == 1, "shade teleported alive to lane 1 (lane=%d)" % shade.lane)
+	_check(_approx(shade.hp, 30.0) and _approx(shade.shield, 7.0) and _approx(shade.max_shield, 10.0), "teleport keeps hp/shield")
+	_check(int(shade.level) == 2 and int(shade.star) == 2, "teleport keeps level/star")
+	_check(_approx(shade.slow_until, 5.0) and _approx(shade.slow_pct, 0.4), "teleport keeps timed effects")
+	_check(shade.owner == "azure" and not shade.revealed, "teleport keeps owner and invisibility")
+	_check(_approx(s3b.state.players[0].hp, 59.0), "shade leak still -1 hp")
+	# 陣亡玩家賽道出口：唔扣血，照傳送去下一個生還者
+	var s3c := _new_sim(44)
+	s3c.state.players[0].alive = false
+	s3c.state.players[0].hp = 0.0
+	var dead_lane_m = s3c.spawn_monster_at("azure", 0, "grunt", 25.0, 5.5)
+	s3c.drain_events()
+	events = _advance(s3c, 0.4)
+	_check(_events_named(events, "leak").is_empty(), "dead lane exit emits no leak")
+	tps = _events_named(events, "teleport")
+	_check(tps.size() == 1, "dead lane exit teleports (got %d)" % tps.size())
+	if tps.size() == 1:
+		_check(int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 1 and int(tps[0].get("damage", -1)) == 0 and tps[0].get("victim", "") == "crimson", "dead lane teleport payload")
+	_check(dead_lane_m.alive and dead_lane_m.lane == 1, "dead-lane monster lands lane 1")
+	_check(_approx(s3c.state.players[1].hp, 100.0) and _approx(s3c.state.players[3].hp, 100.0), "nobody damaged on dead lane exit")
 	# 破城：行到塔附近就停低拆塔
-	var s4 := _new_sim(43)
-	_build(s4, 0, "arrow", 5, 7)
-	var tower = _tower(s4, 0, 5, 7)
-	var ram = s4.spawn_monster_at("azure", 0, "ram", 4.6, 7.5)
+	var s4 := _new_sim(45)
+	_build(s4, 0, "arrow", 5, 5)
+	var tower = _tower(s4, 0, 5, 5)
+	var ram = s4.spawn_monster_at("azure", 0, "ram", 4.6, 5.5)
 	s4.drain_events()
 	s4.step()
 	s4.drain_events()
@@ -607,10 +750,10 @@ func _test_movement_leak_siege() -> void:
 	_check(ram.target_tower_id == tower.id, "ram target tower id")
 	_check(_approx(ram.attack_cooldown, 1.0), "ram attack cooldown 1.0")
 	# 行遠少少就唔打
-	var s5 := _new_sim(44)
-	_build(s5, 0, "arrow", 5, 7)
-	var t5 = _tower(s5, 0, 5, 7)
-	var ram5 = s5.spawn_monster_at("azure", 0, "ram", 3.0, 7.5)
+	var s5 := _new_sim(46)
+	_build(s5, 0, "arrow", 5, 5)
+	var t5 = _tower(s5, 0, 5, 5)
+	var ram5 = s5.spawn_monster_at("azure", 0, "ram", 3.0, 5.5)
 	s5.step()
 	s5.drain_events()
 	_check(_approx(t5.hp, 160.0), "ram out of reach no damage")
@@ -619,246 +762,246 @@ func _test_movement_leak_siege() -> void:
 	# 拆爆塔
 	tower.hp = 10.0
 	events = _advance(s4, 1.2)
-	_check(_tower(s4, 0, 5, 7) == null, "ram destroys tower")
+	_check(_tower(s4, 0, 5, 5) == null, "ram destroys tower")
 	_check(_events_named(events, "towerDestroyed").size() == 1, "towerDestroyed event by ram")
-	_check(not s4.is_blocked(s4.state.lanes[0], 5, 7), "ram freed cell")
+	_check(not s4.is_blocked(s4.state.lanes[0], 5, 5), "ram freed cell")
 	_check(s4.path_length(0) == 25, "path back to 25")
 	_check(ram.target_tower_id == -1, "ram clears target after destroy")
 	# 破城只打自己 lane 嘅塔
-	var s6 := _new_sim(45)
-	_build(s6, 1, "arrow", 5, 7)
-	var t6 = _tower(s6, 1, 5, 7)
-	var ram6 = s6.spawn_monster_at("azure", 0, "ram", 4.6, 7.5)
+	var s6 := _new_sim(47)
+	_build(s6, 1, "arrow", 5, 5)
+	var t6 = _tower(s6, 1, 5, 5)
+	var ram6 = s6.spawn_monster_at("azure", 0, "ram", 4.6, 5.5)
 	s6.step()
 	s6.drain_events()
 	_check(_approx(t6.hp, 160.0), "ram ignores other lane tower")
 	_check(ram6.x > 4.6, "ram on empty lane keeps moving")
 	# 移動揀最短路線（繞過塔）
-	var s7 := _new_sim(46)
-	_build(s7, 0, "arrow", 5, 7)
-	var m7 = s7.spawn_monster_at("crimson", 0, "grunt", 4.5, 7.5)
+	var s7 := _new_sim(48)
+	_build(s7, 0, "arrow", 5, 5)
+	var m7 = s7.spawn_monster_at("crimson", 0, "grunt", 4.5, 5.5)
 	s7.drain_events()
 	_advance(s7, 1.5)
-	# 4.5 格係塔左邊：要向上或下繞，y 應該離開 7.5
-	_check(m7.alive and absf(m7.y - 7.5) > 0.2, "grunt detours around tower (x=%.2f y=%.2f)" % [m7.x, m7.y])
+	_check(m7.alive and absf(m7.y - 5.5) > 0.2, "grunt detours around tower (x=%.2f y=%.2f)" % [m7.x, m7.y])
 
 
 # ---------------------------------------------------------------------------
 func _test_combat_basics() -> void:
 	# 箭塔傷害、擊殺、賞金
 	var s := _new_sim(50)
-	_build(s, 0, "arrow", 5, 7)
-	var tower = _tower(s, 0, 5, 7)
-	var g = s.spawn_monster_at("azure", 0, "grunt", 6.0, 7.5)
+	_build(s, 0, "arrow", 5, 5)
+	var tower = _tower(s, 0, 5, 5)
+	var g = s.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
 	s.drain_events()
 	var p = s.state.players[0]
 	var gold_before: int = p.gold
 	var events: Array = _step_once(s)
-	_check(_approx(g.hp, 34.0), "arrow deals 11 to grunt (hp=%.2f)" % g.hp)
+	_check(_approx(g.hp, 29.0), "arrow deals 11 to grunt (hp=%.2f)" % g.hp)
 	_check(_approx(tower.cooldown, 0.7, 1e-6), "arrow cooldown 0.7")
 	var shots: Array = _events_named(events, "shot")
 	_check(shots.size() == 1 and shots[0].get("tower_type", "") == "arrow" and int(shots[0].get("tower_id", -1)) == tower.id, "shot event arrow")
 	if shots.size() == 1:
 		_check(_approx(float(shots[0]["x"]), g.x, 1e-9) and _approx(float(shots[0]["y"]), g.y, 1e-9), "shot event target pos")
-		_check(int(shots[0].get("lane", -1)) == 0 and int(shots[0].get("col", -1)) == 5 and int(shots[0].get("row", -1)) == 7, "shot event tower pos")
+		_check(int(shots[0].get("lane", -1)) == 0 and int(shots[0].get("col", -1)) == 5 and int(shots[0].get("row", -1)) == 5, "shot event tower pos")
 	# 一擊即殺 + 賞金（g2 行前啲，所以係「最前」目標）
-	var g2 = s.spawn_monster_at("azure", 0, "grunt", 7.0, 7.5)
+	var g2 = s.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5)
 	g2.hp = 5.0
 	s.drain_events()
 	tower.cooldown = 0.0
 	events = _step_once(s)
 	_check(not g2.alive, "arrow kills low hp grunt")
-	_check(p.gold == gold_before + 4, "kill bounty +4 (gold=%d)" % p.gold)
+	_check(p.gold == gold_before + 3, "kill bounty +3 (gold=%d)" % p.gold)
+	_check(p.killed_bounty == 3, "killed_bounty accumulates (got %d)" % p.killed_bounty)
 	var kills: Array = _events_named(events, "kill")
 	_check(kills.size() == 1, "one kill event")
 	if kills.size() == 1:
-		_check(kills[0].get("defender", "") == "crimson" and int(kills[0].get("bounty", 0)) == 4 and kills[0].get("monster_type", "") == "grunt" and kills[0].get("owner", "") == "azure" and int(kills[0].get("lane", -1)) == 0, "kill event payload")
-	# 防護：重甲 3 → 11-3=8
+		_check(kills[0].get("defender", "") == "crimson" and int(kills[0].get("bounty", 0)) == 3 and kills[0].get("monster_type", "") == "grunt" and kills[0].get("owner", "") == "azure" and int(kills[0].get("lane", -1)) == 0, "kill event payload")
+	# 防護：重甲 4 → 11-4=7
 	var s2 := _new_sim(51)
-	_build(s2, 0, "arrow", 5, 7)
-	var brute = s2.spawn_monster_at("azure", 0, "brute", 6.0, 7.5)
+	_build(s2, 0, "arrow", 5, 5)
+	var brute = s2.spawn_monster_at("azure", 0, "brute", 6.0, 5.5)
 	s2.drain_events()
 	s2.step()
 	s2.drain_events()
-	_check(_approx(brute.hp, 192.0), "brute armor 3: 11-3=8 (hp=%.2f)" % brute.hp)
+	_check(_approx(brute.hp, 193.0), "brute armor 4: 11-4=7 (hp=%.2f)" % brute.hp)
 	# 護甲最少打 1 + 免疫減速
 	var s3 := _new_sim(52)
-	_build(s3, 0, "frost", 5, 7)
-	var col = s3.spawn_monster_at("azure", 0, "colossus", 6.0, 7.5)
+	_build(s3, 0, "frost", 5, 5)
+	var col = s3.spawn_monster_at("azure", 0, "colossus", 6.0, 5.5)
 	s3.drain_events()
 	s3.step()
 	s3.drain_events()
-	_check(_approx(col.hp, 519.0), "min damage 1 vs high armor (hp=%.2f)" % col.hp)
+	_check(_approx(col.hp, 539.0), "min damage 1 vs high armor (hp=%.2f)" % col.hp)
 	_check(col.slow_until == 0.0 and col.slow_pct == 0.0, "unslowable not slowed")
 	# 範圍外唔射
 	var s4 := _new_sim(53)
-	_build(s4, 0, "arrow", 5, 7)
-	var far = s4.spawn_monster_at("azure", 0, "colossus", 10.0, 7.5)
+	_build(s4, 0, "arrow", 5, 5)
+	var far = s4.spawn_monster_at("azure", 0, "colossus", 10.0, 5.5)
 	s4.drain_events()
 	events = _step_once(s4)
 	_check(_events_named(events, "shot").is_empty(), "no shot out of range")
-	_check(_approx(far.hp, 520.0), "far monster untouched")
+	_check(_approx(far.hp, 540.0), "far monster untouched")
 	# 死咗嘅 lane 主人，座塔唔會射
 	var s5 := _new_sim(54)
-	_build(s5, 0, "arrow", 5, 7)
-	var m5 = s5.spawn_monster_at("crimson", 0, "grunt", 6.0, 7.5)
+	_build(s5, 0, "arrow", 5, 5)
+	var m5 = s5.spawn_monster_at("crimson", 0, "grunt", 6.0, 5.5)
 	s5.state.players[0].alive = false
 	s5.drain_events()
 	s5._reveal_targets()
 	s5._update_combat(GameData.FIXED_DT)
 	events = s5.drain_events()
-	_check(_events_named(events, "shot").is_empty() and _approx(m5.hp, 45.0), "dead lane owner tower doesn't fire")
+	_check(_events_named(events, "shot").is_empty() and _approx(m5.hp, 40.0), "dead lane owner tower doesn't fire")
 	# 塔被打爆之後唔再射
 	var s6 := _new_sim(55)
-	_build(s6, 0, "arrow", 5, 7)
-	var t6 = _tower(s6, 0, 5, 7)
+	_build(s6, 0, "arrow", 5, 5)
+	var t6 = _tower(s6, 0, 5, 5)
 	t6.hp = 1.0
-	var g6 = s6.spawn_monster_at("azure", 0, "bomber", 5.0, 7.5)
+	var g6 = s6.spawn_monster_at("azure", 0, "bomber", 5.0, 5.5)
 	g6.hp = 1.0
 	s6.drain_events()
 	events = _advance(s6, 0.1)
-	_check(_tower(s6, 0, 5, 7) == null, "bomb kills tower after arrow shot kills bomber? tower gone")
-	# 箭塔射程 3.5 邊界：3.4 打得中、3.6 打唔中
+	_check(_tower(s6, 0, 5, 5) == null, "bomb kills tower after arrow shot kills bomber? tower gone")
+	# 箭塔射程 3.5 邊界：3.3 打得中、3.75 打唔中
 	var s7 := _new_sim(56)
-	_build(s7, 0, "arrow", 5, 7)
-	var in_r = s7.spawn_monster_at("azure", 0, "grunt", 8.8, 7.5)   # 中心距離 3.3
-	var out_r = s7.spawn_monster_at("azure", 0, "grunt", 9.2, 7.5)  # 開始 3.7 → 行一步 3.65
+	_build(s7, 0, "arrow", 5, 5)
+	var in_r = s7.spawn_monster_at("azure", 0, "grunt", 8.8, 5.5)   # 起步 3.3
+	var out_r = s7.spawn_monster_at("azure", 0, "grunt", 9.2, 5.5)  # 起步 3.7 → 行一步 3.747
 	s7.drain_events()
 	s7.step()
 	s7.drain_events()
-	_check(_approx(in_r.hp, 34.0), "target at 3.3 in range (hp=%.1f)" % in_r.hp)
-	_check(_approx(out_r.hp, 45.0), "target at 3.65 out of range (hp=%.1f)" % out_r.hp)
+	_check(_approx(in_r.hp, 29.0), "target at 3.35 in range (hp=%.1f)" % in_r.hp)
+	_check(_approx(out_r.hp, 40.0), "target at 3.75 out of range (hp=%.1f)" % out_r.hp)
 
 
 # ---------------------------------------------------------------------------
 func _test_targeting_aoe_specials() -> void:
 	# 狙擊塔揀最高 HP
 	var s := _new_sim(60)
-	_build(s, 0, "sniper", 5, 7)
-	var a = s.spawn_monster_at("azure", 0, "grunt", 6.2, 7.5)
-	var b = s.spawn_monster_at("azure", 0, "grunt", 7.5, 7.5)
+	_build(s, 0, "sniper", 5, 5)
+	var a = s.spawn_monster_at("azure", 0, "grunt", 6.2, 5.5)
+	var b = s.spawn_monster_at("azure", 0, "grunt", 7.5, 5.5)
 	b.hp = 70.0
 	b.max_hp = 70.0
 	s.drain_events()
 	s.step()
 	s.drain_events()
 	_check(_approx(b.hp, 15.0), "sniper picks strongest 70→15 (got %.1f)" % b.hp)
-	_check(_approx(a.hp, 45.0), "sniper leaves weaker untouched (got %.1f)" % a.hp)
+	_check(_approx(a.hp, 40.0), "sniper leaves weaker untouched (got %.1f)" % a.hp)
 	# 箭塔揀最接近出口
 	var s2 := _new_sim(61)
-	_build(s2, 0, "arrow", 5, 7)
-	var near = s2.spawn_monster_at("azure", 0, "grunt", 6.0, 7.5)
-	var far2 = s2.spawn_monster_at("azure", 0, "grunt", 8.0, 7.5)
+	_build(s2, 0, "arrow", 5, 5)
+	var near = s2.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	var far2 = s2.spawn_monster_at("azure", 0, "grunt", 8.0, 5.5)
 	s2.drain_events()
 	s2.step()
 	s2.drain_events()
-	_check(_approx(far2.hp, 34.0) and _approx(near.hp, 45.0), "arrow targets one furthest along path (far=%.1f near=%.1f)" % [far2.hp, near.hp])
+	_check(_approx(far2.hp, 29.0) and _approx(near.hp, 40.0), "arrow targets one furthest along path (far=%.1f near=%.1f)" % [far2.hp, near.hp])
 	# 雙管塔打 2 個目標
 	var s3 := _new_sim(62)
-	_build(s3, 0, "twin", 5, 7)
-	var t_a = s3.spawn_monster_at("azure", 0, "grunt", 6.0, 7.5)
-	var t_b = s3.spawn_monster_at("azure", 0, "grunt", 7.0, 7.5)
-	var t_c = s3.spawn_monster_at("azure", 0, "grunt", 7.8, 7.5)
+	_build(s3, 0, "twin", 5, 5)
+	var t_a = s3.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	var t_b = s3.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5)
+	var t_c = s3.spawn_monster_at("azure", 0, "grunt", 7.8, 5.5)
 	s3.drain_events()
 	s3.step()
 	s3.drain_events()
-	_check(_approx(t_b.hp, 36.0) and _approx(t_c.hp, 36.0), "twin hits 2 front targets for 9 (%.1f, %.1f)" % [t_b.hp, t_c.hp])
-	_check(_approx(t_a.hp, 45.0), "twin leaves rear target alone (hp=%.1f)" % t_a.hp)
+	_check(_approx(t_b.hp, 31.0) and _approx(t_c.hp, 31.0), "twin hits 2 front targets for 9 (%.1f, %.1f)" % [t_b.hp, t_c.hp])
+	_check(_approx(t_a.hp, 40.0), "twin leaves rear target alone (hp=%.1f)" % t_a.hp)
 	# 砲塔濺射揀最密嗰堆
 	var s4 := _new_sim(63)
-	_build(s4, 0, "cannon", 5, 7)
-	var c1 = s4.spawn_monster_at("azure", 0, "grunt", 7.2, 7.5)
-	var c2 = s4.spawn_monster_at("azure", 0, "grunt", 7.5, 7.5)
-	var c3 = s4.spawn_monster_at("azure", 0, "grunt", 7.8, 7.5)
-	var c4 = s4.spawn_monster_at("azure", 0, "grunt", 3.0, 7.5)
+	_build(s4, 0, "cannon", 5, 5)
+	var c1 = s4.spawn_monster_at("azure", 0, "grunt", 7.2, 5.5)
+	var c2 = s4.spawn_monster_at("azure", 0, "grunt", 7.5, 5.5)
+	var c3 = s4.spawn_monster_at("azure", 0, "grunt", 7.8, 5.5)
+	var c4 = s4.spawn_monster_at("azure", 0, "grunt", 3.0, 5.5)
 	s4.drain_events()
 	s4.step()
 	s4.drain_events()
-	_check(_approx(c1.hp, 15.0) and _approx(c2.hp, 15.0) and _approx(c3.hp, 15.0), "cannon splash hits cluster (%.1f, %.1f, %.1f)" % [c1.hp, c2.hp, c3.hp])
-	_check(_approx(c4.hp, 45.0), "cannon splash doesn't hit far (hp=%.1f)" % c4.hp)
+	_check(_approx(c1.hp, 10.0) and _approx(c2.hp, 10.0) and _approx(c3.hp, 10.0), "cannon splash hits cluster (%.1f, %.1f, %.1f)" % [c1.hp, c2.hp, c3.hp])
+	_check(_approx(c4.hp, 40.0), "cannon splash doesn't hit far (hp=%.1f)" % c4.hp)
 	# 火焰塔範圍脈衝
 	var s5 := _new_sim(64)
-	_build(s5, 0, "flame", 5, 7)
-	var f1 = s5.spawn_monster_at("azure", 0, "grunt", 6.5, 7.5)
-	var f2 = s5.spawn_monster_at("azure", 0, "grunt", 6.8, 7.5)
-	var f3 = s5.spawn_monster_at("azure", 0, "grunt", 3.0, 7.5)
+	_build(s5, 0, "flame", 5, 5)
+	var f1 = s5.spawn_monster_at("azure", 0, "grunt", 6.5, 5.5)
+	var f2 = s5.spawn_monster_at("azure", 0, "grunt", 6.8, 5.5)
+	var f3 = s5.spawn_monster_at("azure", 0, "grunt", 3.0, 5.5)
 	s5.drain_events()
 	var ev5: Array = _step_once(s5)
-	_check(_approx(f1.hp, 41.0) and _approx(f2.hp, 41.0), "flame aoe hits all in range (%.1f, %.1f)" % [f1.hp, f2.hp])
-	_check(_approx(f3.hp, 45.0), "flame doesn't hit out of range (hp=%.1f)" % f3.hp)
+	_check(_approx(f1.hp, 36.0) and _approx(f2.hp, 36.0), "flame aoe hits all in range (%.1f, %.1f)" % [f1.hp, f2.hp])
+	_check(_approx(f3.hp, 40.0), "flame doesn't hit out of range (hp=%.1f)" % f3.hp)
 	_check(_events_named(ev5, "shot").size() == 2, "flame emits 2 shots")
-	_check(_approx(_tower(s5, 0, 5, 7).cooldown, 0.6, 1e-6), "flame cooldown 0.6")
+	_check(_approx(_tower(s5, 0, 5, 5).cooldown, 0.6, 1e-6), "flame cooldown 0.6")
 	# 毒塔：直接傷害扣甲，毒傷無視護甲
 	var s6 := _new_sim(65)
-	_build(s6, 0, "venom", 2, 7)
-	var brute = s6.spawn_monster_at("azure", 0, "brute", 4.0, 7.5)
+	_build(s6, 0, "venom", 2, 5)
+	var brute = s6.spawn_monster_at("azure", 0, "brute", 4.0, 5.5)
 	s6.drain_events()
 	_advance(s6, 1.0)
-	_check(absf(brute.hp - (200.0 - 2.0 - 29.0 * (5.0 / 30.0))) < 0.05, "venom direct 2 + poison ignores armor (hp=%.4f)" % brute.hp)
+	_check(absf(brute.hp - (200.0 - 1.0 - 29.0 * (5.0 / 30.0))) < 0.05, "venom direct 1 + poison ignores armor (hp=%.4f)" % brute.hp)
 	_check(brute.poison_until > s6.state.t and _approx(brute.poison_dps, 5.0), "poison applied dps 5")
 	# 冰塔減速
 	var s7 := _new_sim(66)
-	_build(s7, 0, "frost", 2, 7)
-	var runner = s7.spawn_monster_at("azure", 0, "runner", 4.0, 7.5)
+	_build(s7, 0, "frost", 2, 5)
+	var runner = s7.spawn_monster_at("azure", 0, "runner", 4.0, 5.5)
 	s7.drain_events()
 	s7.step()
 	s7.drain_events()
-	_check(_approx(runner.x, 4.0 + 2.4 / 30.0, 1e-5), "runner moves full speed before slow (x=%.5f)" % runner.x)
-	_check(_approx(runner.hp, 49.0), "frost deals 6")
+	_check(_approx(runner.x, 4.0 + 2.6 / 30.0, 1e-5), "runner moves full speed before slow (x=%.5f)" % runner.x)
+	_check(_approx(runner.hp, 39.0), "frost deals 6")
 	_check(_approx(runner.slow_pct, 0.4) and runner.slow_until > s7.state.t, "slow applied 40%")
 	s7.step()
 	s7.drain_events()
-	_check(_approx(runner.x, 4.0 + 2.4 / 30.0 + 2.4 * 0.6 / 30.0, 1e-5), "runner slowed to 60%% speed (x=%.5f)" % runner.x)
-	_check(_approx(runner.hp, 49.0), "frost cooldown prevents double hit")
+	_check(_approx(runner.x, 4.0 + 2.6 / 30.0 + 2.6 * 0.6 / 30.0, 1e-5), "runner slowed to 60%% speed (x=%.5f)" % runner.x)
+	_check(_approx(runner.hp, 39.0), "frost cooldown prevents double hit")
 	# 電塔連鎖 2 跳，每跳 ×0.6
 	var s8 := _new_sim(67)
-	_build(s8, 0, "tesla", 5, 7)
-	var e1 = s8.spawn_monster_at("azure", 0, "grunt", 6.6, 7.5)
-	var e2 = s8.spawn_monster_at("azure", 0, "grunt", 7.1, 7.5)
-	var e3 = s8.spawn_monster_at("azure", 0, "grunt", 7.6, 7.5)
-	var e4 = s8.spawn_monster_at("azure", 0, "grunt", 8.1, 7.5)
+	_build(s8, 0, "tesla", 5, 5)
+	var e1 = s8.spawn_monster_at("azure", 0, "grunt", 6.6, 5.5)
+	var e2 = s8.spawn_monster_at("azure", 0, "grunt", 7.1, 5.5)
+	var e3 = s8.spawn_monster_at("azure", 0, "grunt", 7.6, 5.5)
+	var e4 = s8.spawn_monster_at("azure", 0, "grunt", 8.1, 5.5)
 	s8.drain_events()
 	var ev8: Array = _step_once(s8)
-	_check(_approx(e4.hp, 29.0, 1e-4), "tesla primary 16 (hp=%.4f)" % e4.hp)
-	_check(_approx(e3.hp, 35.4, 1e-4), "tesla chain hop 1 = 9.6 (hp=%.4f)" % e3.hp)
-	_check(_approx(e2.hp, 39.24, 1e-4), "tesla chain hop 2 = 5.76 (hp=%.4f)" % e2.hp)
-	_check(_approx(e1.hp, 45.0, 1e-4), "tesla chain stops after 2 hops (hp=%.4f)" % e1.hp)
+	_check(_approx(e4.hp, 24.0, 1e-3), "tesla primary 16 (hp=%.4f)" % e4.hp)
+	_check(_approx(e3.hp, 30.4, 1e-3), "tesla chain hop 1 = 9.6 (hp=%.4f)" % e3.hp)
+	_check(_approx(e2.hp, 34.24, 1e-3), "tesla chain hop 2 = 5.76 (hp=%.4f)" % e2.hp)
+	_check(_approx(e1.hp, 40.0, 1e-3), "tesla chain stops after 2 hops (hp=%.4f)" % e1.hp)
 	_check(_events_named(ev8, "shot").size() == 3, "tesla 3 shots")
-	_check(_approx(_tower(s8, 0, 5, 7).cooldown, 1.1, 1e-6), "tesla cooldown 1.1")
+	_check(_approx(_tower(s8, 0, 5, 5).cooldown, 1.1, 1e-6), "tesla cooldown 1.1")
 	# 增幅塔：攻速 +20%，唔疊加，自己唔攻擊
 	var s9 := _new_sim(68)
-	_build(s9, 0, "arrow", 5, 7)
-	var arrow = _tower(s9, 0, 5, 7)
+	_build(s9, 0, "arrow", 5, 5)
+	var arrow = _tower(s9, 0, 5, 5)
 	_check(_approx(s9._effective_interval(arrow), 0.7), "no amp interval 0.7")
-	_build(s9, 0, "amplifier", 7, 7)
+	_build(s9, 0, "amplifier", 7, 5)
 	_check(_approx(s9._effective_interval(arrow), 0.56), "amp lv1 interval 0.56 (got %.4f)" % s9._effective_interval(arrow))
-	var amp = _tower(s9, 0, 7, 7)
+	var amp = _tower(s9, 0, 7, 5)
 	s9.state.players[0].gold = 1000
 	_check(s9.apply_action("crimson", {"kind": "upgrade", "tower_id": amp.id}).get("ok", false), "upgrade amp")
 	s9.drain_events()
 	_check(_approx(s9._effective_interval(arrow), 0.7 * 0.75), "amp lv2 interval 0.525 (got %.4f)" % s9._effective_interval(arrow))
-	_build(s9, 0, "amplifier", 6, 7)
+	_build(s9, 0, "amplifier", 6, 6)
 	_check(_approx(s9._effective_interval(arrow), 0.7 * 0.75), "amp doesn't stack")
 	var s9b := _new_sim(69)
-	_build(s9b, 0, "amplifier", 5, 7)
-	var dummy = s9b.spawn_monster_at("azure", 0, "grunt", 6.0, 7.5)
+	_build(s9b, 0, "amplifier", 5, 5)
+	var dummy = s9b.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
 	s9b.drain_events()
 	var ev9: Array = _step_once(s9b)
 	_check(_events_named(ev9, "shot").is_empty(), "amplifier doesn't fire")
-	_check(_approx(dummy.hp, 45.0), "amplifier does no damage")
+	_check(_approx(dummy.hp, 40.0), "amplifier does no damage")
 	# 哨塔反隱
 	var s10 := _new_sim(70)
-	_build(s10, 0, "arrow", 5, 7)
-	var shade = s10.spawn_monster_at("azure", 0, "shade", 7.5, 7.5)
+	_build(s10, 0, "arrow", 5, 5)
+	var shade = s10.spawn_monster_at("azure", 0, "shade", 7.5, 5.5)
 	s10.drain_events()
 	var ev10: Array = _step_once(s10)
 	_check(not shade.revealed, "shade hidden without watcher")
 	_check(_approx(shade.hp, 70.0), "arrow can't hit hidden shade (hp=%.1f)" % shade.hp)
 	_check(_events_named(ev10, "shot").is_empty(), "no shot on hidden")
 	var s11 := _new_sim(71)
-	_build(s11, 0, "watcher", 6, 7)
+	_build(s11, 0, "watcher", 6, 5)
 	_build(s11, 0, "arrow", 5, 6)
-	var shade2 = s11.spawn_monster_at("azure", 0, "shade", 7.5, 7.5)
+	var shade2 = s11.spawn_monster_at("azure", 0, "shade", 7.5, 5.5)
 	s11.drain_events()
 	ev10 = _step_once(s11)
 	_check(shade2.revealed, "watcher reveals shade in 3 tiles")
@@ -866,64 +1009,108 @@ func _test_targeting_aoe_specials() -> void:
 	_check(_events_named(ev10, "shot").size() == 2, "two shots at revealed shade")
 	var s12 := _new_sim(72)
 	_build(s12, 0, "watcher", 2, 6)
-	var shade3 = s12.spawn_monster_at("azure", 0, "shade", 7.5, 7.5)
+	var shade3 = s12.spawn_monster_at("azure", 0, "shade", 7.5, 5.5)
 	s12.drain_events()
 	ev10 = _step_once(s12)
 	_check(not shade3.revealed and _approx(shade3.hp, 70.0), "shade hidden outside detection")
 	_check(_events_named(ev10, "shot").is_empty(), "out-of-detection shade not hit")
 	# 破甲塔：周圍護甲 -4，自己唔攻擊
 	var s13 := _new_sim(73)
-	_build(s13, 0, "armorBreaker", 4, 7)
-	_build(s13, 0, "arrow", 5, 7)
-	var brute2 = s13.spawn_monster_at("azure", 0, "brute", 5.0, 7.5)
+	_build(s13, 0, "armorBreaker", 4, 5)
+	_build(s13, 0, "arrow", 5, 5)
+	var brute2 = s13.spawn_monster_at("azure", 0, "brute", 5.0, 5.5)
 	s13.drain_events()
 	var ev13: Array = _step_once(s13)
-	_check(_approx(brute2.hp, 189.0), "armorBreaker shreds armor 3→0: 11 dmg (hp=%.1f)" % brute2.hp)
+	_check(_approx(brute2.hp, 189.0), "armorBreaker shreds armor 4→0: 11 dmg (hp=%.1f)" % brute2.hp)
 	_check(_events_named(ev13, "shot").size() == 1, "only arrow fires, breaker doesn't")
 	# 破甲塔 lv2：-5 護甲，半徑 3.3
-	var breaker = _tower(s13, 0, 4, 7)
+	var breaker = _tower(s13, 0, 4, 5)
 	s13.state.players[0].gold = 1000
 	_check(s13.apply_action("crimson", {"kind": "upgrade", "tower_id": breaker.id}).get("ok", false), "upgrade breaker")
 	s13.drain_events()
-	var col2 = s13.spawn_monster_at("azure", 0, "colossus", 6.0, 7.5)
-	# 箭塔本身都喺 (5,7) → colossus 中心距離 (5.5,7.5)-(6.0,7.5)=0.5 喺範圍
+	var col2 = s13.spawn_monster_at("azure", 0, "colossus", 6.0, 5.5)
 	_check(_approx(s13._effective_armor(col2), 0.0), "lv2 breaker removes colossus armor 5 (got %.1f)" % s13._effective_armor(col2))
-	var far_col = s13.spawn_monster_at("azure", 0, "colossus", 15.0, 7.5)
+	var far_col = s13.spawn_monster_at("azure", 0, "colossus", 15.0, 5.5)
 	_check(_approx(s13._effective_armor(far_col), 5.0), "breaker out of radius leaves armor")
 	# 金庫／增幅／破甲都係 0 傷害塔
 	var s14 := _new_sim(74)
-	_build(s14, 0, "vault", 5, 7)
-	var m14 = s14.spawn_monster_at("azure", 0, "grunt", 6.0, 7.5)
+	_build(s14, 0, "vault", 5, 5)
+	var m14 = s14.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
 	s14.drain_events()
 	ev10 = _step_once(s14)
-	_check(_events_named(ev10, "shot").is_empty() and _approx(m14.hp, 45.0), "vault doesn't attack")
+	_check(_events_named(ev10, "shot").is_empty() and _approx(m14.hp, 40.0), "vault doesn't attack")
+	# 對空標籤
+	for t in ["arrow", "frost", "watcher", "tesla", "sniper", "twin"]:
+		_check(GameData.is_anti_air(t), "%s can hit air" % t)
+	for t in ["cannon", "flame", "venom", "amplifier", "armorBreaker", "vault"]:
+		_check(not GameData.is_anti_air(t), "%s is not anti-air" % t)
+	_check(bool(GameData.TOWERS["armorBreaker"].get("ground_only", false)), "armorBreaker ground_only")
+	# 對空塔打飛行怪
+	var s15 := _new_sim(75)
+	_build(s15, 0, "arrow", 5, 5)
+	var bat = s15.spawn_monster_at("azure", 0, "bat", 6.0, 5.5)
+	s15.drain_events()
+	ev10 = _step_once(s15)
+	_check(_approx(bat.hp, 44.0), "arrow hits flying bat for 11 (hp=%.1f)" % bat.hp)
+	_check(_events_named(ev10, "shot").size() == 1, "arrow fires at bat")
+	# 只打地面嘅塔打唔到飛行怪
+	var ground_only := ["cannon", "flame", "venom"]
+	for gi in range(ground_only.size()):
+		var sg := _new_sim(76 + gi)
+		_build(sg, 0, ground_only[gi], 5, 5)
+		var bg = sg.spawn_monster_at("azure", 0, "bat", 6.0, 5.5)
+		sg.drain_events()
+		var evg: Array = _step_once(sg)
+		_check(_approx(bg.hp, 55.0) and _events_named(evg, "shot").is_empty(), "%s cannot hit flying bat" % ground_only[gi])
+	# 冰塔可以減速飛行怪
+	var s16 := _new_sim(80)
+	_build(s16, 0, "frost", 5, 5)
+	var bat2 = s16.spawn_monster_at("azure", 0, "bat", 6.0, 5.5)
+	s16.drain_events()
+	s16.step()
+	s16.drain_events()
+	_check(_approx(bat2.hp, 49.0), "frost hits flying bat for 6 (hp=%.1f)" % bat2.hp)
+	_check(_approx(bat2.slow_pct, 0.4) and bat2.slow_until > s16.state.t, "frost slows flying bat")
+	s16.step()
+	s16.drain_events()
+	_check(_approx(bat2.x, 6.0 + 1.8 / 30.0 + 1.8 * 0.6 / 30.0, 1e-4), "slowed bat flies at 60%% speed (x=%.4f)" % bat2.x)
+	# 破甲塔唔影響飛行怪護甲
+	var s17 := _new_sim(81)
+	_build(s17, 0, "armorBreaker", 4, 5)
+	_build(s17, 0, "arrow", 5, 5)
+	var garg = s17.spawn_monster_at("azure", 0, "gargoyle", 5.0, 5.5)
+	s17.drain_events()
+	ev10 = _step_once(s17)
+	_check(_approx(s17._effective_armor(garg), 4.0), "armorBreaker doesn't shred flying gargoyle (got %.1f)" % s17._effective_armor(garg))
+	_check(_approx(garg.hp, 273.0), "arrow 11-4=7 vs gargoyle (hp=%.1f)" % garg.hp)
+	_check(_events_named(ev10, "shot").size() == 1, "breaker doesn't fire at gargoyle")
 
 
 # ---------------------------------------------------------------------------
 func _test_monster_abilities() -> void:
 	# 盾衛
-	var s := _new_sim(80)
-	var sh = s.spawn_monster_at("azure", 0, "shield", 1.0, 7.5)
-	_check(_approx(sh.max_shield, 40.0) and _approx(sh.shield, 40.0), "shield starts 40")
+	var s := _new_sim(82)
+	var sh = s.spawn_monster_at("azure", 0, "shield", 1.0, 5.5)
+	_check(_approx(sh.max_shield, 35.0) and _approx(sh.shield, 35.0), "shield starts 35")
 	s._apply_raw_damage(sh, 30.0)
-	_check(_approx(sh.shield, 10.0) and _approx(sh.hp, 160.0), "shield absorbs 30")
+	_check(_approx(sh.shield, 5.0) and _approx(sh.hp, 150.0), "shield absorbs 30")
 	_check(_approx(sh.shield_cooldown, 5.0), "shield cooldown 5 when damaged")
 	s._apply_raw_damage(sh, 15.0)
-	_check(_approx(sh.shield, 0.0) and _approx(sh.hp, 155.0), "overflow goes to hp (hp=%.1f)" % sh.hp)
+	_check(_approx(sh.shield, 0.0) and _approx(sh.hp, 140.0), "overflow goes to hp (hp=%.1f)" % sh.hp)
 	for _i in range(5):
 		s._update_monster_abilities(1.0)
 	_check(_approx(sh.shield, 0.0), "shield not yet restored at 5s")
 	s._update_monster_abilities(1.0)
-	_check(_approx(sh.shield, 40.0), "shield restored after cooldown")
-	var sh2 = s.spawn_monster_at("azure", 0, "shield", 1.0, 7.5, {"star": 2, "level": 3})
-	_check(_approx(sh2.max_shield, round(40.0 * 1.15)), "2★ shield 46")
-	_check(_approx(sh2.max_hp, round(160.0 * 1.75 * 1.15)), "lv3 2★ shield hp 322 (got %.0f)" % sh2.max_hp)
+	_check(_approx(sh.shield, 35.0), "shield restored after cooldown")
+	var sh2 = s.spawn_monster_at("azure", 0, "shield", 1.0, 5.5, {"star": 2, "level": 3})
+	_check(_approx(sh2.max_shield, round(35.0 * 1.15)), "2★ shield 40")
+	_check(_approx(sh2.max_hp, round(150.0 * 1.75 * 1.15)), "lv3 2★ shield hp 302 (got %.0f)" % sh2.max_hp)
 	_check(_approx(GameData.monster_armor_of("shield", 3), 3.0, 1e-9), "lv3 shield armor 1+2")
 	# 僧侶
-	var s2 := _new_sim(81)
-	var healer = s2.spawn_monster_at("azure", 2, "healer", 2.0, 7.5)
-	var ally = s2.spawn_monster_at("azure", 2, "grunt", 3.0, 7.5)
-	var far_ally = s2.spawn_monster_at("azure", 2, "grunt", 5.0, 7.5)
+	var s2 := _new_sim(83)
+	var healer = s2.spawn_monster_at("azure", 2, "healer", 2.0, 5.5)
+	var ally = s2.spawn_monster_at("azure", 2, "grunt", 3.0, 5.5)
+	var far_ally = s2.spawn_monster_at("azure", 2, "grunt", 5.0, 5.5)
 	ally.hp = 20.0
 	far_ally.hp = 20.0
 	s2._update_monster_abilities(0.1)
@@ -933,37 +1120,37 @@ func _test_monster_abilities() -> void:
 	s2._update_monster_abilities(1.0)
 	_check(_approx(ally.hp, 35.0), "healer no heal during cooldown")
 	s2._update_monster_abilities(1.0)
-	_check(_approx(ally.hp, 45.0), "healer heals again after 2s, capped at max hp (hp=%.1f)" % ally.hp)
+	_check(_approx(ally.hp, 40.0), "healer heals again after 2s, capped at max hp 40 (hp=%.1f)" % ally.hp)
 	ally.hp = 35.0
 	healer.heal_cooldown = 0.0
 	s2._update_monster_abilities(0.1)
-	_check(_approx(ally.hp, 45.0), "heal 35+15 capped at 45 (hp=%.1f)" % ally.hp)
+	_check(_approx(ally.hp, 40.0), "heal 35+15 capped at 40 (hp=%.1f)" % ally.hp)
 	# 自爆兵
-	var s3 := _new_sim(82)
-	_build(s3, 0, "arrow", 5, 7)
-	_build(s3, 0, "arrow", 9, 7)
-	var near_t = _tower(s3, 0, 5, 7)
-	var far_t = _tower(s3, 0, 9, 7)
-	var bomber = s3.spawn_monster_at("azure", 0, "bomber", 5.0, 7.5)
+	var s3 := _new_sim(84)
+	_build(s3, 0, "arrow", 5, 5)
+	_build(s3, 0, "arrow", 9, 5)
+	var near_t = _tower(s3, 0, 5, 5)
+	var far_t = _tower(s3, 0, 9, 5)
+	var bomber = s3.spawn_monster_at("azure", 0, "bomber", 5.0, 5.5)
 	s3.drain_events()
 	s3._apply_raw_damage(bomber, 999.0)
 	var ev: Array = s3.drain_events()
 	_check(not bomber.alive, "bomber dies")
 	_check(_approx(near_t.hp, 120.0), "bomb damages tower within 1.5 (hp=%.1f)" % near_t.hp)
 	_check(_approx(far_t.hp, 160.0), "bomb misses far tower")
-	_check(_tower(s3, 0, 5, 7) == near_t, "tower survives 40 dmg")
+	_check(_tower(s3, 0, 5, 5) == near_t, "tower survives 40 dmg")
 	near_t.hp = 30.0
-	var bomber2 = s3.spawn_monster_at("azure", 0, "bomber", 5.0, 7.5)
+	var bomber2 = s3.spawn_monster_at("azure", 0, "bomber", 5.0, 5.5)
 	s3._apply_raw_damage(bomber2, 999.0)
 	ev = s3.drain_events()
-	_check(_tower(s3, 0, 5, 7) == null, "bomb destroys damaged tower")
-	_check(not s3.is_blocked(s3.state.lanes[0], 5, 7), "bomb frees cell")
+	_check(_tower(s3, 0, 5, 5) == null, "bomb destroys damaged tower")
+	_check(not s3.is_blocked(s3.state.lanes[0], 5, 5), "bomb frees cell")
 	_check(_events_named(ev, "towerDestroyed").size() == 1, "bomb towerDestroyed event")
 	_check(_events_named(ev, "kill").size() == 1, "bomb kill event")
-	_check(s3.state.players[0].gold == 150 - 80 + 18 + 18, "bomber bounty paid twice (gold=%d)" % s3.state.players[0].gold)
+	_check(s3.state.players[0].gold == 150 - 80 + 14 + 14, "bomber bounty 14 paid twice (gold=%d)" % s3.state.players[0].gold)
 	# 分裂體
-	var s4 := _new_sim(83)
-	var splitter = s4.spawn_monster_at("azure", 0, "splitter", 5.0, 7.5, {"level": 3, "star": 3})
+	var s4 := _new_sim(85)
+	var splitter = s4.spawn_monster_at("azure", 0, "splitter", 5.0, 5.5, {"level": 3, "star": 3})
 	s4.drain_events()
 	s4._apply_raw_damage(splitter, 9999.0)
 	_check(not splitter.alive, "splitter dies")
@@ -976,153 +1163,371 @@ func _test_monster_abilities() -> void:
 	if kids.size() == 2:
 		_check(kids[0].type == "grunt" and kids[1].type == "grunt", "children are grunts")
 		_check(_approx(kids[0].x, 5.0) and _approx(kids[1].x, 5.0), "children at parent x")
-		_check(_approx(kids[0].y, 7.5 - 0.11, 1e-6) and _approx(kids[1].y, 7.5 + 0.11, 1e-6), "children y offsets ±0.11")
+		_check(_approx(kids[0].y, 5.5 - 0.11, 1e-6) and _approx(kids[1].y, 5.5 + 0.11, 1e-6), "children y offsets ±0.11")
 		_check(int(kids[0].level) == 1 and int(kids[1].level) == 1 and int(kids[0].star) == 1 and int(kids[1].star) == 1, "children lv1 1★")
-		_check(_approx(kids[0].max_hp, 45.0), "children base hp 45")
-		_check(_approx(kids[0].bounty_scale, 0.5), "children bounty 0.5x")
+		_check(_approx(kids[0].max_hp, 40.0), "children base hp 40")
+		_check(_approx(kids[0].bounty_scale, 0.0), "children no bounty")
 		_check(kids[0].owner == splitter.owner and kids[0].lane == 0, "children inherit owner/lane")
 	# 狂戰士
-	var s5 := _new_sim(84)
-	var berserker = s5.spawn_monster_at("azure", 0, "berserker", 2.5, 7.5)
+	var s5 := _new_sim(86)
+	var berserker = s5.spawn_monster_at("azure", 0, "berserker", 2.5, 5.5)
 	berserker.hp = 91.0
 	s5._update_movement(GameData.FIXED_DT)
 	_check(_approx(berserker.x, 2.5 + 1.1 / 30.0, 1e-5), "berserker normal speed above half (x=%.5f)" % berserker.x)
 	berserker.x = 2.5
-	berserker.y = 7.5
+	berserker.y = 5.5
 	berserker.hp = 90.0
 	s5._update_movement(GameData.FIXED_DT)
 	_check(_approx(berserker.x, 2.5 + 1.1 * 1.5 / 30.0, 1e-5), "berserker +50%% speed at half hp (x=%.5f)" % berserker.x)
 	# 領主光環
-	var s6 := _new_sim(85)
-	var lord = s6.spawn_monster_at("azure", 0, "warlord", 3.0, 7.5)
-	var buffed = s6.spawn_monster_at("azure", 0, "grunt", 3.5, 7.5)
-	var far_g = s6.spawn_monster_at("azure", 0, "grunt", 6.5, 7.5)
+	var s6 := _new_sim(87)
+	var lord = s6.spawn_monster_at("azure", 0, "warlord", 3.0, 5.5)
+	var buffed = s6.spawn_monster_at("azure", 0, "grunt", 3.5, 5.5)
+	var far_g = s6.spawn_monster_at("azure", 0, "grunt", 6.5, 5.5)
 	s6._update_movement(GameData.FIXED_DT)
 	_check(_approx(buffed.x, 3.5 + 1.4 * 1.15 / 30.0, 1e-5), "warlord aura +15%% speed (x=%.5f)" % buffed.x)
 	_check(_approx(lord.x, 3.0 + 0.9 / 30.0, 1e-5), "warlord doesn't buff itself (x=%.5f)" % lord.x)
 	_check(_approx(far_g.x, 6.5 + 1.4 / 30.0, 1e-5), "no aura outside radius (x=%.5f)" % far_g.x)
 	# 光環唔跨 lane
-	var s6b := _new_sim(86)
-	s6b.spawn_monster_at("azure", 0, "warlord", 3.0, 7.5)
-	var other_lane = s6b.spawn_monster_at("azure", 1, "grunt", 3.0, 7.5)
+	var s6b := _new_sim(88)
+	s6b.spawn_monster_at("azure", 0, "warlord", 3.0, 5.5)
+	var other_lane = s6b.spawn_monster_at("azure", 1, "grunt", 3.0, 5.5)
 	s6b._update_movement(GameData.FIXED_DT)
 	_check(_approx(other_lane.x, 3.0 + 1.4 / 30.0, 1e-5), "aura doesn't cross lanes")
+	# 木苔怪／不朽者：秒回血
+	var s7 := _new_sim(89)
+	var moss = s7.spawn_monster_at("azure", 0, "mossling", 2.0, 5.5)
+	_check(_approx(moss.max_hp, 75.0) and _approx(moss.max_shield, 0.0), "mossling hp 75")
+	moss.hp = 40.0
+	s7._update_monster_abilities(1.0)
+	_check(_approx(moss.hp, 43.0), "mossling regen 3/s (hp=%.1f)" % moss.hp)
+	s7._update_monster_abilities(2.0)
+	_check(_approx(moss.hp, 49.0), "mossling regen 6 over 2s (hp=%.1f)" % moss.hp)
+	moss.hp = 74.0
+	s7._update_monster_abilities(1.0)
+	_check(_approx(moss.hp, 75.0), "mossling regen capped at max hp")
+	var immortal = s7.spawn_monster_at("azure", 0, "immortal", 4.0, 5.5)
+	_check(_approx(immortal.max_hp, 850.0), "immortal hp 850")
+	immortal.hp = 100.0
+	s7._update_monster_abilities(1.0)
+	_check(_approx(immortal.hp, 125.0), "immortal regen 25/s (hp=%.1f)" % immortal.hp)
+	# 暗影刺客：隱身 + 高速
+	var s8 := _new_sim(90)
+	var assassin = s8.spawn_monster_at("azure", 0, "assassin", 1.0, 5.5)
+	s8._update_movement(GameData.FIXED_DT)
+	_check(not assassin.revealed, "assassin turns invisible")
+	_check(_approx(assassin.x, 1.0 + 3.0 / 30.0, 1e-5), "assassin speed 3.0 (x=%.5f)" % assassin.x)
+	_check(GameData.is_flying("assassin") == false and _approx(assassin.max_hp, 260.0), "assassin ground hp 260")
+	# 哨塔照到暗影刺客
+	var s8b := _new_sim(91)
+	_build(s8b, 0, "watcher", 5, 5)
+	s8b.drain_events()
+	var assassin2 = s8b.spawn_monster_at("azure", 0, "assassin", 6.0, 5.5)
+	s8b._update_movement(GameData.FIXED_DT)
+	_check(not assassin2.revealed, "assassin hidden after moving")
+	s8b._reveal_targets()
+	_check(assassin2.revealed, "watcher reveals assassin")
+	# 泰坦：拆塔 40 傷、半徑 2.0
+	var s9 := _new_sim(92)
+	_build(s9, 0, "arrow", 5, 5)
+	var arrow_t = _tower(s9, 0, 5, 5)
+	var titan = s9.spawn_monster_at("azure", 0, "titan", 4.0, 5.5)
+	s9.drain_events()
+	s9.step()
+	s9.drain_events()
+	_check(_approx(arrow_t.hp, 120.0), "titan sieges tower for 40 (hp=%.1f)" % arrow_t.hp)
+	_check(_approx(titan.x, 4.0), "titan stops to siege (x=%.4f)" % titan.x)
+	_check(_approx(titan.attack_cooldown, 1.0), "titan attack cooldown 1.0")
+	_check(titan.target_tower_id == arrow_t.id, "titan target tower")
+	_check(_approx(titan.hp, 1400.0 - 4.0), "arrow 11-7=4 vs titan (hp=%.1f)" % titan.hp)
+	_check(not GameData.is_flying("titan"), "titan is ground")
+	# 火龍：飛行 + 免疫減速
+	var s10 := _new_sim(93)
+	_build(s10, 0, "frost", 5, 5)
+	var dragon = s10.spawn_monster_at("azure", 0, "dragon", 8.0, 5.5)
+	s10.drain_events()
+	s10.step()
+	s10.drain_events()
+	_check(_approx(dragon.hp, 1099.0), "frost min damage 1 vs dragon armor 6 (hp=%.1f)" % dragon.hp)
+	_check(dragon.slow_until == 0.0 and dragon.slow_pct == 0.0, "dragon unslowable")
+	_check(_approx(dragon.y, 5.5, 1e-5), "dragon flies straight")
+	_check(GameData.is_flying("dragon") and GameData.is_flying("gargoyle") and GameData.is_flying("bat"), "flying traits")
+	_check(not GameData.is_flying("grunt") and not GameData.is_flying("titan"), "non-flying monsters")
+	# 飛行：直線飛去出口，無視迷宮
+	var s11 := _new_sim(94)
+	var bat3 = s11.spawn_monster_at("azure", 0, "bat", 5.0, 8.5)
+	s11.drain_events()
+	_advance(s11, 1.0)
+	var fly_len: float = sqrt(20.5 * 20.5 + 3.0 * 3.0)
+	_check(_approx(bat3.x, 5.0 + 20.5 / fly_len * 1.8, 0.01), "flying bat diagonal x (got %.3f)" % bat3.x)
+	_check(_approx(bat3.y, 8.5 - 3.0 / fly_len * 1.8, 0.01), "flying bat diagonal y (got %.3f)" % bat3.y)
+	var s11b := _new_sim(95)
+	_build(s11b, 0, "vault", 5, 5)
+	_check(s11b.is_blocked(s11b.state.lanes[0], 5, 5) and s11b.path_length(0) == 27, "vault blocks cell for ground")
+	var bat4 = s11b.spawn_monster_at("azure", 0, "bat", 5.0, 5.5)
+	s11b.drain_events()
+	_advance(s11b, 1.0)
+	_check(_approx(bat4.x, 5.0 + 1.8, 0.01) and _approx(bat4.y, 5.5, 1e-5), "flying bat passes over blocked cell (x=%.3f)" % bat4.x)
+	# 飛行漏怪照樣扣血傳送
+	var s11c := _new_sim(96)
+	var bat5 = s11c.spawn_monster_at("azure", 0, "bat", 25.4, 5.5)
+	s11c.drain_events()
+	var ev11: Array = _advance(s11c, 0.5)
+	_check(_approx(s11c.state.players[0].hp, 99.0), "flying leak -1 hp (hp=%.1f)" % s11c.state.players[0].hp)
+	_check(bat5.alive and bat5.lane == 1, "flying monster teleports after leak")
+	_check(_events_named(ev11, "leak").size() == 1, "flying leak event")
+
 
 
 # ---------------------------------------------------------------------------
 func _test_elimination() -> void:
-	var s := _new_sim(90)
+	var s := _new_sim(100)
 	var st = s.state
-	var lane1_monster = s.spawn_monster_at("crimson", 1, "grunt", 3.0, 7.5)
+	var lane1_monster = s.spawn_monster_at("crimson", 1, "grunt", 3.0, 5.5)
+	_build(s, 1, "arrow", 5, 5)
+	_check(_tower(s, 1, 5, 5) != null, "azure tower built")
 	st.players[1].hp = 0.0
 	var events: Array = _step_once(s)
 	_check(not st.players[1].alive, "hp 0 eliminates player")
 	var el: Array = _events_named(events, "eliminated")
 	_check(el.size() == 1 and el[0].get("player", "") == "azure", "eliminated event")
-	_check(not lane1_monster.alive, "eliminated player's lane monsters flagged dead")
+	_check(st.players[1].eliminated_at > 0.0, "eliminated_at recorded")
+	var tc: Array = _events_named(events, "towersCleared")
+	_check(tc.size() == 1 and tc[0].get("player", "") == "azure" and int(tc[0].get("count", 0)) == 1, "towersCleared event count 1")
+	_check(st.towers.is_empty(), "elimination clears ALL towers on lane")
+	_check(not s.is_blocked(st.lanes[1], 5, 5), "dead lane unblocked")
+	_check(s.path_length(1) == 25, "dead lane path reset to 25")
+	_check(lane1_monster.alive and lane1_monster.lane == 1, "eliminated lane monsters remain walking")
 	_check(st.status == "running" and st.winner == null, "still running with 3 alive")
-	# 全部死晒：唯一最高 HP
-	st.players[0].hp = -5.0
-	st.players[1].hp = -3.0
-	st.players[2].hp = -1.0
-	st.players[3].hp = 0.0
+	# 死咗嘅 lane 冇塔打怪
+	var hp_before: float = lane1_monster.hp
 	events = _step_once(s)
-	_check(st.status == "ended" and st.winner == "amber", "sole highest hp wins (winner=%s)" % str(st.winner))
-	var me: Array = _events_named(events, "matchEnd")
-	_check(me.size() == 1 and me[0].get("winner", "") == "amber", "matchEnd event")
-	var t_after: float = st.t
-	s.step()
-	_check(st.t == t_after, "step no-op after ended")
-	# HP 平手 → 比收入
-	var s2 := _new_sim(91)
-	for i in range(4):
-		s2.state.players[i].hp = 0.0
-	s2.state.players[2].income = 20
-	s2._update_elimination()
-	_check(s2.state.status == "ended" and s2.state.winner == "verdant", "tie-break: higher income wins (winner=%s)" % str(s2.state.winner))
-	# 完全平手 → null
-	var s3 := _new_sim(92)
-	for i in range(4):
-		s3.state.players[i].hp = 0.0
-	s3._update_elimination()
-	_check(s3.state.status == "ended" and s3.state.winner == null, "full tie -> winner null")
+	_check(_events_named(events, "shot").is_empty(), "dead lane no shots")
+	_check(_approx(lane1_monster.hp, hp_before), "dead-lane monster not attacked (hp=%.1f)" % lane1_monster.hp)
+	_check(lane1_monster.alive, "dead-lane monster keeps walking")
+	# 死 lane 出口唔扣血，傳送去下一個生還者
+	var s2 := _new_sim(101)
+	s2.state.players[1].alive = false
+	s2.state.players[1].hp = 0.0
+	s2.state.players[1].eliminated_at = 0.0
+	var dead_m = s2.spawn_monster_at("crimson", 1, "grunt", 25.0, 5.5)
+	s2.drain_events()
+	events = _advance(s2, 0.4)
+	_check(_events_named(events, "leak").is_empty(), "dead lane exit emits no leak event")
+	var tps: Array = _events_named(events, "teleport")
+	_check(tps.size() == 1, "dead lane exit teleports (got %d)" % tps.size())
+	if tps.size() == 1:
+		_check(int(tps[0].get("from_lane", -1)) == 1 and int(tps[0].get("to_lane", -1)) == 2 and int(tps[0].get("damage", -1)) == 0 and tps[0].get("victim", "") == "azure", "dead lane teleport payload")
+	_check(dead_m.alive and dead_m.lane == 2, "dead-lane monster lands lane 2")
+	_check(_approx(s2.state.players[0].hp, 100.0) and _approx(s2.state.players[2].hp, 100.0) and _approx(s2.state.players[3].hp, 100.0), "dead lane exit damages nobody")
 	# 被動淘汰：漏怪漏到 0
-	var s5 := _new_sim(94)
+	var s5 := _new_sim(102)
 	s5.state.players[1].hp = 1.0
-	s5.spawn_monster_at("amber", 1, "grunt", 25.4, 7.5)
+	var leak_m = s5.spawn_monster_at("amber", 1, "grunt", 25.0, 5.5)
 	s5.drain_events()
-	_advance(s5, 0.6)
+	events = _advance(s5, 0.6)
 	_check(not s5.state.players[1].alive, "leak to 0 eliminates azure")
+	_check(s5.state.players[1].eliminated_at > 0.0, "leak elimination time recorded")
 	_check(s5.state.status == "running" and s5.state.winner == null, "game continues with 3")
-	# 之後 azure 唔再收收入
+	var leaks: Array = _events_named(events, "leak")
+	_check(leaks.size() == 1 and leaks[0].get("victim", "") == "azure" and int(leaks[0].get("damage", 0)) == 1, "azure took 1 leak damage")
+	_check(leak_m.alive and leak_m.lane == 2, "leaked monster teleported past dead azure to lane 2")
+	_check(_approx(s5.state.players[1].hp, 0.0), "eliminated hp clamped 0")
 	var azure_gold: int = s5.state.players[1].gold
 	_advance(s5, 20.0)
 	_check(s5.state.players[1].gold == azure_gold, "eliminated player gets no more income")
-	# 淘汰者嘅塔唔再攻擊（lane 1 塔）
-	var s6 := _new_sim(95)
-	_build(s6, 1, "arrow", 5, 7)
-	s6.state.players[1].hp = 0.0
-	_step_once(s6)
-	_check(not s6.state.players[1].alive, "azure eliminated first")
-	var m6 = s6.spawn_monster_at("crimson", 1, "grunt", 6.0, 7.5)
-	s6.drain_events()
-	var ev6: Array = _step_once(s6)
-	_check(_events_named(ev6, "shot").is_empty() and _approx(m6.hp, 45.0), "eliminated player tower doesn't fire")
-	# 三個淘汰者，最後一個贏
-	var s7 := _new_sim(96)
+	# 最後一個生還者 → 即時結束 + 清怪
+	var s7 := _new_sim(103)
+	var stray = s7.spawn_monster_at("azure", 0, "grunt", 3.0, 5.5)
 	s7.state.players[1].hp = 0.0
 	s7.state.players[2].hp = 0.0
 	s7.state.players[3].hp = 0.0
-	s7._update_elimination()
-	_check(s7.state.status == "ended" and s7.state.winner == "crimson", "only surviving player wins")
+	var ev7: Array = _step_once(s7)
+	_check(s7.state.status == "ended" and s7.state.winner == "crimson", "only surviving player wins (winner=%s)" % str(s7.state.winner))
+	_check(s7.state.end_reason == "lastStanding", "end reason lastStanding")
+	_check(s7.state.monsters.is_empty() and not stray.alive, "monsters cleared on lastStanding")
+	var me7: Array = _events_named(ev7, "matchEnd")
+	_check(me7.size() == 1 and me7[0].get("reason", "") == "lastStanding" and me7[0].get("winner", "") == "crimson", "matchEnd lastStanding payload")
+	_check(s7.state.rank.size() == 4 and s7.state.rank[0].get("player", "") == "crimson" and s7.state.rank[0].get("alive", false), "rank recorded with survivor first")
+	var t_after7: float = s7.state.t
+	s7.step()
+	_check(s7.state.t == t_after7, "step no-op after ended")
+	# 全部淘汰
+	var s8 := _new_sim(104)
+	for i in range(4):
+		s8.state.players[i].hp = 0.0
+	var ev8: Array = _step_once(s8)
+	_check(s8.state.status == "ended" and s8.state.end_reason == "allEliminated", "all hp 0 ends allEliminated")
+	_check(s8.state.winner == "crimson", "all eliminated tie-break by index -> crimson (got %s)" % str(s8.state.winner))
+	var me8: Array = _events_named(ev8, "matchEnd")
+	_check(me8.size() == 1 and me8[0].get("reason", "") == "allEliminated", "matchEnd allEliminated payload")
+	_check(s8.state.rank.size() == 4 and s8.state.rank[0].get("alive", true) == false, "all eliminated rank entries marked not alive")
 
 
 # ---------------------------------------------------------------------------
-func _test_safe_wave() -> void:
-	var s := _new_sim(100)
-	_advance(s, 44.5)
-	_check(s.state.monsters.is_empty(), "no safe wave before 45s")
-	var events: Array = _advance(s, 0.8)
-	_check(s.state.monsters.size() == 8, "safe wave: 2 grunts per lane x4 (got %d)" % s.state.monsters.size())
+func _test_base_wave() -> void:
+	# 第一波 10 秒：每條活人賽道 10 隻 grunt 畀下一個順時針玩家
+	var s := _new_sim(110)
+	_advance(s, 9.5)
+	_check(s.state.monsters.is_empty(), "no base wave before 10s")
+	var events: Array = []
+	while s.state.monsters.is_empty():
+		events.append_array(_step_once(s))
+	_check(s.state.monsters.size() == 40, "base wave at 10s: 10 grunts x 4 lanes (got %d)" % s.state.monsters.size())
+	# 錯開出場：每條 lane 10 隻，delay 0, 0.08, ..., 0.72
+	var delays: Array = []
+	for m in s.state.monsters:
+		delays.append(m.spawn_delay)
+	delays.sort()
+	var stagger_ok := delays.size() == 40
+	if stagger_ok:
+		for k in range(40):
+			var idx: int = k / 4
+			var expected: float = 0.0 if idx == 0 else float(idx) * 0.08 - GameData.FIXED_DT
+			if not _approx(float(delays[k]), expected, 1e-6):
+				stagger_ok = false
+	_check(stagger_ok, "base wave stagger 0.08s x 9 per lane, decremented same tick (got %s)" % str(delays))
 	var per_lane := [0, 0, 0, 0]
 	var owners := {}
+	var types_ok := true
+	var hp_ok := true
+	var bounty_ok := true
 	for m in s.state.monsters:
 		per_lane[m.lane] += 1
 		owners[m.lane] = m.owner
-		_check(m.type == "grunt" and _approx(m.bounty_scale, 0.5), "safe wave grunt bounty 0.5")
-		_check(_approx(m.max_hp, 45.0), "safe wave grunt hp 45")
-		_check(m.owner != "crimson" or m.lane == 1, "green? crimson owns lane 1 upstream?")
-	_check(per_lane == [2, 2, 2, 2], "2 per lane")
-	_check(owners.get(0, "") == "amber" and owners.get(1, "") == "crimson" and owners.get(2, "") == "azure" and owners.get(3, "") == "verdant", "safe wave owner is upstream player (got %s)" % str(owners))
-	_check(s.state.next_safe_wave_at == 90.0, "next safe wave at 90")
-	# 死咗嘅玩家冇保底波
-	var s2 := _new_sim(101)
+		if m.type != "grunt":
+			types_ok = false
+		if not _approx(m.max_hp, 40.0) or not _approx(m.hp, 40.0):
+			hp_ok = false
+		if not _approx(m.bounty_scale, 0.5):
+			bounty_ok = false
+	_check(types_ok, "base wave monsters are grunts")
+	_check(hp_ok, "base wave grunt hp 40 at t<180")
+	_check(bounty_ok, "base wave grunt bounty scale 0.5")
+	_check(per_lane == [10, 10, 10, 10], "10 per lane (got %s)" % str(per_lane))
+	_check(owners.get(0, "") == "amber" and owners.get(1, "") == "crimson" and owners.get(2, "") == "azure" and owners.get(3, "") == "verdant", "base wave owner is upstream player (got %s)" % str(owners))
+	var bw: Array = _events_named(events, "baseWave")
+	_check(bw.size() == 4, "4 baseWave events (got %d)" % bw.size())
+	if bw.size() == 4:
+		_check(bw[0].get("from", "") == "crimson" and int(bw[0].get("lane", -1)) == 1 and int(bw[0].get("count", 0)) == 10 and _approx(float(bw[0].get("hp_mult", 0.0)), 1.0), "baseWave event payload")
+	_check(_approx(s.state.next_base_wave_at, 40.0), "next base wave at 40 (got %.1f)" % s.state.next_base_wave_at)
+	# 基礎波賞金減半：3 × 0.5 = 1.5 → round 2
+	var defender_before: int = s.state.players[1].gold
+	var target_m = null
+	for m in s.state.monsters:
+		if m.lane == 1:
+			target_m = m
+			break
+	s._apply_raw_damage(target_m, 999.0)
+	_check(s.state.players[1].gold == defender_before + 2, "base wave kill bounty round(3*0.5)=2 (gold=%d)" % s.state.players[1].gold)
+	_check(s.state.players[1].killed_bounty == 2, "base wave kill adds to killed_bounty")
+	# 死咗嘅玩家冇基礎波
+	var s2 := _new_sim(111)
 	s2.state.players[3].alive = false
-	_advance(s2, 45.3)
-	_check(s2.state.monsters.size() == 6, "dead lane gets no safe wave (got %d)" % s2.state.monsters.size())
+	_advance(s2, 10.5)
+	_check(s2.state.monsters.size() == 30, "dead lane gets no base wave (got %d)" % s2.state.monsters.size())
+	var dead_lane_count := 0
 	for m in s2.state.monsters:
-		_check(m.lane != 3, "no monster on dead lane")
-	# 隨時間增強：t >= 180 → 3 隻
-	var s3 := _new_sim(102)
+		if m.lane == 3:
+			dead_lane_count += 1
+	_check(dead_lane_count == 0, "no monster on dead lane")
+	# 每 3 分鐘 HP ×1.25
+	var s3 := _new_sim(112)
 	s3.state.t = 179.9
-	s3.state.next_safe_wave_at = 180.0
+	s3.state.next_base_wave_at = 180.0
+	s3.state.next_income_at = 9999.0
 	_advance(s3, 0.2)
-	var count3 := 0
+	_check(s3.state.monsters.size() == 40, "base wave at 180s spawns 40 (got %d)" % s3.state.monsters.size())
+	var hp180_ok := true
 	for m in s3.state.monsters:
-		if m.lane == 0:
-			count3 += 1
-	_check(s3.state.monsters.size() == 12, "safe wave at 180s: 3 per lane (got %d)" % s3.state.monsters.size())
-	_check(count3 == 3, "lane 0 has 3")
-	# 第二次保底波喺 90 秒（t >= 90 → 2 隻）；45 秒嗰波已行到出口漏晒
-	var s4 := _new_sim(103)
-	_advance(s4, 90.2)
-	var c4 := 0
-	for m in s4.state.monsters:
-		if m.lane == 0:
-			c4 += 1
-	_check(c4 == 2, "second safe wave at 90s -> 2 fresh per lane (got %d)" % c4)
+		if not _approx(m.max_hp, 50.0) or not _approx(m.hp, 50.0):
+			hp180_ok = false
+	_check(hp180_ok, "base wave hp x1.25 at 180s -> grunt 50")
+	_check(_approx(GameData.base_wave_hp_mult(0.0), 1.0) and _approx(GameData.base_wave_hp_mult(179.9), 1.0), "hp mult 1 before 180s")
+	_check(_approx(GameData.base_wave_hp_mult(180.0), 1.25) and _approx(GameData.base_wave_hp_mult(359.9), 1.25), "hp mult 1.25 from 180s")
+	_check(_approx(GameData.base_wave_hp_mult(360.0), 1.25 * 1.25), "hp mult 1.5625 from 360s")
+	_check(_approx(GameData.base_wave_hp_mult(900.0), pow(1.25, 5.0)), "hp mult at 15min")
+	# 第二波喺 40 秒；第一波已漏怪傳送，仍然存在
+	var s4 := _new_sim(113)
+	_advance(s4, 40.5)
+	_check(s4.state.monsters.size() == 80, "second base wave at 40s: 80 monsters alive (got %d)" % s4.state.monsters.size())
 	for i in range(4):
-		_check(_approx(s4.state.players[i].hp, 58.0), "first safe wave leaked: -2 hp player %d (hp=%.1f)" % [i, s4.state.players[i].hp])
+		_check(_approx(s4.state.players[i].hp, 90.0), "first base wave leaked 10 grunts -> -10 hp player %d (hp=%.1f)" % [i, s4.state.players[i].hp])
+	_check(_approx(s4.state.next_base_wave_at, 70.0), "next base wave at 70 (got %.1f)" % s4.state.next_base_wave_at)
+
+
+# ---------------------------------------------------------------------------
+func _test_time_limit_ranking() -> void:
+	# 排名：生還者 HP 高→低，平手比累積擊殺賞金；淘汰者排後面（越遲淘汰越前）
+	var s := _new_sim(120)
+	s.state.players[0].hp = 50.0
+	s.state.players[0].killed_bounty = 10
+	s.state.players[1].hp = 50.0
+	s.state.players[1].killed_bounty = 20
+	s.state.players[2].hp = 30.0
+	s.state.players[2].killed_bounty = 99
+	s.state.players[3].hp = 50.0
+	s.state.players[3].killed_bounty = 20
+	var rk: Array = s._compute_ranking()
+	_check(rk.size() == 4, "ranking has 4 entries")
+	_check(rk[0]["player"] == "azure" and rk[1]["player"] == "amber" and rk[2]["player"] == "crimson" and rk[3]["player"] == "verdant", "ranking hp desc, bounty tie-break, index tie-break")
+	_check(rk[0]["rank"] == 1 and rk[1]["rank"] == 1 and rk[2]["rank"] == 3 and rk[3]["rank"] == 4, "competition ranks for ties (got %d/%d/%d/%d)" % [rk[0]["rank"], rk[1]["rank"], rk[2]["rank"], rk[3]["rank"]])
+	_check(rk[0]["hp"] == 50 and rk[0]["alive"] == true and int(rk[0]["killed_bounty"]) == 20 and rk[0]["is_ai"] == true and rk[0]["difficulty"] == "normal", "rank entry fields")
+	# 淘汰者按淘汰時間（越遲越前）
+	var s2 := _new_sim(121)
+	for i in range(4):
+		s2.state.players[i].alive = false
+		s2.state.players[i].hp = 0.0
+	s2.state.players[0].eliminated_at = 300.0
+	s2.state.players[1].eliminated_at = 100.0
+	s2.state.players[2].eliminated_at = 200.0
+	s2.state.players[3].eliminated_at = 150.0
+	rk = s2._compute_ranking()
+	_check(rk[0]["player"] == "crimson" and rk[1]["player"] == "verdant" and rk[2]["player"] == "amber" and rk[3]["player"] == "azure", "eliminated ordered by later elimination first")
+	_check(rk[0]["alive"] == false and _approx(float(rk[0]["eliminated_at"]), 300.0) and rk[0]["rank"] == 1 and rk[3]["rank"] == 4, "eliminated entry fields")
+	# 生還者永遠排喺淘汰者前面
+	var s3 := _new_sim(122)
+	s3.state.players[0].hp = 10.0
+	s3.state.players[1].hp = 60.0
+	s3.state.players[2].alive = false
+	s3.state.players[2].hp = 0.0
+	s3.state.players[2].eliminated_at = 500.0
+	s3.state.players[3].alive = false
+	s3.state.players[3].hp = 0.0
+	s3.state.players[3].eliminated_at = 600.0
+	rk = s3._compute_ranking()
+	_check(rk[0]["player"] == "azure" and rk[1]["player"] == "crimson" and rk[2]["player"] == "amber" and rk[3]["player"] == "verdant", "survivors rank ahead of eliminated")
+	# 15 分鐘時間到
+	var s5 := _new_sim(123)
+	s5.state.t = 899.99
+	s5.state.next_income_at = 9999.0
+	s5.state.next_base_wave_at = 9999.0
+	s5.state.players[0].hp = 50.0
+	s5.state.players[1].hp = 70.0
+	s5.state.players[1].killed_bounty = 5
+	s5.state.players[2].hp = 70.0
+	s5.state.players[2].killed_bounty = 10
+	s5.state.players[3].alive = false
+	s5.state.players[3].hp = 0.0
+	s5.state.players[3].eliminated_at = 100.0
+	var events: Array = _advance(s5, 0.1)
+	_check(s5.state.status == "ended" and s5.state.end_reason == "time", "time limit ends match")
+	_check(_approx(s5.state.ended_at, 900.0, 0.05), "ended at ~900s (got %.3f)" % s5.state.ended_at)
+	_check(s5.state.winner == "verdant", "time ranking winner verdant (got %s)" % str(s5.state.winner))
+	rk = s5.state.rank
+	_check(rk.size() == 4 and rk[0]["player"] == "verdant" and rk[1]["player"] == "azure" and rk[2]["player"] == "crimson" and rk[3]["player"] == "amber", "time ranking: hp desc / bounty / eliminated last")
+	_check(rk[3]["alive"] == false and _approx(float(rk[3]["eliminated_at"]), 100.0), "eliminated entry preserved")
+	var me: Array = _events_named(events, "matchEnd")
+	_check(me.size() == 1 and me[0].get("reason", "") == "time" and me[0].get("winner", "") == "verdant" and me[0].get("rank", []).size() == 4, "matchEnd time payload")
+	_check(_approx(float(me[0].get("time", 0.0)), s5.state.ended_at), "matchEnd time matches ended_at")
+	# 已淘汰玩家唔會再收到收入；到達 900 秒就結束
+	var s6 := _new_sim(124)
+	s6.state.t = 599.99
+	s6.state.next_income_at = 600.0
+	s6.state.next_base_wave_at = 9999.0
+	_advance(s6, 0.1)
+	_check(s6.state.fast_income and _approx(s6.state.next_income_at, 610.0), "fast income from 600s")
+	_check(GameData.INCOME_TICK == 20.0 and GameData.INCOME_TICK_FAST == 10.0, "income tick constants 20/10")
 
 
 # ---------------------------------------------------------------------------
@@ -1170,11 +1575,11 @@ func _run_scripted(seed_value: int, seconds: float) -> Array:
 
 
 func _test_determinism() -> void:
-	var a: Array = _run_scripted(555, 240.0)
-	var b: Array = _run_scripted(555, 240.0)
+	var a: Array = _run_scripted(555, 180.0)
+	var b: Array = _run_scripted(555, 180.0)
 	_check(a.size() == b.size() and a.size() > 2, "snapshot count (%d)" % a.size())
 	_check(a == b, "same seed + same actions -> identical snapshots")
-	var c: Array = _run_scripted(556, 240.0)
+	var c: Array = _run_scripted(556, 180.0)
 	_check(a != c, "different seed -> different run")
 	# 中途 snapshot 應該見到有動作發生（塔、怪）
 	var joined: String = "\n".join(a)
@@ -1190,7 +1595,7 @@ func _test_full_ai_match() -> void:
 	var action_failures: int = 0
 	var upgrade_gold_failures: int = 0
 	var ticks: int = 0
-	var max_ticks: int = 30 * 1800  # 30 分鐘上限
+	var max_ticks: int = int(GameData.MATCH_TIME_LIMIT * GameData.TICK_RATE) + 60
 	var started_ms: int = Time.get_ticks_msec()
 	while s.state.status == "running" and ticks < max_ticks:
 		s.step()
@@ -1209,7 +1614,7 @@ func _test_full_ai_match() -> void:
 				for action in GameAI.decide(s, p.id, diff):
 					var r: Dictionary = s.apply_action(p.id, action)
 					if not r.get("ok", false):
-						# 參考版 AI 一樣會 append 未必夠錢嘅 upgradeMonster；其余 action 一定要成功
+						# AI 一樣會 append 未必夠錢嘅 upgradeMonster；其餘 action 一定要成功
 						if str(action.get("kind", "")) == "upgradeMonster":
 							upgrade_gold_failures += 1
 						else:
@@ -1221,12 +1626,15 @@ func _test_full_ai_match() -> void:
 				event_counts[name2] = int(event_counts.get(name2, 0)) + 1
 	var elapsed_ms: int = Time.get_ticks_msec() - started_ms
 	_check(action_failures == 0, "all AI build/summon actions succeed (%d failures)" % action_failures)
-	_check(s.state.status == "ended", "full AI match ends within 30min (t=%.1f, status=%s)" % [s.state.t, s.state.status])
+	_check(s.state.status == "ended", "full AI match ends within 15min (t=%.1f, status=%s)" % [s.state.t, s.state.status])
+	_check(s.state.t <= GameData.MATCH_TIME_LIMIT + 0.1, "match never exceeds time limit (t=%.2f)" % s.state.t)
+	_check(s.state.rank.size() == 4, "final ranking has 4 entries")
 	var winner = s.state.winner
 	_check(winner == null or str(winner) in ["crimson", "azure", "verdant", "amber"], "winner valid: %s" % str(winner))
 	if winner != null:
 		var wp = s.find_player(str(winner))
-		_check(wp != null and wp.alive, "winner alive")
-	for required in ["income", "towerBuilt", "summoned", "kill", "leak", "matchEnd"]:
+		_check(wp != null, "winner is a real player")
+		_check(s.state.rank.size() > 0 and str(s.state.rank[0]["player"]) == str(winner), "winner is rank 1")
+	for required in ["income", "towerBuilt", "summoned", "kill", "leak", "baseWave", "teleport", "towersCleared", "eliminated", "matchEnd"]:
 		_check(int(event_counts.get(required, 0)) > 0, "event %s occurred (%d)" % [required, int(event_counts.get(required, 0))])
-	print("    full AI match: t=%.1fs winner=%s ticks=%d wall=%dms upgrades_skipped=%d events=%s" % [s.state.t, str(s.state.winner), ticks, elapsed_ms, upgrade_gold_failures, str(event_counts)])
+	print("    full AI match: t=%.1fs winner=%s reason=%s ticks=%d wall=%dms upgrades_skipped=%d events=%s" % [s.state.t, str(s.state.winner), s.state.end_reason, ticks, elapsed_ms, upgrade_gold_failures, str(event_counts)])
