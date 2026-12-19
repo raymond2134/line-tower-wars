@@ -505,6 +505,64 @@ func _run() -> void:
 	_click(main, _center(main._collection_star_rect(GameData.ALL_CARD_IDS.find(cid2))))
 	_check(main.meta.get_stars(cid2) == 3, "已滿星撳星掣唔變")
 	await process_frame
+	# --- 卡牌詳情彈窗 ---
+	# 所有卡牌資料輔助齊全
+	for any_id in GameData.ALL_CARD_IDS:
+		var aid: String = str(any_id)
+		_check(main._card_detail_stat_tiles(aid).size() == 6, "詳情屬性格 6 格：" + aid)
+		_check(main._card_detail_trait_lines(aid).size() >= 1, "詳情有特性行：" + aid)
+		_check(main._card_detail_subtitle(aid) != "", "詳情有副標題：" + aid)
+		_check(main._card_detail_badge(aid) != "", "詳情有徽章：" + aid)
+		_check(main._card_detail_desc(aid) != "", "詳情有描述：" + aid)
+	# 撳卡片本體開詳情（cid 係塔、2★、複製 0）
+	var cidx: int = GameData.ALL_CARD_IDS.find(cid)
+	_click(main, _center(main._collection_card_rect(cidx)))
+	_check(main.overlay == "card_detail" and main.collection_selected == cid, "撳卡片開詳情彈窗")
+	_check(main._card_detail_kind(cid) == "tower", "塔詳情類型正確")
+	await process_frame
+	# 視窗內非按鈕位置唔會閂
+	_click(main, Vector2(main._collection_detail_rect().position.x + 30.0, main._collection_detail_rect().position.y + 300.0))
+	_check(main.overlay == "card_detail", "撳視窗空白位唔會閂")
+	# 複製不足：撳升星掣唔升
+	main.meta.card_entry(cid)["copies"] = 0
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.meta.get_stars(cid) == 2 and main.overlay == "card_detail", "詳情內複製不足唔會升星")
+	# 複製夠：視窗內升星掣升到 3★
+	var need3: int = main.meta.next_star_cost(cid)
+	_check(need3 > 0, "2★→3★ 有消耗")
+	main.meta.card_entry(cid)["copies"] = need3
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.meta.get_stars(cid) == 3 and main.meta.get_copies(cid) == 0, "詳情內升星掣升 3★ 並扣複製")
+	# 已滿星再撳唔變
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.meta.get_stars(cid) == 3, "詳情內已滿星唔再升")
+	# 關閉掣
+	_click(main, _center(main._card_detail_close_rect()))
+	_check(main.overlay == "" and main.collection_selected == "", "詳情關閉掣閂窗")
+	# 鍵盤：U 升星、←／→ 切換、Esc 閂
+	var kid: String = str(GameData.ALL_CARD_IDS[1])
+	var kidx: int = GameData.ALL_CARD_IDS.find(kid)
+	main.meta.card_entry(kid)["stars"] = 1
+	main.meta.card_entry(kid)["copies"] = main.meta.next_star_cost(kid)
+	_click(main, _center(main._collection_card_rect(kidx)))
+	_check(main.overlay == "card_detail" and main.collection_selected == kid, "第二張卡開詳情")
+	_key(main, KEY_U)
+	_check(main.meta.get_stars(kid) == 2, "詳情按 U 升星")
+	var sel_before: String = main.collection_selected
+	_key(main, KEY_RIGHT)
+	_check(main.collection_selected != sel_before and main.overlay == "card_detail", "詳情按 → 切換下一張")
+	_key(main, KEY_LEFT)
+	_check(main.collection_selected == sel_before, "詳情按 ← 切返上一張")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "" and main.collection_selected == "", "詳情按 Esc 閂窗")
+	# 撳背景閂窗
+	_click(main, _center(main._collection_card_rect(kidx)))
+	_check(main.overlay == "card_detail", "再開詳情")
+	_click(main, Vector2(80.0, 400.0))
+	_check(main.overlay == "" and main.collection_selected == "", "撳背景閂詳情")
+	# 還原 cid 星數，等後面持久化檢查維持 2★
+	main.meta.card_entry(cid)["stars"] = 2
+	await process_frame
 	# 返回主選單（Esc）＋ 主選單 C 再入
 	_key(main, KEY_ESCAPE)
 	_check(main.screen == main.SCREEN_MENU, "Esc 由收藏返主選單")

@@ -280,6 +280,7 @@ func _run() -> void:
 	# 13/14 卡牌收藏：先展示複製／升星，再開箱
 	main._back_to_menu()
 	await _frames(1)
+	main.meta.card_entry("arrow")["stars"] = 1
 	main.meta.card_entry("arrow")["copies"] = 10
 	main.meta.card_entry("grunt")["copies"] = 7
 	main.meta.card_entry("cannon")["stars"] = 2
@@ -291,6 +292,23 @@ func _run() -> void:
 	main._open_collection()
 	await _frames(3)
 	await _capture(shot_dir + "13_collection.png")
+	# 18 卡牌詳情彈窗：塔（箭塔 1★，複製 10／10 可升 2★）
+	var all_ids: Array = main._collection_filtered_ids()
+	var arrow_idx: int = all_ids.find("arrow")
+	_click(main, _center(main._collection_card_rect(arrow_idx)))
+	await _frames(5)
+	print("detail tower=", main.collection_selected, " overlay=", main.overlay)
+	await _capture(shot_dir + "18_collection_detail_tower.png")
+	_click(main, _center(main._card_detail_close_rect()))
+	await _frames(1)
+	# 19 卡牌詳情彈窗：怪獸（攻城泰坦 1★ 進度 4／4 可升 2★）
+	var titan_idx: int = all_ids.find("titan")
+	_click(main, _center(main._collection_card_rect(titan_idx)))
+	await _frames(5)
+	print("detail monster=", main.collection_selected, " overlay=", main.overlay)
+	await _capture(shot_dir + "19_collection_detail_monster.png")
+	_click(main, _center(main._card_detail_close_rect()))
+	await _frames(1)
 	# 17 收藏分級篩選（鑽石）
 	_click(main, _center(main._collection_filter_rect(6)))
 	await _frames(2)
