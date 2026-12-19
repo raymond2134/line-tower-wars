@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.4.0"
+const VERSION := "v0.4.1"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -30,10 +30,10 @@ const HELP_TEXTS := [
 	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。最長 15 分鐘：時間到按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
 	"金幣同收入：開局 150 金。每 20 秒結算收入（基本 12＋你派怪累積嘅收入＋金庫塔加成）；10:00 之後改為每 10 秒結算，每次金額不變（等於 ×2）。擊殺怪獸有賞金。",
 	"場地同鏡頭：賽道係 26×10 大格。右鍵或中鍵拖曳可以左右移動鏡頭；滑鼠移到畫面左右邊緣會自動捲動；A／D 或 ←／→ 移動（按住 Shift 快啲）；撳小地圖可以切換賽道同跳去該位置。",
-	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地；每 3 分鐘基礎怪 HP ×1.25。基礎波冇收入，擊殺賞金減半。",
+	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
 	"升級／賣塔：左鍵揀自己座塔。U 升級（Lv2、Lv3，3★ 解鎖 Lv4），X 賣塔（只可賣未升級塔，退一半金）。",
-	"派怪（1–6）：每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（每 0.18 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0）。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（每 0.18 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0）。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去下一個生存營地入口，保留血量、護盾、等級、星級等狀態。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去下一個生存營地。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
@@ -88,6 +88,7 @@ var toast_color: Color = Color("#e8edf7")
 var toast_timer: float = 0.0
 var tutorial_active: bool = false
 var tutorial_step: int = 0
+var summon_unlock_notified: bool = false
 var _sell_pending: Dictionary = {}
 var _shot_seq: int = 1
 
@@ -397,9 +398,10 @@ func _start_match() -> void:
 	toast_text = ""
 	toast_timer = 0.0
 	tutorial_step = 0
+	summon_unlock_notified = false
 	tutorial_active = not meta.tutorial_seen
 	_add_log("守住紅色賽道（生命 100），派怪打順時針下一個營。15 分鐘後按生命排名！", GameData.COL_TEXT)
-	_add_log("Q–Y 起塔 · 1–6 派怪 · A／D 或拖曳移鏡頭 · Space 暫停", GameData.COL_MUTED)
+	_add_log("Q–Y 起塔 · 1–6 派怪（50 秒解鎖） · A／D 拖曳移鏡頭 · Space 暫停", GameData.COL_MUTED)
 	_run_ai()
 	var early: Array = sim.drain_events()
 	if not early.is_empty():
@@ -735,6 +737,10 @@ func _summon(monster_type: String) -> void:
 	if not _can_act_human():
 		_toast("你已被淘汰，得個睇字", GameData.COL_MUTED)
 		return
+	if sim.state.t < float(GameData.SUMMON_LOCK) - 1e-6:
+		_toast("開局 50 秒後先可以派怪（仲有 %.1fs）" % sim.summon_lock_remaining(), GameData.COL_WARN)
+		sfx.play("error")
+		return
 	_human_action({"kind": "summon", "monster_type": monster_type})
 
 
@@ -1024,16 +1030,28 @@ func _ev_base_wave(ev: Dictionary) -> void:
 	var from_id: String = str(ev.get("from", ""))
 	var lane: int = int(ev.get("lane", 0))
 	var count: int = int(ev.get("count", GameData.BASE_WAVE_COUNT))
+	var wave: int = int(ev.get("wave", 1))
 	var hp_mult: float = float(ev.get("hp_mult", 1.0))
+	var stats_txt: Array = ["HP ×%.2f" % hp_mult]
+	var armor_bonus: int = int(ev.get("armor_bonus", 0))
+	if armor_bonus > 0:
+		stats_txt.append("護甲 +%d" % armor_bonus)
+	var speed_mult: float = float(ev.get("speed_mult", 1.0))
+	if speed_mult > 1.001:
+		stats_txt.append("移速 ×%.2f" % speed_mult)
+	var leak_bonus: int = int(ev.get("leak_bonus", 0))
+	if leak_bonus > 0:
+		stats_txt.append("漏怪 +%d" % leak_bonus)
+	var stats_join: String = "、".join(stats_txt)
 	var target_id: String = ""
 	if lane >= 0 and lane < sim.state.players.size() and sim.state.players[lane] != null:
 		target_id = str(sim.state.players[lane].id)
 	var pos: Vector2 = _portal_pos()
 	_add_ring(lane, pos, Color("#b7c4dc"), 22.0, 0.4, 1.8)
 	if from_id == _human_id():
-		_add_log("你嘅基礎波出發：%d 隻基礎怪去打 %s 營（HP ×%.2f）" % [count, GameData.faction_name(target_id), hp_mult], GameData.COL_MUTED)
+		_add_log("你嘅基礎波（第 %d 波）出發：%d 隻去打 %s 營（%s）" % [wave, count, GameData.faction_name(target_id), stats_join], GameData.COL_MUTED)
 	elif lane == active_lane:
-		_add_log("%s 基礎波：%d 隻（HP ×%.2f）" % [GameData.faction_name(from_id), count, hp_mult], GameData.COL_MUTED)
+		_add_log("%s 基礎波（第 %d 波）：%d 隻（%s）" % [GameData.faction_name(from_id), wave, count, stats_join], GameData.COL_MUTED)
 
 
 func _ev_teleport(ev: Dictionary) -> void:
@@ -1180,6 +1198,11 @@ func _process(delta: float) -> void:
 					_process_events(evs)
 		if not paused:
 			_check_match_end()
+		if not summon_unlock_notified and str(sim.state.status) == "running" and float(sim.state.t) >= float(GameData.SUMMON_LOCK) - 1e-6:
+			summon_unlock_notified = true
+			_toast("50 秒到！派怪已解鎖（撳 1–6）", GameData.COL_GOOD)
+			_add_log("派怪解鎖：而家可以撳 1–6 派怪", GameData.COL_GOOD)
+			sfx.play("income")
 	queue_redraw()
 
 
@@ -2095,7 +2118,8 @@ func _draw_resources() -> void:
 	var wave_interval: float = float(GameData.BASE_WAVE_INTERVAL)
 	if t_now < float(GameData.BASE_WAVE_FIRST) - 0.01:
 		wave_interval = float(GameData.BASE_WAVE_FIRST)
-	_text("基礎波 %.1fs" % next_wave, 1082, 17, 11, GameData.COL_MUTED)
+	var next_wave_no: int = GameData.base_wave_number(t_now) + 1
+	_text("第%d波 %.1fs" % [next_wave_no, next_wave], 1082, 17, 11, GameData.COL_MUTED)
 	var wbar := Rect2(1082, 23, 96, 5)
 	draw_rect(wbar, Color("#0b1020"))
 	var wfrac: float = clampf(1.0 - next_wave / maxf(1.0, wave_interval), 0.0, 1.0)
@@ -2293,6 +2317,8 @@ func _draw_monster_cards() -> void:
 	if p == null:
 		return
 	var human_alive: bool = p.alive and str(sim.state.status) == "running"
+	var lock_left: float = sim.summon_lock_remaining()
+	var locked: bool = human_alive and lock_left > 1e-6
 	var team: Color = GameData.faction_color(_human_id())
 	for i in range(p.monster_cards.size()):
 		var mtype: String = str(p.monster_cards[i])
@@ -2302,8 +2328,8 @@ func _draw_monster_cards() -> void:
 		var cnt: int = GameData.monster_count(mtype)
 		var tier: String = GameData.monster_tier(mtype)
 		var tcol: Color = GameData.tier_color(tier)
-		var afford: bool = human_alive and p.gold >= total
-		var hovered: bool = human_alive and rect.has_point(hover_pos)
+		var afford: bool = human_alive and not locked and p.gold >= total
+		var hovered: bool = human_alive and not locked and rect.has_point(hover_pos)
 		var fill: Color = GameData.COL_PANEL_LIGHT if hovered else GameData.COL_PANEL
 		fill = fill.lerp(tcol, 0.08)
 		if not afford:
@@ -2321,8 +2347,15 @@ func _draw_monster_cards() -> void:
 		_text_center(_fit_text(str(def.get("name", "")), 64.0, 10), cx, rect.position.y + 30, 10, GameData.COL_TEXT)
 		var lv: int = int(p.monster_levels.get(mtype, 1))
 		battle_view.draw_icon(self, Rect2(rect.position.x + 10, rect.position.y + 34, 52, 36), "monster", mtype, lv, team, anim_time)
+		if locked:
+			draw_rect(rect, Color(0.02, 0.03, 0.07, 0.35))
+			var lock_band := Rect2(rect.position.x + 7, rect.position.y + 35, 58, 31)
+			draw_rect(lock_band, Color(0.02, 0.03, 0.07, 0.88))
+			draw_rect(lock_band, Color(GameData.COL_WARN, 0.7), false, 1.0)
+			_text_center("未解鎖", cx, rect.position.y + 48, 11, GameData.COL_WARN)
+			_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, GameData.COL_TEXT)
 		_text_center("%d 金" % total, cx, rect.position.y + 82, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
-		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 94, 9, GameData.COL_GOOD)
+		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 94, 9, GameData.COL_GOOD if not locked else GameData.COL_MUTED)
 		var max_lv: int = GameData.player_max_level(p, "monster", mtype)
 		var plus: Rect2 = _monster_plus_rect(i)
 		var up_cost: int = GameData.monster_upgrade_cost(mtype, lv + 1)
@@ -2342,7 +2375,7 @@ func _draw_monster_cards() -> void:
 func _draw_tutorial() -> void:
 	var texts := [
 		"教學 1／3：撳 Q–Y 揀一張塔卡，再喺你條紅色賽道嘅空格左鍵起塔。A／D、拖曳或者掂邊緣可以左右移動鏡頭。",
-		"教學 2／3：撳 1–6 派怪（每次出卡牌寫明嘅隻數），佢哋會行去順時針下一個營地，同時增加收入。",
+		"教學 2／3：開局 50 秒後撳 1–6 派怪（每次出卡牌寫明嘅隻數），佢哋會行去順時針下一個營地，同時增加收入。",
 		"教學 3／3：左鍵揀塔可以用 U 升級、X 賣塔；F3 熱圖，Space 暫停。準備好就撳「開始」！",
 	]
 	var idx: int = clampi(tutorial_step, 0, 2)

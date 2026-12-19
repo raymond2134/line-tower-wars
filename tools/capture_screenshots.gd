@@ -154,7 +154,8 @@ func _run() -> void:
 						main._human_action({"kind": "upgrade", "tower_id": tw.id})
 	for i in range(1, 4):
 		sim.state.players[i].gold = 2500
-	_step_until(main, 10.0)
+	# 過咗 50 秒派怪鎖先展示派怪
+	_step_until(main, 50.5)
 	human.gold = 6000
 	for mt in human.monster_cards:
 		main._human_action({"kind": "summon", "monster_type": str(mt)})

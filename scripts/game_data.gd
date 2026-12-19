@@ -45,9 +45,16 @@ const SELL_REFUND := 0.5
 const BASE_WAVE_INTERVAL := 30.0
 const BASE_WAVE_FIRST := 10.0
 const BASE_WAVE_COUNT := 10
-const BASE_WAVE_HP_STEP := 180.0
-const BASE_WAVE_HP_MULT := 1.25
+const BASE_WAVE_HP_START := 0.4
+const BASE_WAVE_HP_GROWTH := 1.10
+const BASE_WAVE_ARMOR_EVERY := 4
+const BASE_WAVE_SPEED_GROWTH := 0.01
+const BASE_WAVE_SPEED_CAP := 1.4
+const BASE_WAVE_LEAK_EVERY := 10
+const BASE_WAVE_LEAK_CAP_BONUS := 2
 const BASE_WAVE_BOUNTY_SCALE := 0.5
+const BASE_WAVE_BOUNTY_GROWTH := 1.04
+const SUMMON_LOCK := 50.0
 const SUMMON_STAGGER := 0.18
 const AI_INTERVAL := 2.0
 const SIEGE_INTERVAL := 1.0
@@ -391,6 +398,7 @@ const ACTION_MESSAGES := {
 	"maxLevel": "已達最高等級",
 	"sellLocked": "升級過嘅塔唔可以賣",
 	"notInDeck": "呢張卡唔喺你今局嘅牌組入面",
+	"summonLocked": "開局 50 秒後先可以派怪",
 }
 
 # 快捷鍵（display label + Godot keycode）
@@ -522,9 +530,25 @@ static func is_anti_air(tower_type: String) -> bool:
 	return bool(def.get("anti_air", false))
 
 
-static func base_wave_hp_mult(elapsed: float) -> float:
-	var steps: int = max(0, int(floor(elapsed / BASE_WAVE_HP_STEP)))
-	return pow(BASE_WAVE_HP_MULT, float(steps))
+static func base_wave_number(elapsed: float) -> int:
+	if elapsed < BASE_WAVE_FIRST - 1e-6:
+		return 0
+	return int(floor((elapsed - BASE_WAVE_FIRST) / BASE_WAVE_INTERVAL + 1e-6)) + 1
+
+
+## 基礎波成長曲線（每波）：
+## HP ×1.10／波（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、
+## 移速每波 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%。
+static func base_wave_stats(wave: int) -> Dictionary:
+	var w: int = max(1, wave)
+	return {
+		"wave": w,
+		"hp_mult": BASE_WAVE_HP_START * pow(BASE_WAVE_HP_GROWTH, float(w - 1)),
+		"armor_bonus": int(floor(float(w) / float(BASE_WAVE_ARMOR_EVERY))),
+		"speed_mult": min(BASE_WAVE_SPEED_CAP, 1.0 + BASE_WAVE_SPEED_GROWTH * float(w - 1)),
+		"leak_bonus": min(BASE_WAVE_LEAK_CAP_BONUS, int(floor(float(w - 1) / float(BASE_WAVE_LEAK_EVERY)))),
+		"bounty_scale": BASE_WAVE_BOUNTY_SCALE * pow(BASE_WAVE_BOUNTY_GROWTH, float(w - 1)),
+	}
 
 
 static func player_card_star(owner, kind: String, type: String) -> int:

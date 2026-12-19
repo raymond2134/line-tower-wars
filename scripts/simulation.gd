@@ -40,6 +40,9 @@ class MonsterState extends RefCounted:
 	var poison_until: float = 0.0
 	var poison_dps: float = 0.0
 	var spawn_delay: float = 0.0
+	var armor_bonus: int = 0
+	var speed_mult: float = 1.0
+	var leak_bonus: int = 0
 
 class PlayerState extends RefCounted:
 	var id: String = ""
@@ -546,7 +549,13 @@ func _action_sell(player: PlayerState, action: Dictionary) -> Dictionary:
 	return {"ok": true}
 
 
+func summon_lock_remaining() -> float:
+	return maxf(0.0, float(GameData.SUMMON_LOCK) - float(state.t))
+
+
 func _action_summon(player: PlayerState, action: Dictionary) -> Dictionary:
+	if state.t < float(GameData.SUMMON_LOCK) - 1e-6:
+		return _fail("summonLocked")
 	var monster_type: String = str(action.get("monster_type", ""))
 	if not player.monster_cards.has(monster_type):
 		return _fail("notInDeck")
@@ -652,6 +661,9 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	m.poison_until = 0.0
 	m.poison_dps = 0.0
 	m.spawn_delay = max(0.0, float(options.get("spawn_delay", 0.0)))
+	m.armor_bonus = int(options.get("armor_bonus", 0))
+	m.speed_mult = max(0.01, float(options.get("speed_mult", 1.0)))
+	m.leak_bonus = max(0, int(options.get("leak_bonus", 0)))
 	state.monsters.append(m)
 	return m
 
@@ -683,7 +695,7 @@ func _update_income() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 系統：基礎波（每 30 秒、每賽道 10 隻；HP 每 3 分鐘 ×1.25）
+# 系統：基礎波（每 30 秒、每賽道 10 隻；屬性跟波數成長曲線）
 # ---------------------------------------------------------------------------
 func _update_base_wave() -> void:
 	var guard: int = 0
@@ -691,7 +703,8 @@ func _update_base_wave() -> void:
 		guard += 1
 		var wave_time: float = state.next_base_wave_at
 		state.next_base_wave_at = wave_time + GameData.BASE_WAVE_INTERVAL
-		var hp_mult: float = GameData.base_wave_hp_mult(wave_time)
+		var wave: int = max(1, GameData.base_wave_number(wave_time))
+		var stats: Dictionary = GameData.base_wave_stats(wave)
 		for lane in state.lanes:
 			var owner: PlayerState = _player_by_index(lane.index)
 			if owner == null or not owner.alive:
@@ -701,13 +714,21 @@ func _update_base_wave() -> void:
 				continue
 			for i in range(GameData.BASE_WAVE_COUNT):
 				spawn_monster(owner.id, target, "grunt", {
-					"bounty_scale": GameData.BASE_WAVE_BOUNTY_SCALE,
-					"level": 1, "star": 1, "hp_mult": hp_mult,
+					"bounty_scale": float(stats["bounty_scale"]),
+					"level": 1, "star": 1, "hp_mult": float(stats["hp_mult"]),
+					"armor_bonus": int(stats["armor_bonus"]),
+					"speed_mult": float(stats["speed_mult"]),
+					"leak_bonus": int(stats["leak_bonus"]),
 					"spawn_delay": float(i) * 0.08,
 				})
 			_emit({
 				"event": "baseWave", "from": owner.id, "lane": target,
-				"count": GameData.BASE_WAVE_COUNT, "hp_mult": hp_mult,
+				"count": GameData.BASE_WAVE_COUNT, "wave": wave,
+				"hp_mult": float(stats["hp_mult"]),
+				"armor_bonus": int(stats["armor_bonus"]),
+				"speed_mult": float(stats["speed_mult"]),
+				"leak_bonus": int(stats["leak_bonus"]),
+				"bounty_scale": float(stats["bounty_scale"]),
 			})
 
 
@@ -782,7 +803,7 @@ func _leave_lane(monster: MonsterState) -> void:
 	var victim: PlayerState = _player_by_index(from_lane)
 	var damage: int = 0
 	if victim != null and victim.alive:
-		damage = int(def["leak_damage"])
+		damage = int(def["leak_damage"]) + monster.leak_bonus
 		victim.hp = max(0.0, victim.hp - float(damage))
 		_emit({
 			"event": "leak", "victim": victim.id, "damage": damage,
@@ -843,7 +864,7 @@ func _update_movement(dt: float) -> void:
 			monster.target_tower_id = -1
 
 		var slowed: bool = state.t < monster.slow_until and not traits.has("unslowable")
-		var speed: float = GameData.monster_speed_of(monster.type, monster.level) * (1.0 - monster.slow_pct if slowed else 1.0)
+		var speed: float = GameData.monster_speed_of(monster.type, monster.level) * monster.speed_mult * (1.0 - monster.slow_pct if slowed else 1.0)
 
 		if def.has("berserk") and monster.hp <= monster.max_hp * float(def["berserk"]["hp_pct"]):
 			speed *= 1.0 + float(def["berserk"]["speed_pct"])
@@ -944,7 +965,7 @@ func _reveal_targets() -> void:
 
 
 func _effective_armor(monster: MonsterState) -> float:
-	var armor: float = GameData.monster_armor_of(monster.type, monster.level)
+	var armor: float = GameData.monster_armor_of(monster.type, monster.level) + float(monster.armor_bonus)
 	if GameData.is_flying(monster.type):
 		return armor
 	var shred: float = 0.0

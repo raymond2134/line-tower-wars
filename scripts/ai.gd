@@ -98,8 +98,9 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 
 	var min_towers: int = 3 if difficulty == "easy" else (5 if difficulty == "normal" else 6)
 	var defending: bool = mine.size() < min_towers
+	var summon_unlocked: bool = state.t >= float(GameData.SUMMON_LOCK) - 1e-6
 
-	if burst and not defending:
+	if burst and not defending and summon_unlocked:
 		var fallback_lane: int = match.target_lane_index(player_id)
 		var fallback_player: Simulation.PlayerState = null
 		if fallback_lane >= 0 and fallback_lane < state.players.size():

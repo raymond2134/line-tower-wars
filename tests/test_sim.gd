@@ -15,12 +15,15 @@ func _initialize() -> void:
 	_test_upgrade_and_sell()
 	_test_income_and_vault()
 	_test_summon()
+	_test_summon_lock()
 	_test_movement_leak_siege()
 	_test_combat_basics()
 	_test_targeting_aoe_specials()
 	_test_monster_abilities()
 	_test_elimination()
 	_test_base_wave()
+	_test_base_wave_growth()
+	_test_base_wave_calibration()
 	_test_time_limit_ranking()
 	_test_determinism()
 	_test_full_ai_match()
@@ -477,6 +480,9 @@ func _test_income_and_vault() -> void:
 	# 召喚加收入（一次過加，唔係每隻計）
 	var s4 := _new_sim(24)
 	var p4 = s4.state.players[0]
+	s4.state.t = GameData.SUMMON_LOCK
+	s4.state.next_income_at = 70.0
+	s4.state.next_base_wave_at = 9999.0
 	_check(s4.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"}).get("ok", false), "summon grunt ok")
 	_check(p4.income == 16, "summon grunt income +4 once (got %d)" % p4.income)
 	_check(p4.gold == 100, "grunt total cost 50 (gold=%d)" % p4.gold)
@@ -505,6 +511,9 @@ func _test_income_and_vault() -> void:
 func _test_summon() -> void:
 	var s := _new_sim(30)
 	var p = s.state.players[0]
+	s.state.t = GameData.SUMMON_LOCK
+	s.state.next_income_at = 9999.0
+	s.state.next_base_wave_at = 9999.0
 	var r: Dictionary = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
 	var events: Array = s.drain_events()
 	_check(r.get("ok", false), "summon default ok")
@@ -611,6 +620,9 @@ func _test_summon() -> void:
 	# 怪獸升級：升級費 = 總價 × 1.5 / 2.2 / 3.0
 	var s2 := _new_sim(31)
 	var p2 = s2.state.players[0]
+	s2.state.t = GameData.SUMMON_LOCK
+	s2.state.next_income_at = 9999.0
+	s2.state.next_base_wave_at = 9999.0
 	var r2: Dictionary = s2.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
 	var ev4: Array = s2.drain_events()
 	_check(r2.get("ok", false), "upgradeMonster ok")
@@ -640,6 +652,9 @@ func _test_summon() -> void:
 	# 3★ 怪獸可以升到 Lv4，升級費 ×3.0
 	var s3 := _new_sim(32, {"monster_stars": {"grunt": 3}})
 	var p3 = s3.state.players[0]
+	s3.state.t = GameData.SUMMON_LOCK
+	s3.state.next_income_at = 9999.0
+	s3.state.next_base_wave_at = 9999.0
 	p3.gold = 10000
 	for lv in [2, 3, 4]:
 		r2 = s3.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
@@ -666,6 +681,44 @@ func _test_summon() -> void:
 	_check(GameData.chest_weight("grunt") == 45 and GameData.chest_weight("shield") == 27 and GameData.chest_weight("ram") == 16 and GameData.chest_weight("gargoyle") == 9 and GameData.chest_weight("titan") == 3, "tier chest weights 45/27/16/9/3")
 	_check(GameData.chest_weight("arrow") == 25, "tower chest weight 25")
 	_check(GameData.tier_name("wood") == "木" and GameData.tier_name("diamond") == "鑽", "tier names")
+
+
+# ---------------------------------------------------------------------------
+func _test_summon_lock() -> void:
+	var s := _new_sim(33)
+	var p = s.state.players[0]
+	_check(_approx(s.summon_lock_remaining(), float(GameData.SUMMON_LOCK)), "summon lock remaining 50 at t=0 (got %.2f)" % s.summon_lock_remaining())
+	# 0 秒：唔可以派怪，任何嘢都冇變
+	var r: Dictionary = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	_check(not r.get("ok", true) and r.get("reason", "") == "summonLocked", "summon rejected before 50s (reason=%s)" % str(r.get("reason", "")))
+	_check(p.gold == 150 and p.income == 12 and s.state.monsters.is_empty(), "locked summon no gold/income/monster change")
+	_check(s.state.tick == 0, "locked summon does not advance tick")
+	# 49.9 秒仲未解鎖
+	s.state.t = float(GameData.SUMMON_LOCK) - 0.1
+	_check(_approx(s.summon_lock_remaining(), 0.1, 1e-6), "summon lock remaining 0.1 at 49.9s")
+	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	_check(r.get("reason", "") == "summonLocked", "summon rejected at 49.9s")
+	_check(p.gold == 150 and s.state.monsters.is_empty(), "rejected at 49.9s leaves state unchanged")
+	# 升級唔受鎖限制
+	var r_up: Dictionary = s.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
+	_check(r_up.get("ok", false) and int(p.monster_levels["grunt"]) == 2, "upgradeMonster allowed before 50s")
+	# 剛好 50 秒：解鎖
+	s.state.t = float(GameData.SUMMON_LOCK)
+	_check(_approx(s.summon_lock_remaining(), 0.0), "summon lock remaining 0 at 50s")
+	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	s.drain_events()
+	_check(r.get("ok", false), "summon allowed at exactly 50s (reason=%s)" % str(r.get("reason", "")))
+	_check(p.gold == 150 - 75 - 50 and s.state.monsters.size() == 10, "summon at 50s charges 50 and spawns 10 (gold=%d)" % p.gold)
+	# 用 step 由 49.9 行到 50 秒都會解鎖
+	var s2 := _new_sim(34)
+	s2.state.t = float(GameData.SUMMON_LOCK) - 0.05
+	s2.state.next_income_at = 9999.0
+	s2.state.next_base_wave_at = 9999.0
+	_advance(s2, 0.1)
+	_check(s2.state.t >= float(GameData.SUMMON_LOCK), "step crosses 50s (t=%.2f)" % s2.state.t)
+	_check(s2.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"}).get("ok", false), "summon ok after stepping past 50s")
+	s2.drain_events()
+	_check(_approx(s2.summon_lock_remaining(), 0.0), "lock remaining stays 0 after 50s")
 
 
 # ---------------------------------------------------------------------------
@@ -1397,19 +1450,22 @@ func _test_base_wave() -> void:
 		owners[m.lane] = m.owner
 		if m.type != "grunt":
 			types_ok = false
-		if not _approx(m.max_hp, 40.0) or not _approx(m.hp, 40.0):
+		if not _approx(m.max_hp, 16.0) or not _approx(m.hp, 16.0):
 			hp_ok = false
 		if not _approx(m.bounty_scale, 0.5):
 			bounty_ok = false
+		if m.armor_bonus != 0 or not _approx(m.speed_mult, 1.0) or m.leak_bonus != 0:
+			hp_ok = false
 	_check(types_ok, "base wave monsters are grunts")
-	_check(hp_ok, "base wave grunt hp 40 at t<180")
-	_check(bounty_ok, "base wave grunt bounty scale 0.5")
+	_check(hp_ok, "wave 1 base grunt hp 16, armor 0, speed x1.0, leak +0")
+	_check(bounty_ok, "wave 1 base grunt bounty scale 0.5")
 	_check(per_lane == [10, 10, 10, 10], "10 per lane (got %s)" % str(per_lane))
 	_check(owners.get(0, "") == "amber" and owners.get(1, "") == "crimson" and owners.get(2, "") == "azure" and owners.get(3, "") == "verdant", "base wave owner is upstream player (got %s)" % str(owners))
 	var bw: Array = _events_named(events, "baseWave")
 	_check(bw.size() == 4, "4 baseWave events (got %d)" % bw.size())
 	if bw.size() == 4:
-		_check(bw[0].get("from", "") == "crimson" and int(bw[0].get("lane", -1)) == 1 and int(bw[0].get("count", 0)) == 10 and _approx(float(bw[0].get("hp_mult", 0.0)), 1.0), "baseWave event payload")
+		_check(bw[0].get("from", "") == "crimson" and int(bw[0].get("lane", -1)) == 1 and int(bw[0].get("count", 0)) == 10, "baseWave event from/lane/count")
+		_check(int(bw[0].get("wave", 0)) == 1 and _approx(float(bw[0].get("hp_mult", 0.0)), 0.4) and int(bw[0].get("armor_bonus", -1)) == 0 and _approx(float(bw[0].get("speed_mult", 0.0)), 1.0) and int(bw[0].get("leak_bonus", -1)) == 0 and _approx(float(bw[0].get("bounty_scale", 0.0)), 0.5), "baseWave event wave 1 stats")
 	_check(_approx(s.state.next_base_wave_at, 40.0), "next base wave at 40 (got %.1f)" % s.state.next_base_wave_at)
 	# 基礎波賞金減半：3 × 0.5 = 1.5 → round 2
 	var defender_before: int = s.state.players[1].gold
@@ -1431,22 +1487,24 @@ func _test_base_wave() -> void:
 		if m.lane == 3:
 			dead_lane_count += 1
 	_check(dead_lane_count == 0, "no monster on dead lane")
-	# 每 3 分鐘 HP ×1.25
+	# 180 秒 = 第 6 波：HP 0.4×1.1^5、護甲 +1、移速 ×1.05
 	var s3 := _new_sim(112)
 	s3.state.t = 179.9
 	s3.state.next_base_wave_at = 180.0
 	s3.state.next_income_at = 9999.0
-	_advance(s3, 0.2)
+	var ev3: Array = _advance(s3, 0.2)
 	_check(s3.state.monsters.size() == 40, "base wave at 180s spawns 40 (got %d)" % s3.state.monsters.size())
-	var hp180_ok := true
+	var w6: Dictionary = GameData.base_wave_stats(6)
+	var hp6: float = round(40.0 * float(w6["hp_mult"]))
+	var w6_ok := true
 	for m in s3.state.monsters:
-		if not _approx(m.max_hp, 50.0) or not _approx(m.hp, 50.0):
-			hp180_ok = false
-	_check(hp180_ok, "base wave hp x1.25 at 180s -> grunt 50")
-	_check(_approx(GameData.base_wave_hp_mult(0.0), 1.0) and _approx(GameData.base_wave_hp_mult(179.9), 1.0), "hp mult 1 before 180s")
-	_check(_approx(GameData.base_wave_hp_mult(180.0), 1.25) and _approx(GameData.base_wave_hp_mult(359.9), 1.25), "hp mult 1.25 from 180s")
-	_check(_approx(GameData.base_wave_hp_mult(360.0), 1.25 * 1.25), "hp mult 1.5625 from 360s")
-	_check(_approx(GameData.base_wave_hp_mult(900.0), pow(1.25, 5.0)), "hp mult at 15min")
+		if not _approx(m.max_hp, hp6) or not _approx(m.hp, hp6):
+			w6_ok = false
+		if m.armor_bonus != 1 or not _approx(m.speed_mult, 1.05) or m.leak_bonus != 0:
+			w6_ok = false
+	_check(w6_ok, "wave 6 at 180s: hp %.0f, armor +1, speed x1.05" % hp6)
+	var bw6: Array = _events_named(ev3, "baseWave")
+	_check(bw6.size() == 4 and int(bw6[0].get("wave", 0)) == 6 and int(bw6[0].get("armor_bonus", 0)) == 1, "180s baseWave event is wave 6 with armor bonus")
 	# 第二波喺 40 秒；第一波已漏怪傳送，仍然存在
 	var s4 := _new_sim(113)
 	_advance(s4, 40.5)
@@ -1454,6 +1512,125 @@ func _test_base_wave() -> void:
 	for i in range(4):
 		_check(_approx(s4.state.players[i].hp, 90.0), "first base wave leaked 10 grunts -> -10 hp player %d (hp=%.1f)" % [i, s4.state.players[i].hp])
 	_check(_approx(s4.state.next_base_wave_at, 70.0), "next base wave at 70 (got %.1f)" % s4.state.next_base_wave_at)
+
+
+# ---------------------------------------------------------------------------
+func _test_base_wave_growth() -> void:
+	# 波數對應時間：10s 第 1 波、每 30 秒一波
+	_check(GameData.base_wave_number(0.0) == 0 and GameData.base_wave_number(9.999) == 0, "base wave number 0 before 10s")
+	_check(GameData.base_wave_number(10.0) == 1 and GameData.base_wave_number(39.999) == 1, "wave 1 from 10s to <40s")
+	_check(GameData.base_wave_number(40.0) == 2 and GameData.base_wave_number(70.0) == 3, "wave 2 at 40s, wave 3 at 70s")
+	_check(GameData.base_wave_number(880.0) == 30 and GameData.base_wave_number(900.0) == 30, "wave 30 at 880s / 15min")
+	# 頭三波：3 座基礎箭塔可清（數值）
+	var w1: Dictionary = GameData.base_wave_stats(1)
+	var w2: Dictionary = GameData.base_wave_stats(2)
+	var w3: Dictionary = GameData.base_wave_stats(3)
+	_check(_approx(float(w1["hp_mult"]), 0.4) and round(40.0 * float(w1["hp_mult"])) == 16.0, "wave 1 hp mult 0.4 -> grunt 16 hp")
+	_check(_approx(float(w2["hp_mult"]), 0.44) and round(40.0 * float(w2["hp_mult"])) == 18.0, "wave 2 hp mult 0.44 -> grunt 18 hp")
+	_check(_approx(float(w3["hp_mult"]), 0.484) and round(40.0 * float(w3["hp_mult"])) == 19.0, "wave 3 hp mult 0.484 -> grunt 19 hp")
+	_check(_approx(float(w1["speed_mult"]), 1.0) and _approx(float(w2["speed_mult"]), 1.01) and _approx(float(w3["speed_mult"]), 1.02), "wave 1-3 speed x1.00/1.01/1.02")
+	_check(int(w1["armor_bonus"]) == 0 and int(w2["armor_bonus"]) == 0 and int(w3["armor_bonus"]) == 0, "wave 1-3 no armor bonus")
+	_check(int(w1["leak_bonus"]) == 0 and int(w2["leak_bonus"]) == 0 and int(w3["leak_bonus"]) == 0, "wave 1-3 no leak bonus")
+	_check(_approx(float(w1["bounty_scale"]), 0.5) and _approx(float(w2["bounty_scale"]), 0.52) and _approx(float(w3["bounty_scale"]), 0.5408), "wave 1-3 bounty scale 0.5/0.52/0.5408")
+	# 成長曲線：HP ×1.10／波
+	_check(_approx(float(GameData.base_wave_stats(4)["hp_mult"]), 0.4 * pow(1.10, 3.0), 1e-9), "wave 4 hp mult continues x1.10/wave")
+	_check(_approx(float(GameData.base_wave_stats(11)["hp_mult"]), 0.4 * pow(1.10, 10.0), 1e-9), "wave 11 hp mult x1.10^10")
+	# 護甲每 4 波 +1（第 4 波開始）
+	_check(int(GameData.base_wave_stats(3)["armor_bonus"]) == 0 and int(GameData.base_wave_stats(4)["armor_bonus"]) == 1, "armor +1 at wave 4")
+	_check(int(GameData.base_wave_stats(8)["armor_bonus"]) == 2 and int(GameData.base_wave_stats(12)["armor_bonus"]) == 3, "armor +1 every 4 waves")
+	_check(int(GameData.base_wave_stats(30)["armor_bonus"]) == 7, "wave 30 armor +7")
+	# 移速每波 +1%，上限 ×1.4
+	_check(_approx(float(GameData.base_wave_stats(30)["speed_mult"]), 1.29, 1e-9), "wave 30 speed x1.29")
+	_check(_approx(float(GameData.base_wave_stats(41)["speed_mult"]), 1.4, 1e-9) and _approx(float(GameData.base_wave_stats(80)["speed_mult"]), 1.4, 1e-9), "speed capped x1.4 at wave 41+")
+	# 漏怪傷害每 10 波 +1，上限 +2
+	_check(int(GameData.base_wave_stats(10)["leak_bonus"]) == 0 and int(GameData.base_wave_stats(11)["leak_bonus"]) == 1, "leak +1 from wave 11")
+	_check(int(GameData.base_wave_stats(20)["leak_bonus"]) == 1 and int(GameData.base_wave_stats(21)["leak_bonus"]) == 2, "leak +2 from wave 21")
+	_check(int(GameData.base_wave_stats(31)["leak_bonus"]) == 2 and int(GameData.base_wave_stats(90)["leak_bonus"]) == 2, "leak bonus capped +2")
+	# 賞金每波 +4%
+	_check(_approx(float(GameData.base_wave_stats(30)["bounty_scale"]), 0.5 * pow(1.04, 29.0), 1e-9), "wave 30 bounty scale 0.5x1.04^29")
+	_check(GameData.base_wave_stats(0)["wave"] == 1, "wave index clamps to >= 1")
+	# 實際生成：第 2 波 40 秒 HP 18、移速 ×1.01；第 3 波 70 秒 HP 19
+	var s := _new_sim(114)
+	s.state.next_income_at = 9999.0
+	_advance(s, 40.05)
+	var hp16 := 0
+	var hp18 := 0
+	var w2_ok := true
+	for m in s.state.monsters:
+		if _approx(m.max_hp, 16.0):
+			hp16 += 1
+		elif _approx(m.max_hp, 18.0):
+			hp18 += 1
+			if not _approx(m.speed_mult, 1.01) or not _approx(m.bounty_scale, 0.52):
+				w2_ok = false
+	_check(hp16 == 40 and hp18 == 40, "at 40s: 40 wave1 (16 hp) + 40 wave2 (18 hp) (got %d/%d)" % [hp16, hp18])
+	_check(w2_ok, "wave 2 spawned with speed x1.01 and bounty scale 0.52")
+	_advance(s, 30.0)
+	var hp19 := 0
+	var w3_ok := true
+	for m in s.state.monsters:
+		if _approx(m.max_hp, 19.0):
+			hp19 += 1
+			if not _approx(m.speed_mult, 1.02) or not _approx(m.bounty_scale, 0.5408):
+				w3_ok = false
+	_check(hp19 == 40, "at 70s: 40 wave3 (19 hp) (got %d)" % hp19)
+	_check(w3_ok, "wave 3 spawned with speed x1.02 and bounty scale 0.5408")
+	# 漏怪傷害加成：第 11 波 grunt 漏 1 + 1 = 2
+	var s2 := _new_sim(115)
+	s2.state.next_income_at = 9999.0
+	s2.state.next_base_wave_at = 9999.0
+	var p0 = s2.state.players[0]
+	p0.hp = 100.0
+	var w11: Dictionary = GameData.base_wave_stats(11)
+	var m11 = s2.spawn_monster_at("amber", 0, "grunt", 25.4, 5.5, {
+		"bounty_scale": w11["bounty_scale"], "hp_mult": w11["hp_mult"], "armor_bonus": w11["armor_bonus"],
+		"speed_mult": w11["speed_mult"], "leak_bonus": w11["leak_bonus"],
+	})
+	s2.drain_events()
+	_advance(s2, 2.0)
+	_check(_approx(p0.hp, 98.0), "wave 11 grunt leaks 1+1=2 damage (hp=%.1f)" % p0.hp)
+
+
+# ---------------------------------------------------------------------------
+func _test_base_wave_calibration() -> void:
+	# 頭三波基礎怪：3 座未升級基礎箭塔（每座 40 金）可以 0 漏怪清晒
+	var s := _new_sim(123, {"randomize_human_deck": true})
+	var p = s.state.players[0]
+	p.tower_cards = ["arrow"]
+	for cell in [[5, 4], [9, 4], [13, 4]]:
+		p.gold = 1000
+		var r: Dictionary = s.apply_action(p.id, {"kind": "build", "tower_type": "arrow", "col": cell[0], "row": cell[1]})
+		_check(r.get("ok", false), "calibration build arrow at (%d,%d)" % [cell[0], cell[1]])
+	s.drain_events()
+	p.gold = 0
+	s.state.next_base_wave_at = 9999.0
+	s.state.next_income_at = 9999.0
+	var leaks := 0
+	for wave in [1, 2, 3]:
+		var stats: Dictionary = GameData.base_wave_stats(wave)
+		for i in range(10):
+			s.spawn_monster("amber", 0, "grunt", {
+				"bounty_scale": stats["bounty_scale"], "level": 1, "star": 1,
+				"hp_mult": stats["hp_mult"], "armor_bonus": stats["armor_bonus"],
+				"speed_mult": stats["speed_mult"], "leak_bonus": stats["leak_bonus"],
+				"spawn_delay": float(i) * 0.08,
+			})
+		var t0: float = s.state.t
+		var guard := 0
+		var alive_on_lane := 10
+		while s.state.t - t0 < 25.0 and alive_on_lane > 0:
+			s.step()
+			guard += 1
+			for ev in s.drain_events():
+				if str(ev.get("event", "")) == "leak" and str(ev.get("victim", "")) == "crimson":
+					leaks += 1
+			alive_on_lane = 0
+			for m in s.state.monsters:
+				if m.alive and m.lane == 0 and m.owner == "amber":
+					alive_on_lane += 1
+		_check(alive_on_lane == 0, "calibration wave %d cleared by 3 arrows within 25s (clear %.2fs)" % [wave, s.state.t - t0])
+		_check(leaks == 0, "calibration wave %d has 0 leaks on 3 arrows (leaks=%d)" % [wave, leaks])
+	_check(_approx(p.hp, 100.0), "calibration 3 arrows keep player at full hp (hp=%.1f)" % p.hp)
 
 
 # ---------------------------------------------------------------------------

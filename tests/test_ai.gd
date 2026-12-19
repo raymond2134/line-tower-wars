@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_guard_conditions()
 	_test_normal_early_build()
 	_test_defending_and_summons()
+	_test_summon_lock_gate()
 	_test_hard_targeting()
 	_test_hard_counters()
 	_test_easy_rules()
@@ -242,6 +243,7 @@ func _test_defending_and_summons() -> void:
 	# 起夠 5 座之後：burst + 招怪
 	p.gold = 200
 	p.aggression = 1.0
+	s.state.t = GameData.SUMMON_LOCK
 	s.state.next_income_at = s.state.t + 1.0
 	s.state.tick = 0
 	var a3: Array = GameAI.decide(s, "azure", "normal")
@@ -283,6 +285,65 @@ func _test_defending_and_summons() -> void:
 	_check(_count_kind(a5, "summon") == 0 and _count_kind(a5, "upgradeMonster") == 0, "4 towers (<5) defending -> no summons/upgrade")
 
 
+func _test_summon_lock_gate() -> void:
+	# 開局 50 秒前 AI 唔派怪（但仍然可以升局內等級）
+	var s := _new_sim(97)
+	var p := _setup_ai(s, 1, 300)
+	for i in range(5):
+		_check(_place(s, 1, "arrow", 3 + i, 0), "place lock-test arrow %d" % i)
+	p.gold = 300
+	p.aggression = 1.0
+	s.state.tick = 0
+	s.state.next_income_at = s.state.t + 1.0
+	var a0: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a0, "summon") == 0, "AI no summon at t=0 (lock)")
+	_check(_count_kind(a0, "upgradeMonster") == 1, "AI still upgrades monster during lock")
+	# 49.9 秒：仲鎖住
+	s.state.t = float(GameData.SUMMON_LOCK) - 0.1
+	s.state.next_income_at = s.state.t + 1.0
+	var a1: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a1, "summon") == 0, "AI no summon at 49.9s")
+	# 試 apply 一個 summon 都會俾 sim 拒絕
+	var r_bad: Dictionary = s.apply_action("azure", {"kind": "summon", "monster_type": "grunt"})
+	_check(not r_bad.get("ok", true) and r_bad.get("reason", "") == "summonLocked", "apply summon before 50s -> summonLocked")
+	s.drain_events()
+	# 剛好 50 秒：解鎖，AI 派怪兼全部 apply 成功
+	s.state.t = float(GameData.SUMMON_LOCK)
+	s.state.tick = 0
+	s.state.next_income_at = s.state.t + 1.0
+	var a2: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(a2, "summon") > 0, "AI summons at exactly 50s (got %s)" % str(_kinds(a2)))
+	var fails: int = 0
+	for a in a2:
+		if not s.apply_action("azure", a).get("ok", false):
+			fails += 1
+	s.drain_events()
+	_check(fails == 0, "AI post-unlock actions all apply (fails=%d)" % fails)
+	# easy 同 hard 都一樣受 50 秒鎖限制
+	var se := _new_sim(98)
+	var pe := _setup_ai(se, 3, 500)
+	for i in range(4):
+		_check(_place(se, 3, "arrow", 3 + i, 0), "place easy lock-test arrow %d" % i)
+	pe.gold = 500
+	pe.aggression = 1.0
+	se.state.next_income_at = se.state.t + 100.0
+	_check(_count_kind(GameAI.decide(se, "amber", "easy"), "summon") == 0, "easy AI no summon at t=0")
+	se.state.t = float(GameData.SUMMON_LOCK)
+	se.state.next_income_at = se.state.t + 100.0
+	_check(_count_kind(GameAI.decide(se, "amber", "easy"), "summon") > 0, "easy AI summons after 50s")
+	var sh := _new_sim(99)
+	var ph := _setup_ai(sh, 2, 500)
+	for i in range(8):
+		_check(_place(sh, 2, "arrow", 3 + i, 0), "place hard lock-test arrow %d" % i)
+	ph.gold = 500
+	ph.aggression = 1.0
+	sh.state.next_income_at = sh.state.t + 1.0
+	_check(_count_kind(GameAI.decide(sh, "verdant", "hard"), "summon") == 0, "hard AI no summon at t=0")
+	sh.state.t = float(GameData.SUMMON_LOCK)
+	sh.state.next_income_at = sh.state.t + 1.0
+	_check(_count_kind(GameAI.decide(sh, "verdant", "hard"), "summon") > 0, "hard AI summons after 50s")
+
+
 func _test_hard_targeting() -> void:
 	var s := _new_sim(30)
 	_setup_ai(s, 2, 1000)
@@ -291,12 +352,13 @@ func _test_hard_targeting() -> void:
 	ps[1].hp = 50.0
 	ps[2].hp = 60.0
 	ps[3].hp = 10.0
-	for i in range(6):
+	for i in range(8):
 		_check(_place(s, 2, "arrow", 3 + i, 0), "place verdant arrow %d" % i)
 	# gold 500 for summons etc. (place reset gold to 0)
 	var p: Simulation.PlayerState = ps[2]
 	p.gold = 500
 	p.aggression = 1.0
+	s.state.t = GameData.SUMMON_LOCK
 	s.state.next_income_at = s.state.t + 1.0
 	s.state.tick = 0
 	var actions: Array = GameAI.decide(s, "verdant", "hard")
@@ -414,6 +476,7 @@ func _test_easy_rules() -> void:
 	_check(_count_kind(actions, "summon") == 0, "easy defending (0<3) -> no summon")
 	# 4 座塔之後 easy 唔防守、永遠 burst、只出最便宜、上限 4 隻、冇 target、唔升級
 	p.gold = 1000
+	s.state.t = GameData.SUMMON_LOCK
 	s.state.next_income_at = s.state.t + 100.0
 	s.state.tick = 0
 	var a2: Array = GameAI.decide(s, "amber", "easy")
@@ -538,6 +601,7 @@ func _test_upgrade_branch() -> void:
 	for i in range(5):
 		_check(_place(s3, 3, "arrow", 3 + i, 0), "place easy arrow %d" % i)
 	p3.gold = 500
+	s3.state.t = GameData.SUMMON_LOCK
 	s3.state.next_income_at = s3.state.t + 100.0
 	var a5: Array = GameAI.decide(s3, "amber", "easy")
 	_check(_count_kind(a5, "upgrade") == 0 and _count_kind(a5, "upgradeMonster") == 0, "easy never upgrades")
@@ -561,6 +625,7 @@ func _test_fast_income_cadence() -> void:
 		_check(_place(s, 1, "arrow", 3 + i, 0), "place fast-income arrow %d" % i)
 	p.gold = 300
 	p.aggression = 1.0
+	s.state.t = GameData.SUMMON_LOCK
 	s.state.tick = 0
 	s.state.fast_income = false
 	s.state.next_income_at = s.state.t + 3.0
@@ -580,6 +645,7 @@ func _test_fast_income_cadence() -> void:
 	for i in range(4):
 		_check(_place(s2, 3, "arrow", 3 + i, 0), "place easy arrow %d" % i)
 	p2.gold = 500
+	s2.state.t = GameData.SUMMON_LOCK
 	s2.state.fast_income = true
 	s2.state.next_income_at = s2.state.t + 100.0
 	var a4: Array = GameAI.decide(s2, "amber", "easy")

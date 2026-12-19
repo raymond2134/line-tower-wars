@@ -313,9 +313,20 @@ func _run() -> void:
 	main.camera_x = 0.0
 	_motion(main, Vector2(800.0, 400.0))
 
-	# --- 派怪（鍵 1）＋升級怪（撳 +） ---
+	# --- 50 秒鎖：開局撳 1 唔會派怪，有提示 ---
+	main.sim.state.t = 0.0
 	human.gold = 500
 	var mtype: String = str(human.monster_cards[0])
+	_key(main, KEY_1)
+	_check(_monster_count(main.sim, "crimson") == 0, "開局 50 秒前撳 1 唔派怪")
+	_check(main.toast_text.contains("50 秒"), "未解鎖有 toast 提示（%s）" % main.toast_text)
+	# 解鎖後先繼續測派怪
+	main.sim.state.t = float(GameData.SUMMON_LOCK)
+	main.sim.state.next_income_at = float(main.sim.state.t) + 9999.0
+	main.sim.state.next_base_wave_at = 9999.0
+	main.summon_unlock_notified = true
+	# --- 派怪（鍵 1）＋升級怪（撳 +） ---
+	human.gold = 500
 	var mcount: int = GameData.monster_count(mtype)
 	var mtotal: int = GameData.monster_total_cost(mtype)
 	var income0: int = int(main.sim.income_per_tick(human))
