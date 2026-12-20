@@ -83,33 +83,62 @@ static func normalize_deck(raw) -> Dictionary:
 
 
 # ---------------------------------------------------------------------------
-# 存檔
+# 存檔（原子寫入：temp → backup → rename；主檔壞／唔見就讀 .bak）
 # ---------------------------------------------------------------------------
-func load_profile() -> void:
-	inventory = create_initial_inventory()
-	deck = normalize_deck(null)
-	tutorial_seen = false
-	muted = false
-	if not FileAccess.file_exists(path):
-		return
-	var file: FileAccess = FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		return
-	var parsed = JSON.parse_string(file.get_as_text())
-	file.close()
-	if not (parsed is Dictionary):
-		return
-	var data: Dictionary = parsed
+func backup_path() -> String:
+	return path + ".bak"
+
+
+func temp_path() -> String:
+	return path + ".tmp"
+
+
+func _apply_profile(data: Dictionary) -> void:
 	inventory = normalize_inventory(data.get("inventory", null))
 	deck = normalize_deck(data.get("deck", null))
 	tutorial_seen = data.get("tutorial_seen", false) == true
 	muted = data.get("muted", false) == true
 
 
-func save_profile() -> void:
+func _load_from(candidate: String) -> bool:
+	if not FileAccess.file_exists(candidate):
+		return false
+	var file: FileAccess = FileAccess.open(candidate, FileAccess.READ)
+	if file == null:
+		return false
+	var text: String = file.get_as_text()
+	file.close()
+	var json := JSON.new()
+	if json.parse(text) != OK:
+		return false
+	var parsed = json.data
+	if not (parsed is Dictionary):
+		return false
+	_apply_profile(parsed)
+	return true
+
+
+func load_profile() -> void:
+	inventory = create_initial_inventory()
+	deck = normalize_deck(null)
+	tutorial_seen = false
+	muted = false
+	# 主檔唔存在／讀唔到／JSON 壞咗 → 試 .bak；再唔得就維持預設值。
+	if _load_from(path):
+		return
+	_load_from(backup_path())
+
+
+## 回傳 true 表示新檔已經成功成為主檔；失敗時主檔（如有）維持不變。
+func save_profile() -> bool:
+	var tmp_path: String = temp_path()
+	var bak_path: String = backup_path()
+	var global_path: String = ProjectSettings.globalize_path(path)
+	var global_tmp: String = ProjectSettings.globalize_path(tmp_path)
+	var global_bak: String = ProjectSettings.globalize_path(bak_path)
 	var base_dir: String = path.get_base_dir()
 	if base_dir != "" and base_dir != "user:/":
-		DirAccess.make_dir_recursive_absolute(base_dir)
+		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(base_dir))
 	var data: Dictionary = {
 		"version": PROFILE_VERSION,
 		"inventory": inventory,
@@ -117,11 +146,32 @@ func save_profile() -> void:
 		"tutorial_seen": tutorial_seen,
 		"muted": muted,
 	}
-	var file: FileAccess = FileAccess.open(path, FileAccess.WRITE)
+	# 1) 先寫完整內容去 .tmp（未掂過主檔）
+	var file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if file == null:
-		return
+		return false
 	file.store_string(JSON.stringify(data, "\t"))
+	file.flush()
+	var write_err: int = file.get_error()
 	file.close()
+	if write_err != OK:
+		DirAccess.remove_absolute(global_tmp)
+		return false
+	# 2) 現有主檔轉做 .bak（舊 .bak 先移走）
+	var had_primary: bool = FileAccess.file_exists(path)
+	if had_primary:
+		if FileAccess.file_exists(bak_path):
+			DirAccess.remove_absolute(global_bak)
+		if DirAccess.rename_absolute(global_path, global_bak) != OK:
+			DirAccess.remove_absolute(global_tmp)
+			return false
+	# 3) .tmp 改名成為新主檔
+	if DirAccess.rename_absolute(global_tmp, global_path) != OK:
+		if had_primary and FileAccess.file_exists(bak_path):
+			DirAccess.rename_absolute(global_bak, global_path)
+		DirAccess.remove_absolute(global_tmp)
+		return false
+	return true
 
 
 # ---------------------------------------------------------------------------

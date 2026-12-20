@@ -4,10 +4,11 @@
 
 你係**紅營**（左下角固定座位），同另外三個 AI 營（藍普通、綠困難、橙簡單）各自守住一條 26 格長嘅賽道。起塔擋怪、派怪去打順時針下一個生還嘅對手；漏怪會扣自己生命（100）但隻怪唔會消失，會喺下一個生還玩家賽道入口傳送再出現（血量等狀態保留）。生命歸零就清走晒賽道上所有塔。**最後生還即贏；打足 15 分鐘就按剩餘血量排名。**
 
-- 版本：`v0.5.0`（v0.4.1 見 tag `v0.4.1`；v0.4.0 見 tag `v0.4.0`；v0.3 舊數值玩法見 commit `79dd312`；v0.2 雙防線玩法見 tag `v0.2.0`）
+- 版本：`v0.6.0`（v0.5.0 見 tag `v0.5.0`；v0.4.1 見 tag `v0.4.1`；v0.4.0 見 tag `v0.4.0`；v0.3 舊數值玩法見 commit `79dd312`；v0.2 雙防線玩法見 tag `v0.2.0`）
 - 視窗：1600×900。世界 26×10 格 × 72px = 1872×720；鏡頭可水平捲 272px（可視賽道 1600×720）
 - 版面：頂部狀態列高 44、底部控制面板高 136；賽道 1872×720 由 (0, 44) 開始；入口 (0,5)、出口 (25,5)
-- 存檔：`user://profile.json`（牌組、星級／複製、寶箱、教學／音效設定；v1 舊檔自動遷移）
+- 存檔：`user://profile.json`（牌組、星級／複製、寶箱、教學／音效設定；v1 舊檔自動遷移）。原子寫入：先寫 `profile.json.tmp`，成功後舊主檔轉做 `profile.json.bak`，再改名做主檔；主檔缺失或 JSON 壞掉會自動讀 `.bak`，兩份都壞先用預設值。
+- 長遠方向：線上真人對戰，空位／配對由 AI 補上（未實作）；現時版本係單機對三個 AI。
 
 ## 玩法與操作
 
@@ -101,13 +102,17 @@
 
 環形攻擊順序：紅 → 藍 → 綠 → 橙 → 紅；中間有人淘汰就跳去下一個生還者。AI 派怪亦會跟級別用卡（`AI_PLAN`）。
 
+- **AI 起塔選位**：每次決定都會用目前封路狀態重算 BFS 路線，動態揀貼近怪行走路線嘅格（射程覆蓋路徑），亦會直接喺路線上起塔封路、沿垂直路線方向疊成城牆逼怪繞路；難度越高繞路權重越高（簡單只輕微干擾，普通／困難會築成更明顯嘅繞路牆）。選位再按塔種調整：箭塔／砲塔／電塔／雙管塔貼路覆蓋，狙擊塔同金庫塔優先離路位置，增幅塔同破甲塔優先貼近其他塔，火焰塔偏近距離覆蓋，冰塔／毒塔兼顧路徑覆蓋。
+- **AI 預算**：每個決策週期共用剩餘金幣（先計派怪、再起塔／升級），唔會再嘗試唔夠錢嘅升級動作；`test_sim.gd` 全場 AI 動作失敗數 = 0。
+- **AI 決策耗時**：`GameAI.decide()` 平均約 0.4ms、p95 約 5ms、最大約 23ms（每個 AI 每 2 秒決定一次），用 `tools/balance_sim.gd` 量度。
+
 ### 卡牌收藏／升星
 
 - 完成一場（贏、輸、被淘汰、時間到）送寶箱 ×1；每箱抽 3 張（未滿 3★ 嘅卡池），按五級權重 木 45／銅 27／銀 16／金 9／鑽 3 抽，每張複製 +1。
 - 複製儲夠就可以升星，所需複製數跟級別：木／銅 2★ 10、3★ 20；銀 8／16；金 6／12；鑽 4／8（扣複製）。
 - 星級永久加成：數值 ×1.0／×1.15／×1.3；3★ 卡局內最高等級由 Lv3 提升到 Lv4。
 - 收藏頁可按級別篩選（全部／木／銅／銀／金／鑽）；星級同牌組全程同收藏同步。
-- **卡片詳情彈窗**：撳卡片本體打開（撳星級帶仍然直接升星）。版面由上至下：置中大型塔／怪獸視覺圖（跟卡片顏色聚光舞台）→ 屬性 2×3 格（塔：造價／生命／傷害／間隔／射程／對空；怪：生命／護甲／移速／賞金／漏怪傷害／收入）→ 特性（怪獸被動 + 描述；塔用 `tower_tip`）→ 近底部卡片進度：1★→2★→3★ 里程碑所需複製數、複製進度條、升星加成同升星掣。
+- **卡片詳情彈窗**：撳卡片本體打開（撳星級帶仍然直接升星）。緊湊 464×620 版面：標題列（類型徽章、名稱、星級、副標題顯示局內 Lv1 造塔／放怪金額）→ 置中視覺舞台（格紋、聚光、地板）→ 屬性 2×3 格（首格金色突出「局內1級造塔／放怪」實際局內金額；塔：金額／生命／傷害／間隔／射程／對空；怪：金額／生命／護甲／移速／賞金／漏怪傷害）→ 特性（怪獸被動 + 描述；塔用 `tower_tip`）→ 底部卡片進度：1★→2★→3★ 里程碑所需複製數、複製進度條、升星加成同升星掣。
 - 彈窗操作：**←／→（A／D）** 切換上一張／下一張卡、**U** 升星、**Esc／Enter／Space** 或右上角 **×** 或撳背景閂窗。
 - 舊 v0.3 存檔（v1）自動遷移：舊 12 種怪保留星級同複製數，新 8 種怪由 1★ 開始；塔收藏不變。
 
@@ -123,18 +128,40 @@ godot --headless --path . --import
 godot --path .
 
 # 邏輯測試
-godot --headless --path . --script res://tests/test_sim.gd    # 665 checks
-godot --headless --path . --script res://tests/test_ai.gd     # 272 checks
-godot --headless --path . --script res://tests/test_meta.gd   # 227 checks
-godot --headless --path . --script res://tests/test_ui.gd     # 166 checks（UI flow smoke）
+godot --headless --path . --script res://tests/test_sim.gd    # 715 checks
+godot --headless --path . --script res://tests/test_ai.gd     # 414 checks
+godot --headless --path . --script res://tests/test_meta.gd   # 252 checks
+godot --headless --path . --script res://tests/test_ui.gd     # 473 checks（UI flow smoke）
 ```
+
+### 平衡量測（`tools/balance_sim.gd`）
+
+多 seed headless 批次跑完整對局，量度座位／難度勝率、淘汰 vs 時間到比例、對局長度、最終 HP、收入／漏怪／起塔／升級／拆塔、平均路徑長度、AI 決策延遲，同 stalemate／snowball 指標。
+
+```bash
+# 預設：5 場、seed 1000..1004、座位 normal,normal,hard,easy、紅營隨機牌組
+godot --headless --path . --script res://tools/balance_sim.gd
+
+# 20 場 + CSV（每場一行，方便自己分析）
+godot --headless --path . --script res://tools/balance_sim.gd -- \
+  --seeds=20 --start-seed=1000 --seats=normal,normal,hard,easy \
+  --human-deck=random --csv=build/balance.csv
+```
+
+- 選項：`--seeds=N`（預設 5）、`--start-seed=N`（預設 1000）、`--seats=a,b,c,d`（`easy`／`normal`／`hard`，預設 `normal,normal,hard,easy`）、`--human-deck=random|default`（預設 `random`）、`--csv=PATH`、`--quiet`、`--strict`（任何 warning 都當 fail，exit 1）、`--help`。
+- 結構性失敗（對局未打完、hit tick cap、超過時限、AI 動作失敗、CSV 寫入失敗）一律 exit 1；正常完場但超門檻只會出 warning（`--strict` 才 exit 1）。
+- 驗收門檻（warning）：時間到佔比 ≥50%；完全冇淘汰佔比 ≥30%；單一座位勝率 ≥65%；平均首次淘汰 ≤120 秒；勝者平均最終 HP ≥60；難度倒掛（簡單勝率比普通高 >8 個百分點，或普通比困難高 >8 個百分點）；`decide()` 平均 ≥5ms／p95 ≥15ms／最大 ≥50ms。
+- `decide()` 延遲係逐次 `GameAI.decide()` 用 `Time.get_ticks_usec()` 量度；CSV 有 113 欄（seed、結果、HP、延遲同每座位經濟／防守／路徑數據）。
+
+- 20-seed 基準（`--seeds=20 --start-seed=1000`，紅營隨機牌組，v0.5.0 數值、v0.6.0 未改平衡；單 process 約 7.5 分鐘）：20 場全部 `lastStanding`，平均 493.8 秒（328.8–656.8），首次淘汰平均 360.6 秒，平均最終生還 1.00 人，勝者平均最終 HP 62.0。座位勝率：紅（普通）10%、藍（普通）15%、綠（困難）65%、橙（簡單）10%（困難 65% vs 普通 12.5%，冇難度倒掛但困難明顯偏強）。AI 決策 17,657 次：平均 0.38ms、p95 1.25ms、最大 27.54ms；AI 動作失敗 0。警告 2 個：[snowball] 綠營（困難）勝率 65% ≥ 65%、[snowball] 勝者平均最終 HP 62.0 ≥ 60。
 
 主要檔案：
 
 - `scripts/game_data.gd` — 唯一數值來源（版面、經濟、12 塔、五級 20 怪、卡牌星級、寶箱權重、AI 模板）。
 - `scripts/simulation.gd` — 模擬核心（BFS、起塔／升級／賣塔、派怪、收入、基礎波、漏怪傳送、淘汰、排名、事件）。
 - `scripts/ai.gd` — 三個難度嘅 AI 決策。
-- `scripts/meta.gd` — `user://profile.json` 存檔（收藏、牌組、寶箱、設定、v1→v2 遷移）。
+- `scripts/meta.gd` — `user://profile.json` 存檔（收藏、牌組、寶箱、設定、v1→v2 遷移；原子寫入＋`.bak` 備份回復）。
+- `tools/balance_sim.gd` — 多 seed headless 平衡批次量測工具（見上「平衡量測」）。
 - `scripts/battle_view.gd` — 賽道、鏡頭偏移同裁剪、塔／20 種怪獸繪圖（含飛行浮空、傳送門／重生特效）、小地圖視窗框、卡牌 icon。
 - `scripts/main.gd` — 全部 UI（主選單、牌組、對戰 HUD、倒數／×2 收入提示、鏡頭操作、結算排名表、收藏篩選、overlay）。
 - `scripts/sfx.gd` — 程序化音效。
@@ -164,3 +191,20 @@ mkdir -p build/windows build/linux
 godot --headless --path . --export-release "Windows Desktop" build/windows/LaneTowerWars.exe
 godot --headless --path . --export-release "Linux" build/linux/LaneTowerWars.x86_64
 ```
+
+### 一鍵本地打包（`tools/release.sh`）
+
+手動觸發嘅一鍵流程：測試 → 截圖 → 匯出 Linux／Windows → zip → SHA-256 校驗檔，輸出到 `build/release/`。
+
+```bash
+# 全套（需要 DISPLAY 或 xvfb-run；冇顯示器可加 --skip-screenshots）
+GODOT=godot tools/release.sh
+
+# 快速重用現有 binary
+GODOT=godot tools/release.sh --skip-tests --skip-screenshots --skip-export
+```
+
+- 選項：`--version=X.Y.Z`（預設由 README 嘅「版本：`vX.Y.Z`」讀取）、`--output-dir=DIR`（預設 `build/release`）、`--skip-tests`、`--skip-screenshots`、`--skip-export`、`--help`。
+- 產出：`LaneTowerWars-v<版本>-linux.zip`、`LaneTowerWars-v<版本>-windows.zip`、`LaneTowerWars-v<版本>-SHA256SUMS.txt`，測試 log 喺 `logs/`。
+- 冇 `zip` 指令時會自動用 `python3` 內建 `zipfile`；Godot binary 由 `GODOT` 環境變數指定（預設 `godot`）。
+- **只會寫本機檔案**：唔會 commit、push、tag、改版本號或者上載發佈；要出 release 請自己檢查產物後再決定。

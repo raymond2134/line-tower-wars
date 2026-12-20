@@ -1770,7 +1770,6 @@ func _test_full_ai_match() -> void:
 	var ai_timer: float = 0.0
 	var event_counts: Dictionary = {}
 	var action_failures: int = 0
-	var upgrade_gold_failures: int = 0
 	var ticks: int = 0
 	var max_ticks: int = int(GameData.MATCH_TIME_LIMIT * GameData.TICK_RATE) + 60
 	var started_ms: int = Time.get_ticks_msec()
@@ -1791,18 +1790,15 @@ func _test_full_ai_match() -> void:
 				for action in GameAI.decide(s, p.id, diff):
 					var r: Dictionary = s.apply_action(p.id, action)
 					if not r.get("ok", false):
-						# AI 一樣會 append 未必夠錢嘅 upgradeMonster；其餘 action 一定要成功
-						if str(action.get("kind", "")) == "upgradeMonster":
-							upgrade_gold_failures += 1
-						else:
-							action_failures += 1
-							if action_failures <= 10:
-								print("    AI action failed: %s %s -> %s" % [p.id, str(action), str(r)])
+						# 修好 upgradeMonster budget guard 之後，所有 AI action 都應該成功
+						action_failures += 1
+						if action_failures <= 10:
+							print("    AI action failed: %s %s -> %s" % [p.id, str(action), str(r)])
 			for e in s.drain_events():
 				var name2: String = str(e.get("event", ""))
 				event_counts[name2] = int(event_counts.get(name2, 0)) + 1
 	var elapsed_ms: int = Time.get_ticks_msec() - started_ms
-	_check(action_failures == 0, "all AI build/summon actions succeed (%d failures)" % action_failures)
+	_check(action_failures == 0, "all AI actions succeed (%d failures)" % action_failures)
 	_check(s.state.status == "ended", "full AI match ends within 15min (t=%.1f, status=%s)" % [s.state.t, s.state.status])
 	_check(s.state.t <= GameData.MATCH_TIME_LIMIT + 0.1, "match never exceeds time limit (t=%.2f)" % s.state.t)
 	_check(s.state.rank.size() == 4, "final ranking has 4 entries")
@@ -1814,4 +1810,4 @@ func _test_full_ai_match() -> void:
 		_check(s.state.rank.size() > 0 and str(s.state.rank[0]["player"]) == str(winner), "winner is rank 1")
 	for required in ["income", "towerBuilt", "summoned", "kill", "leak", "baseWave", "teleport", "towersCleared", "eliminated", "matchEnd"]:
 		_check(int(event_counts.get(required, 0)) > 0, "event %s occurred (%d)" % [required, int(event_counts.get(required, 0))])
-	print("    full AI match: t=%.1fs winner=%s reason=%s ticks=%d wall=%dms upgrades_skipped=%d events=%s" % [s.state.t, str(s.state.winner), s.state.end_reason, ticks, elapsed_ms, upgrade_gold_failures, str(event_counts)])
+	print("    full AI match: t=%.1fs winner=%s reason=%s ticks=%d wall=%dms action_failures=%d events=%s" % [s.state.t, str(s.state.winner), s.state.end_reason, ticks, elapsed_ms, action_failures, str(event_counts)])

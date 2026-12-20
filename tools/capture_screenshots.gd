@@ -98,10 +98,15 @@ func _human_ok(main) -> bool:
 	return h != null and h.alive
 
 
+func _remove_profile() -> void:
+	for p in [SETTINGS, SETTINGS + ".tmp", SETTINGS + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
 func _run() -> void:
 	var shot_dir: String = _shot_dir()
-	if FileAccess.file_exists(SETTINGS):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
+	_remove_profile()
 	var main = load("res://scripts/main.gd").new()
 	main.profile_path = SETTINGS
 	main.fixed_seed = 20261218
@@ -323,6 +328,5 @@ func _run() -> void:
 
 	main.queue_free()
 	await process_frame
-	if FileAccess.file_exists(SETTINGS):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS))
+	_remove_profile()
 	quit(0)

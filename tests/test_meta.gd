@@ -21,9 +21,12 @@ func _initialize() -> void:
 	_test_deck_setter()
 	_test_settings_and_match_options()
 	_test_nested_dir_save()
+	_test_atomic_save()
+	_test_atomic_save_failures()
 	for f in _files:
-		if FileAccess.file_exists(f):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+		for candidate in [f, f + ".tmp", f + ".bak"]:
+			if FileAccess.file_exists(candidate):
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
 	if _failures.is_empty():
 		print("ALL TESTS PASSED (%d checks)" % _checks)
 		quit(0)
@@ -46,8 +49,9 @@ func _temp_path(tag: String) -> String:
 	_path_counter += 1
 	var p: String = "user://test_meta_%s_%d.json" % [tag, _path_counter]
 	_files.append(p)
-	if FileAccess.file_exists(p):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	for candidate in [p, p + ".tmp", p + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
 	return p
 
 
@@ -202,6 +206,7 @@ func _test_corrupted_and_bad_files() -> void:
 	m2.save_profile()
 	_check(true, "save to unwritable path doesn't crash")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_meta_dir_that_is_a_dir/profile.json"))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_meta_dir_that_is_a_dir"))
 
 
 func _test_chests_and_star_up() -> void:
@@ -356,7 +361,9 @@ func _test_nested_dir_save() -> void:
 	_check(FileAccess.file_exists(p), "nested dir created and file saved")
 	var m2 := GameMeta.new(p)
 	_check(m2.chests() == 1, "nested file reloaded")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	for candidate in [p, p + ".tmp", p + ".bak"]:
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.get_base_dir()))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
 
@@ -451,3 +458,75 @@ func _test_monster_tiers_and_migration() -> void:
 	var mm2 := GameMeta.new(p)
 	_check(mm2.get_stars("grunt") == 3 and mm2.get_copies("grunt") == 7 and mm2.get_stars("titan") == 1, "migrated profile reloads")
 	_check(mm2.get_deck()["monster_cards"] == ["swarm", "mossling", "bat", "gargoyle", "assassin", "titan"], "migrated new deck reloads")
+
+
+func _test_atomic_save() -> void:
+	var p: String = _temp_path("atomic")
+	var m := GameMeta.new(p)
+	m.add_chests(1)
+	_check(m.save_profile() == true, "atomic: first save returns true")
+	_check(FileAccess.file_exists(p), "atomic: primary exists after first save")
+	_check(not FileAccess.file_exists(p + ".bak"), "atomic: first save creates no backup")
+	_check(not FileAccess.file_exists(p + ".tmp"), "atomic: no leftover .tmp after first save")
+	var first_text: String = _read_text(p)
+	m.add_chests(2)
+	_check(m.save_profile() == true, "atomic: second save returns true")
+	_check(not FileAccess.file_exists(p + ".tmp"), "atomic: no leftover .tmp after second save")
+	_check(FileAccess.file_exists(p + ".bak"), "atomic: second save rotates previous primary to .bak")
+	_check(_read_text(p + ".bak") == first_text, "atomic: .bak holds previous profile content")
+	var cur: Dictionary = JSON.parse_string(_read_text(p))
+	_check(int(cur["inventory"]["chests"]) == 3, "atomic: primary holds new chests 3")
+	_check(GameMeta.new(p + ".bak").chests() == 1, "atomic: .bak parses as previous profile")
+	m.add_chests(1)
+	_check(m.save_profile() == true, "atomic: third save returns true")
+	var bak2: Dictionary = JSON.parse_string(_read_text(p + ".bak"))
+	_check(int(bak2["inventory"]["chests"]) == 3, "atomic: third save rotates .bak to chests 3")
+	_check(GameMeta.new(p).chests() == 4, "atomic: reload primary chests 4")
+	# 主檔壞咗／唔係 dict／唔見 → 用 .bak
+	_write_text(p, "{ broken")
+	var rec := GameMeta.new(p)
+	_check(rec.chests() == 3, "atomic: corrupt primary falls back to .bak (got %d)" % rec.chests())
+	_write_text(p, "[1, 2]")
+	_check(GameMeta.new(p).chests() == 3, "atomic: non-dict primary falls back to .bak")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	_check(GameMeta.new(p).chests() == 3, "atomic: missing primary loads .bak")
+	# 主檔同 .bak 都壞 → 預設值
+	_write_text(p, "not json")
+	_write_text(p + ".bak", "also not json")
+	var rec3 := GameMeta.new(p)
+	_check(rec3.chests() == 0 and rec3.get_stars("arrow") == 1, "atomic: corrupt primary + backup -> defaults")
+	# 主檔正常但 .bak 壞：只用主檔，唔受影響
+	_write_text(p, first_text)
+	_write_text(p + ".bak", "bad backup")
+	_check(GameMeta.new(p).chests() == 1, "atomic: valid primary ignores corrupt .bak")
+
+
+func _test_atomic_save_failures() -> void:
+	# 1) .tmp 開唔到（俾個目錄佔住）→ 失敗、主檔不變、冇新 .bak
+	var p: String = _temp_path("atomic_fail")
+	var m := GameMeta.new(p)
+	m.add_chests(2)
+	_check(m.save_profile() == true, "atomic fail: baseline save")
+	var original: String = _read_text(p)
+	var tmp_dir: String = p + ".tmp"
+	var tmp_abs: String = ProjectSettings.globalize_path(tmp_dir)
+	DirAccess.make_dir_recursive_absolute(tmp_abs)
+	_write_text(tmp_dir + "/blocker", "x")
+	m.add_chests(5)
+	_check(m.save_profile() == false, "atomic fail: returns false when .tmp can't be opened")
+	_check(_read_text(p) == original, "atomic fail: primary unchanged after temp open failure")
+	_check(not FileAccess.file_exists(p + ".bak"), "atomic fail: no backup created on temp failure")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp_dir + "/blocker"))
+	DirAccess.remove_absolute(tmp_abs)
+	# 2) rename 去主檔失敗（主檔路徑係一個非空目錄）→ 清走 .tmp、回 false、目錄不變
+	var pd: String = _temp_path("atomic_dir_primary")
+	var pd_abs: String = ProjectSettings.globalize_path(pd)
+	DirAccess.make_dir_recursive_absolute(pd_abs)
+	_write_text(pd + "/child", "keep")
+	var md := GameMeta.new(pd)
+	md.add_chests(1)
+	_check(md.save_profile() == false, "atomic fail: returns false when primary target is a directory")
+	_check(not FileAccess.file_exists(pd + ".tmp"), "atomic fail: .tmp removed after rename failure")
+	_check(FileAccess.file_exists(pd + "/child"), "atomic fail: directory at primary path untouched")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(pd + "/child"))
+	DirAccess.remove_absolute(pd_abs)

@@ -9,6 +9,13 @@ var checks: int = 0
 const TEST_PROFILE := "user://test_ui_profile.json"
 
 
+func _remove_profile() -> void:
+	# 原子存檔會留 .tmp／.bak；全部清走，否則下一次 run 會由 .bak 回復舊狀態。
+	for p in [TEST_PROFILE, TEST_PROFILE + ".tmp", TEST_PROFILE + ".bak"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
 func _check(cond: bool, msg: String) -> void:
 	checks += 1
 	if not cond:
@@ -85,8 +92,7 @@ func _free_cell(sim, lane: int, start_col: int = 4) -> Vector2i:
 
 
 func _run() -> void:
-	if FileAccess.file_exists(TEST_PROFILE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROFILE))
+	_remove_profile()
 	var main = load("res://scripts/main.gd").new()
 	main.profile_path = TEST_PROFILE
 	main.fixed_seed = 424242
@@ -509,11 +515,29 @@ func _run() -> void:
 	# 所有卡牌資料輔助齊全
 	for any_id in GameData.ALL_CARD_IDS:
 		var aid: String = str(any_id)
-		_check(main._card_detail_stat_tiles(aid).size() == 6, "詳情屬性格 6 格：" + aid)
+		var atiles: Array = main._card_detail_stat_tiles(aid)
+		var asub: String = main._card_detail_subtitle(aid)
+		_check(atiles.size() == 6, "詳情屬性格 6 格：" + aid)
 		_check(main._card_detail_trait_lines(aid).size() >= 1, "詳情有特性行：" + aid)
-		_check(main._card_detail_subtitle(aid) != "", "詳情有副標題：" + aid)
+		_check(asub != "", "詳情有副標題：" + aid)
 		_check(main._card_detail_badge(aid) != "", "詳情有徽章：" + aid)
 		_check(main._card_detail_desc(aid) != "", "詳情有描述：" + aid)
+		var hot_tile: Dictionary = atiles[0]
+		_check(bool(hot_tile.get("hot", false)), "詳情首格突出局內 Lv1 金額：" + aid)
+		if GameData.TOWERS.has(aid):
+			var tcost: int = int(GameData.TOWERS[aid]["cost"])
+			_check(str(hot_tile.get("label", "")) == "局內1級造塔", "塔詳情首格標籤係局內1級造塔：" + aid)
+			_check(str(hot_tile.get("value", "")) == "%d 金" % tcost, "塔詳情首格金額 = 局內 Lv1 造塔費 %d：" % tcost + aid)
+			_check(asub.contains("局內 Lv1 造塔 %d 金" % tcost), "塔副標題有局內 Lv1 造塔金額：" + aid)
+		else:
+			var mcost: int = GameData.monster_total_cost(aid)
+			_check(str(hot_tile.get("label", "")) == "局內1級放怪", "怪詳情首格標籤係局內1級放怪：" + aid)
+			_check(str(hot_tile.get("value", "")) == "%d 金" % mcost, "怪詳情首格金額 = 局內 Lv1 放怪總額 %d：" % mcost + aid)
+			_check(asub.contains("局內 Lv1 放怪") and asub.contains("%d 金" % mcost), "怪副標題有局內 Lv1 放怪金額：" + aid)
+	# 彈窗尺寸經過收細
+	var detail_r: Rect2 = main._collection_detail_rect()
+	_check(detail_r.size.x <= 470.0 and detail_r.size.y <= 640.0, "詳情彈窗已收細 (%dx%d)" % [int(detail_r.size.x), int(detail_r.size.y)])
+	_check(detail_r.position.x > 0.0 and detail_r.position.y > 0.0 and detail_r.end.x < float(GameData.CANVAS_W) and detail_r.end.y < float(GameData.CANVAS_H), "詳情彈窗置中喺畫面內")
 	# 撳卡片本體開詳情（cid 係塔、2★、複製 0）
 	var cidx: int = GameData.ALL_CARD_IDS.find(cid)
 	_click(main, _center(main._collection_card_rect(cidx)))
@@ -603,8 +627,7 @@ func _run() -> void:
 	main2.queue_free()
 	await process_frame
 
-	if FileAccess.file_exists(TEST_PROFILE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PROFILE))
+	_remove_profile()
 	if failures == 0:
 		print("UI SMOKE PASSED (%d checks)" % checks)
 		quit(0)

@@ -19,7 +19,7 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 		return []
 
 	var actions: Array = []
-	var ctx: Dictionary = {"budget": 0, "spent": 0, "used": {}}
+	var ctx: Dictionary = {"budget": 0, "spent": 0, "used": {}, "difficulty": difficulty, "plan_ready": false}
 	for tower in state.towers:
 		if tower.owner == player_id:
 			ctx["used"][tower.col * 100 + tower.row] = true
@@ -90,6 +90,9 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 		break
 
 	var spent_build: int = int(ctx["spent"])
+	## 實際仲剩幾多金（扣埋今次已排隊嘅起塔費），所有升級／招怪都要用佢做上限，
+	## 避免排咗一個 apply_action 會失敗嘅 action。
+	var remaining_gold: int = player.gold - spent_build
 	var tick_left: float = state.next_income_at - state.t
 	var burst_window: float = 2.5 if state.fast_income else 4.0
 	var burst: bool = true if difficulty == "easy" else tick_left <= burst_window
@@ -115,7 +118,8 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 				if p.id == target_id:
 					target_player = p
 					break
-		var gold: int = int(floor(float(player.gold - spent_build) * summon_share))
+		var gold: int = int(floor(float(remaining_gold) * summon_share))
+		var summon_spent: int = 0
 		var count: int = 0
 		while count < call_cap:
 			count += 1
@@ -127,25 +131,29 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			if target_id != "":
 				action["target"] = target_id
 			actions.append(action)
-			gold -= GameData.monster_total_cost(monster_type)
+			var summon_cost: int = GameData.monster_total_cost(monster_type)
+			gold -= summon_cost
+			summon_spent += summon_cost
+		remaining_gold -= summon_spent
 
-	if difficulty != "easy" and not defending and player.gold - spent_build > 120:
+	if difficulty != "easy" and not defending and remaining_gold > 120:
 		for tower in mine:
 			var max_level: int = GameData.player_max_level(player, "tower", tower.type)
 			if tower.level >= max_level:
 				continue
 			var cost: int = GameData.tower_upgrade_cost(GameData.TOWERS[tower.type], tower.level + 1)
-			if cost >= 0 and cost <= 60:
+			if cost >= 0 and cost <= 60 and cost <= remaining_gold:
 				actions.append({"kind": "upgrade", "tower_id": tower.id})
+				remaining_gold -= cost
 				break
 
-	if difficulty != "easy" and not defending and player.gold - spent_build > 80:
+	if difficulty != "easy" and not defending and remaining_gold > 80:
 		if player.monster_cards.size() > 0:
 			var monster_type: String = str(player.monster_cards[0])
 			var level: int = int(player.monster_levels.get(monster_type, 1))
 			var max_level: int = GameData.player_max_level(player, "monster", monster_type)
 			var cost: int = GameData.monster_upgrade_cost(monster_type, level + 1) if level < max_level else -1
-			if cost >= 0 and cost <= 120:
+			if cost >= 0 and cost <= 120 and cost <= remaining_gold:
 				actions.append({"kind": "upgradeMonster", "monster_type": monster_type})
 
 	return actions
@@ -295,16 +303,291 @@ static func _take_cell(match: Simulation, lane: Simulation.LaneState, player_id:
 	return null
 
 
-static func _try_build(match: Simulation, lane: Simulation.LaneState, player_id: String, actions: Array, ctx: Dictionary, primary: Array, fallback: Array, tower_type: String) -> bool:
+static func _try_build(match: Simulation, lane: Simulation.LaneState, player_id: String, actions: Array, ctx: Dictionary, _primary: Array, _fallback: Array, tower_type: String) -> bool:
 	var cost: int = int(GameData.TOWERS[tower_type]["cost"])
 	if int(ctx["budget"]) < cost:
 		return false
-	var cell = _take_cell(match, lane, player_id, ctx["used"], primary, fallback)
+	_ensure_plan_state(match, lane, player_id, ctx)
+	var cell = _best_cell(ctx, tower_type)
 	if cell == null:
 		return false
 	var c: Vector2i = cell
 	actions.append({"kind": "build", "tower_type": tower_type, "col": c.x, "row": c.y})
 	ctx["used"][c.x * 100 + c.y] = true
+	_plan_build(ctx, tower_type, c)
 	ctx["budget"] = int(ctx["budget"]) - cost
 	ctx["spent"] = int(ctx["spent"]) + cost
 	return true
+
+
+# ---------------------------------------------------------------------------
+# 動態選位：貼近怪行走路線，同時用建塔干預路線（拉長／繞路）
+# ---------------------------------------------------------------------------
+static func _ensure_plan_state(match: Simulation, lane: Simulation.LaneState, player_id: String, ctx: Dictionary) -> void:
+	if bool(ctx.get("plan_ready", false)):
+		return
+	var blocked: PackedByteArray = lane.blocked.duplicate()
+	var dist: PackedInt32Array = _ai_distances(blocked)
+	ctx["blocked"] = blocked
+	ctx["dist"] = dist
+	ctx["path"] = _ai_trace(dist)
+	ctx["path_len"] = int(dist[GameData.grid_idx(GameData.ENTRY.x, GameData.ENTRY.y)])
+	ctx["path_set"] = _path_set(ctx["path"])
+	var towers: Array = []
+	for tower in match.state.towers:
+		if tower.owner == player_id:
+			towers.append({"type": tower.type, "col": tower.col, "row": tower.row})
+	ctx["towers"] = towers
+	ctx["plan_ready"] = true
+
+
+static func _plan_build(ctx: Dictionary, tower_type: String, c: Vector2i) -> void:
+	var blocked: PackedByteArray = ctx["blocked"]
+	var idx: int = GameData.grid_idx(c.x, c.y)
+	blocked[idx] = 1
+	ctx["blocked"] = blocked
+	var dist: PackedInt32Array = _ai_distances(blocked)
+	ctx["dist"] = dist
+	var path: Array = _ai_trace(dist)
+	ctx["path"] = path
+	ctx["path_len"] = int(dist[GameData.grid_idx(GameData.ENTRY.x, GameData.ENTRY.y)])
+	ctx["path_set"] = _path_set(path)
+	var towers: Array = ctx["towers"]
+	towers.append({"type": tower_type, "col": c.x, "row": c.y})
+	ctx["towers"] = towers
+
+
+static func _path_set(path: Array) -> Dictionary:
+	var out: Dictionary = {}
+	for cell in path:
+		var c: Vector2i = cell
+		out[GameData.grid_idx(c.x, c.y)] = true
+	return out
+
+
+static func _ai_distances(blocked: PackedByteArray, extra_blocked: int = -1) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(GameData.CELL_COUNT)
+	out.fill(GameData.INF)
+	var start: int = GameData.grid_idx(GameData.EXIT.x, GameData.EXIT.y)
+	if blocked[start] == 1 or start == extra_blocked:
+		return out
+	out[start] = 0
+	var queue := PackedInt32Array()
+	queue.resize(GameData.CELL_COUNT)
+	var head: int = 0
+	var tail: int = 1
+	queue[0] = start
+	while head < tail:
+		var cur: int = queue[head]
+		head += 1
+		var col: int = cur % GameData.COLS
+		var row: int = (cur - col) / GameData.COLS
+		var nd: int = out[cur] + 1
+		if col > 0:
+			var ni: int = cur - 1
+			if ni != extra_blocked and blocked[ni] == 0 and nd < out[ni]:
+				out[ni] = nd
+				queue[tail] = ni
+				tail += 1
+		if col < GameData.COLS - 1:
+			var ni: int = cur + 1
+			if ni != extra_blocked and blocked[ni] == 0 and nd < out[ni]:
+				out[ni] = nd
+				queue[tail] = ni
+				tail += 1
+		if row > 0:
+			var ni: int = cur - GameData.COLS
+			if ni != extra_blocked and blocked[ni] == 0 and nd < out[ni]:
+				out[ni] = nd
+				queue[tail] = ni
+				tail += 1
+		if row < GameData.ROWS - 1:
+			var ni: int = cur + GameData.COLS
+			if ni != extra_blocked and blocked[ni] == 0 and nd < out[ni]:
+				out[ni] = nd
+				queue[tail] = ni
+				tail += 1
+	return out
+
+
+## 同 Simulation.trace_path 一樣：由入口沿遞減距離行去出口（方向次序一致）。
+static func _ai_trace(dist: PackedInt32Array) -> Array:
+	var path: Array = []
+	var start_idx: int = GameData.grid_idx(GameData.ENTRY.x, GameData.ENTRY.y)
+	if dist[start_idx] == GameData.INF:
+		return path
+	var col: int = GameData.ENTRY.x
+	var row: int = GameData.ENTRY.y
+	path.append(Vector2i(col, row))
+	var guard: int = 0
+	while guard < GameData.CELL_COUNT:
+		guard += 1
+		var current: int = dist[GameData.grid_idx(col, row)]
+		if current == 0:
+			break
+		var found: bool = false
+		for d in GameData.DIRS:
+			var dir: Vector2i = d
+			var c: int = col + dir.x
+			var r: int = row + dir.y
+			if c < 0 or c >= GameData.COLS or r < 0 or r >= GameData.ROWS:
+				continue
+			if dist[GameData.grid_idx(c, r)] < current:
+				col = c
+				row = r
+				path.append(Vector2i(col, row))
+				found = true
+				break
+		if not found:
+			break
+	return path
+
+
+static func _placement_weights(difficulty: String) -> Array:
+	# [每格繞路長度加分, 直接封路加分, 相鄰己方塔加分, 垂直路線的相鄰塔（城牆延伸）加分]
+	if difficulty == "easy":
+		return [1.5, 0.6, 0.15, 0.7]
+	if difficulty == "normal":
+		return [4.0, 1.2, 0.35, 2.4]
+	return [7.0, 2.0, 0.5, 4.2]
+
+
+## 每種塔嘅選位取向（乘落難度權重／覆蓋分）：
+## coverage 射程覆蓋路線格數權重、detour 繞路權重、on_path 直接封路權重、
+## off_path 遠離路線（後排安全）加分、adj 相鄰己方塔權重、wall 城牆延伸權重。
+static func _placement_profile(tower_type: String) -> Dictionary:
+	match tower_type:
+		"arrow":
+			# 便宜主力：貼路、築牆、干預路線
+			return {"coverage": 1.0, "detour": 1.0, "on_path": 1.0, "off_path": 0.0, "adj": 1.0, "wall": 1.15}
+		"cannon":
+			# 濺射慢炮：擺覆蓋最多格／彎位，但仍會封路築牆
+			return {"coverage": 1.25, "detour": 0.95, "on_path": 1.0, "off_path": 0.15, "adj": 0.9, "wall": 0.85}
+		"frost":
+			# 減速：覆蓋多格，略微靠後
+			return {"coverage": 1.15, "detour": 1.0, "on_path": 1.0, "off_path": 0.2, "adj": 1.0, "wall": 0.85}
+		"watcher":
+			# 反隱：需要覆蓋長路線，但唔係築牆主力
+			return {"coverage": 1.0, "detour": 0.8, "on_path": 0.8, "off_path": 0.3, "adj": 0.8, "wall": 0.7}
+		"tesla":
+			# 連鎖：彎位／密集路徑
+			return {"coverage": 1.2, "detour": 1.0, "on_path": 0.95, "off_path": 0.2, "adj": 0.9, "wall": 0.8}
+		"venom":
+			# 毒傷：覆蓋多格，可貼路
+			return {"coverage": 1.1, "detour": 1.0, "on_path": 1.0, "off_path": 0.0, "adj": 1.0, "wall": 0.95}
+		"sniper":
+			# 超遠射程：擺後排唔擋路，用射程覆蓋長直線／多彎段
+			return {"coverage": 1.35, "detour": 0.0, "on_path": 0.0, "off_path": 3.5, "adj": 0.8, "wall": 0.25}
+		"flame":
+			# 短射程範圍：要貼近最多路徑格（彎位／繞路中心）
+			return {"coverage": 1.35, "detour": 0.8, "on_path": 0.8, "off_path": 0.4, "adj": 0.8, "wall": 0.55}
+		"amplifier":
+			# 增幅：貼住現有攻擊塔，其次覆蓋路線，唔築牆
+			return {"coverage": 1.0, "detour": 0.4, "on_path": 0.4, "off_path": 0.4, "adj": 1.5, "wall": 0.3}
+		"armorBreaker":
+			# 破甲：覆蓋地面路徑，貼住塔群
+			return {"coverage": 1.25, "detour": 0.8, "on_path": 0.7, "off_path": 0.5, "adj": 1.2, "wall": 0.5}
+		"vault":
+			# 金庫：後排安全位，唔築牆
+			return {"coverage": 0.5, "detour": 0.0, "on_path": 0.0, "off_path": 2.0, "adj": 1.0, "wall": 0.2}
+		"twin":
+			# 雙管：射速快，覆蓋多格
+			return {"coverage": 1.2, "detour": 1.0, "on_path": 0.95, "off_path": 0.2, "adj": 0.9, "wall": 0.8}
+	return {"coverage": 1.0, "detour": 1.0, "on_path": 1.0, "off_path": 0.0, "adj": 1.0, "wall": 1.0}
+
+
+static func _best_cell(ctx: Dictionary, tower_type: String):
+	var blocked: PackedByteArray = ctx["blocked"]
+	var path: Array = ctx["path"]
+	var path_set: Dictionary = ctx["path_set"]
+	var old_len: int = int(ctx["path_len"])
+	var used: Dictionary = ctx["used"]
+	var towers: Array = ctx["towers"]
+	var weights: Array = _placement_weights(str(ctx.get("difficulty", "normal")))
+	var detour_w: float = float(weights[0])
+	var on_path_w: float = float(weights[1])
+	var adj_w: float = float(weights[2])
+	var wall_w: float = float(weights[3])
+	var td: Dictionary = GameData.TOWERS[tower_type]
+	var profile: Dictionary = _placement_profile(tower_type)
+	var cov_w: float = float(profile["coverage"])
+	var detour_mul: float = float(profile["detour"])
+	var on_path_mul: float = float(profile["on_path"])
+	var off_path_bonus: float = float(profile["off_path"])
+	var adj_mul: float = float(profile["adj"])
+	var wall_mul: float = float(profile["wall"])
+	var is_amp: bool = tower_type == "amplifier"
+	var range_f: float = float(td.get("range", 0.0))
+	if is_amp and td.has("buff"):
+		range_f = float(td["buff"].get("radius", range_f))
+	if range_f <= 0.0:
+		range_f = 2.0
+	var r2: float = range_f * range_f
+	var entry_idx: int = GameData.grid_idx(GameData.ENTRY.x, GameData.ENTRY.y)
+	var best = null
+	var best_score: float = -INF
+	for col in range(GameData.COLS):
+		for row in range(GameData.ROWS):
+			if GameData.is_no_build(col, row):
+				continue
+			var idx: int = GameData.grid_idx(col, row)
+			if blocked[idx] == 1 or used.has(col * 100 + row):
+				continue
+			var c := Vector2i(col, row)
+			var on_path: bool = path_set.has(idx)
+			var path_horiz: bool = false
+			if on_path:
+				if col > 0 and path_set.has(GameData.grid_idx(col - 1, row)):
+					path_horiz = true
+				if col < GameData.COLS - 1 and path_set.has(GameData.grid_idx(col + 1, row)):
+					path_horiz = true
+			var detour: int = 0
+			var eval_path: Array = path
+			if on_path:
+				var nd: PackedInt32Array = _ai_distances(blocked, idx)
+				if nd[entry_idx] == GameData.INF:
+					continue
+				detour = int(nd[entry_idx]) - old_len
+				eval_path = _ai_trace(nd)
+			var coverage: int = 0
+			for pcell in eval_path:
+				var pc: Vector2i = pcell
+				var dx: int = col - pc.x
+				var dy: int = row - pc.y
+				if float(dx * dx + dy * dy) <= r2:
+					coverage += 1
+			var buff_count: int = 0
+			var adj: int = 0
+			var wall_adj: int = 0
+			for t in towers:
+				var td_col: int = int(t["col"])
+				var td_row: int = int(t["row"])
+				var adx: int = absi(col - td_col)
+				var ady: int = absi(row - td_row)
+				if adx + ady == 1:
+					if on_path and ((path_horiz and adx == 0) or ((not path_horiz) and ady == 0)):
+						wall_adj += 1
+					else:
+						adj += 1
+				if is_amp and float(adx * adx + ady * ady) <= r2:
+					buff_count += 1
+			var score: float = 0.0
+			if is_amp:
+				if buff_count == 0 and coverage == 0 and wall_adj == 0:
+					continue
+				score = float(buff_count) * 4.0 + float(coverage) * 0.35 * cov_w \
+						+ float(detour) * detour_w * 0.5 * detour_mul
+			else:
+				if coverage == 0:
+					continue
+				score = float(coverage) * cov_w + float(detour) * detour_w * detour_mul
+			if on_path:
+				score += on_path_w * on_path_mul
+			elif off_path_bonus > 0.0:
+				score += off_path_bonus
+			score += float(adj) * adj_w * adj_mul + float(wall_adj) * wall_w * wall_mul
+			if score > best_score + 1e-6:
+				best_score = score
+				best = c
+	return best

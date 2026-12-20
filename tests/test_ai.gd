@@ -21,7 +21,10 @@ func _initialize() -> void:
 	_test_hard_counters()
 	_test_easy_rules()
 	_test_watcher_special()
+	_test_dynamic_placement_interference()
+	_test_type_aware_placement()
 	_test_upgrade_branch()
+	_test_upgrade_budget_guard()
 	_test_fast_income_cadence()
 	_test_take_cell()
 	_test_determinism_and_apply()
@@ -93,6 +96,48 @@ func _count_kind(actions: Array, kind: String) -> int:
 		if str(a.get("kind", "")) == kind:
 			n += 1
 	return n
+
+
+func _path_has_cell(path: Array, cell: Vector2i) -> bool:
+	for c in path:
+		if c == cell:
+			return true
+	return false
+
+
+func _cell_near_path(path: Array, cell: Vector2i, range_f: float) -> bool:
+	var r2: float = range_f * range_f + 1e-6
+	for pcell in path:
+		var pc: Vector2i = pcell
+		var dx: int = cell.x - pc.x
+		var dy: int = cell.y - pc.y
+		if float(dx * dx + dy * dy) <= r2:
+			return true
+	return false
+
+
+func _tower_effective_range(tower_type: String) -> float:
+	var td: Dictionary = GameData.TOWERS[tower_type]
+	var r: float = float(td.get("range", 0.0))
+	if td.has("buff"):
+		r = maxf(r, float(td["buff"].get("radius", 0.0)))
+	return maxf(r, 2.0)
+
+
+func _path_coverage(path: Array, cell: Vector2i, range_f: float) -> int:
+	var r2: float = range_f * range_f + 1e-6
+	var n: int = 0
+	for pcell in path:
+		var pc: Vector2i = pcell
+		var dx: int = cell.x - pc.x
+		var dy: int = cell.y - pc.y
+		if float(dx * dx + dy * dy) <= r2:
+			n += 1
+	return n
+
+
+func _fresh_plan_ctx(difficulty: String = "normal") -> Dictionary:
+	return {"budget": 1000, "spent": 0, "used": {}, "difficulty": difficulty, "plan_ready": false}
 
 
 # ---------------------------------------------------------------------------
@@ -201,18 +246,36 @@ func _test_guard_conditions() -> void:
 func _test_normal_early_build() -> void:
 	var s := _new_sim(7)
 	var p := _setup_ai(s, 1, 150)
+	var initial_len: int = s.path_length(1)
+	var initial_path: Array = s.trace_path(1)
 	var actions: Array = GameAI.decide(s, "azure", "normal")
 	_check(actions.size() == 2, "normal 150 gold builds 2 (got %d)" % actions.size())
 	if actions.size() == 2:
 		_check(actions[0].get("kind", "") == "build" and actions[0].get("tower_type", "") == "arrow", "normal 1st build arrow")
-		_check(actions[0].get("col", -1) == 4 and actions[0].get("row", -1) == 0, "normal arrow at s_fold (4,0) (got %s)" % str(actions[0]))
 		_check(actions[1].get("kind", "") == "build" and actions[1].get("tower_type", "") == "cannon", "normal 2nd build cannon")
-		_check(actions[1].get("col", -1) == 4 and actions[1].get("row", -1) == 1, "normal cannon at s_fold (4,1) (got %s)" % str(actions[1]))
-	# 套用後成功
+		var c0 := Vector2i(int(actions[0].get("col", -1)), int(actions[0].get("row", -1)))
+		var c1 := Vector2i(int(actions[1].get("col", -1)), int(actions[1].get("row", -1)))
+		_check(c0 != c1, "normal two builds pick different cells")
+		_check(_path_has_cell(initial_path, c0), "normal 1st tower placed on walking route (got %s)" % str(c0))
+		_check(GameData.is_no_build(c0.x, c0.y) == false, "normal 1st tower buildable cell (got %s)" % str(c0))
+		_check(s.can_place(s.state.lanes[1], "azure", c1.x, c1.y).get("ok", false), "normal 2nd tower cell legal (got %s)" % str(c1))
+	# 套用後成功，而且路線被干預（拉長）
+	var cur_path: Array = initial_path
+	var near_ok: bool = true
+	var on_path_count: int = 0
 	for a in actions:
+		var cell := Vector2i(int(a.get("col", -1)), int(a.get("row", -1)))
+		if _path_has_cell(cur_path, cell):
+			on_path_count += 1
+		if not _cell_near_path(cur_path, cell, _tower_effective_range(str(a.get("tower_type", "")))):
+			near_ok = false
 		var r: Dictionary = s.apply_action("azure", a)
 		_check(r.get("ok", false), "apply normal build ok: %s" % str(r))
+		cur_path = s.trace_path(1)
 	s.drain_events()
+	_check(near_ok, "normal all early towers near walking route")
+	_check(on_path_count >= 2, "normal early towers directly interfere with route (%d on path)" % on_path_count)
+	_check(s.path_length(1) > initial_len, "normal builds lengthen monster route (%d -> %d)" % [initial_len, s.path_length(1)])
 	_check(s.state.towers.size() == 2 and p.gold == 150 - 40 - 75, "normal spent 115 (gold=%d)" % p.gold)
 	_check(_count_kind(actions, "summon") == 0 and _count_kind(actions, "upgrade") == 0, "normal t=0 no summons/upgrades")
 	# 冇攻擊塔既有塔（全部支援塔）會用返原牌組
@@ -461,18 +524,29 @@ func _test_easy_rules() -> void:
 	var s := _new_sim(40)
 	var p := _setup_ai(s, 3, 1000)
 	p.aggression = 1.0
+	var initial_len: int = s.path_length(3)
 	var actions: Array = GameAI.decide(s, "amber", "easy")
 	_check(_count_kind(actions, "build") == 4, "easy builds 4 towers (got %d)" % actions.size())
-	var expected_cells: Array = [Vector2i(2, 4), Vector2i(2, 6), Vector2i(5, 4), Vector2i(5, 6)]
 	var expected_types: Array = ["arrow", "cannon", "frost", "watcher"]
+	var seen_cells: Dictionary = {}
+	var cur_path: Array = s.trace_path(3)
+	var near_ok: bool = true
 	for i in range(mini(actions.size(), 4)):
 		var a: Dictionary = actions[i]
 		_check(a.get("kind", "") == "build", "easy action %d is build" % i)
 		_check(a.get("tower_type", "") == expected_types[i], "easy build %d type %s (got %s)" % [i, expected_types[i], str(a.get("tower_type", ""))])
-		_check(Vector2i(int(a.get("col", -1)), int(a.get("row", -1))) == expected_cells[i], "easy build %d scatter cell %s" % [i, str(expected_cells[i])])
-	for a in actions:
+		var cell := Vector2i(int(a.get("col", -1)), int(a.get("row", -1)))
+		_check(not GameData.is_no_build(cell.x, cell.y), "easy build %d cell not no-build (got %s)" % [i, str(cell)])
+		_check(not seen_cells.has(cell), "easy build %d cell unique (got %s)" % [i, str(cell)])
+		seen_cells[cell] = true
+		_check(s.can_place(s.state.lanes[3], "amber", cell.x, cell.y).get("ok", false), "easy build %d cell legal (got %s)" % [i, str(cell)])
+		if not _cell_near_path(cur_path, cell, _tower_effective_range(str(a.get("tower_type", "")))):
+			near_ok = false
 		_check(s.apply_action("amber", a).get("ok", false), "apply easy build")
+		cur_path = s.trace_path(3)
 	s.drain_events()
+	_check(near_ok, "easy towers near walking route")
+	_check(s.path_length(3) > initial_len, "easy towers still interfere with route (%d -> %d)" % [initial_len, s.path_length(3)])
 	_check(_count_kind(actions, "summon") == 0, "easy defending (0<3) -> no summon")
 	# 4 座塔之後 easy 唔防守、永遠 burst、只出最便宜、上限 4 隻、冇 target、唔升級
 	p.gold = 1000
@@ -513,7 +587,10 @@ func _test_watcher_special() -> void:
 	_check(a1.size() == 1, "watcher special only action with 100 gold (got %s)" % str(a1))
 	if a1.size() == 1:
 		_check(a1[0].get("kind", "") == "build" and a1[0].get("tower_type", "") == "watcher", "watcher built at tick>=2")
-		_check(a1[0].get("col", -1) == 4 and a1[0].get("row", -1) == 0, "watcher at first template cell (4,0)")
+		var wc := Vector2i(int(a1[0].get("col", -1)), int(a1[0].get("row", -1)))
+		_check(not GameData.is_no_build(wc.x, wc.y), "watcher cell buildable (got %s)" % str(wc))
+		_check(s.can_place(s.state.lanes[1], "azure", wc.x, wc.y).get("ok", false), "watcher cell legal (got %s)" % str(wc))
+		_check(_cell_near_path(s.trace_path(1), wc, float(GameData.TOWERS["watcher"]["range"])), "watcher near walking route (got %s)" % str(wc))
 	# 冇 watcher 卡 → 唔會起
 	var s2 := _new_sim(51)
 	var p2 := _setup_ai(s2, 1, 300)
@@ -551,6 +628,195 @@ func _test_watcher_special() -> void:
 	var a5: Array = GameAI.decide(s5, "azure", "normal")
 	for a in a5:
 		_check(a.get("tower_type", "") != "watcher", "budget 34 < 50 -> no watcher")
+
+
+func _test_dynamic_placement_interference() -> void:
+	var results: Dictionary = {}
+	for diff in ["easy", "normal", "hard"]:
+		var seed_value: int = 140
+		if diff == "normal":
+			seed_value = 150
+		elif diff == "hard":
+			seed_value = 160
+		var s := _new_sim(seed_value)
+		var idx: int = 1
+		var p := _setup_ai(s, idx, 1000)
+		p.aggression = 1.0
+		s.state.tick = 0
+		s.state.next_income_at = s.state.t + 100.0
+		var initial_len: int = s.path_length(idx)
+		var initial_path: Array = s.trace_path(idx)
+		var actions: Array = GameAI.decide(s, p.id, diff)
+		var builds: Array = []
+		for a in actions:
+			if a.get("kind", "") == "build":
+				builds.append(a)
+		_check(builds.size() >= 4, "%s builds >= 4 towers (got %d)" % [diff, builds.size()])
+		var cur_path: Array = initial_path
+		var seen: Dictionary = {}
+		var near_ok: bool = true
+		var legal_ok: bool = true
+		var on_initial: int = 0
+		var on_any: int = 0
+		var last_len: int = initial_len
+		var grew: bool = false
+		for a in builds:
+			var ttype: String = str(a.get("tower_type", ""))
+			var cell := Vector2i(int(a.get("col", -1)), int(a.get("row", -1)))
+			if not s.can_place(s.state.lanes[idx], p.id, cell.x, cell.y).get("ok", false):
+				legal_ok = false
+			if seen.has(cell):
+				legal_ok = false
+			seen[cell] = true
+			if _path_has_cell(initial_path, cell):
+				on_initial += 1
+			if _path_has_cell(cur_path, cell):
+				on_any += 1
+			if not _cell_near_path(cur_path, cell, _tower_effective_range(ttype)):
+				near_ok = false
+			var r: Dictionary = s.apply_action(p.id, a)
+			if not r.get("ok", false):
+				legal_ok = false
+			cur_path = s.trace_path(idx)
+			var nl: int = s.path_length(idx)
+			if nl > last_len:
+				grew = true
+			last_len = nl
+		s.drain_events()
+		_check(legal_ok, "%s dynamic builds legal and unique on route" % diff)
+		_check(near_ok, "%s towers placed within range of walking route" % diff)
+		_check(on_initial >= 1, "%s blocks initial route (on_initial=%d)" % [diff, on_initial])
+		_check(on_any >= 1, "%s shows route-blocking behavior (on_any=%d)" % [diff, on_any])
+		_check(grew and s.path_length(idx) > initial_len, "%s builds reroute monsters (%d -> %d)" % [diff, initial_len, s.path_length(idx)])
+		results[diff] = s.path_length(idx)
+	_check(int(results["normal"]) >= int(results["easy"]), "normal interferes at least as much as easy (%d vs %d)" % [int(results["normal"]), int(results["easy"])])
+	_check(int(results["hard"]) >= int(results["easy"]), "hard interferes at least as much as easy (%d vs %d)" % [int(results["hard"]), int(results["easy"])])
+
+
+func _test_type_aware_placement() -> void:
+	# 每種塔有唔同選位取向，而唔係全部用同一條公式。
+	var arrow_p: Dictionary = GameAI._placement_profile("arrow")
+	var cannon_p: Dictionary = GameAI._placement_profile("cannon")
+	var frost_p: Dictionary = GameAI._placement_profile("frost")
+	var sniper_p: Dictionary = GameAI._placement_profile("sniper")
+	var flame_p: Dictionary = GameAI._placement_profile("flame")
+	var amp_p: Dictionary = GameAI._placement_profile("amplifier")
+	var vault_p: Dictionary = GameAI._placement_profile("vault")
+	_check(float(sniper_p["coverage"]) > float(arrow_p["coverage"]), "sniper values path coverage more than arrow")
+	_check(float(sniper_p["wall"]) < float(arrow_p["wall"]), "sniper is not a wall builder")
+	_check(float(sniper_p["on_path"]) < float(arrow_p["on_path"]), "sniper prefers backline over blocking route")
+	_check(float(flame_p["coverage"]) > float(arrow_p["coverage"]), "short-range flame values dense coverage more")
+	_check(float(flame_p["wall"]) < float(arrow_p["wall"]), "flame not used as wall")
+	_check(float(cannon_p["coverage"]) > float(arrow_p["coverage"]) and float(cannon_p["wall"]) < float(arrow_p["wall"]), "cannon coverage-oriented, lighter wall")
+	_check(float(frost_p["coverage"]) > float(arrow_p["coverage"]), "frost values coverage")
+	_check(float(amp_p["adj"]) > float(arrow_p["adj"]), "amplifier prefers clustering with own towers")
+	_check(float(vault_p["off_path"]) > float(arrow_p["off_path"]) and float(vault_p["wall"]) < float(arrow_p["wall"]), "vault wants safe backline")
+
+	var s := _new_sim(170)
+	var p := _setup_ai(s, 1, 1000)
+	p.aggression = 1.0
+	var lane: Simulation.LaneState = s.state.lanes[1]
+	var path: Array = s.trace_path(1)
+	var ctx: Dictionary = _fresh_plan_ctx()
+	GameAI._ensure_plan_state(s, lane, p.id, ctx)
+	var arrow_cell = GameAI._best_cell(ctx, "arrow")
+	var sniper_cell = GameAI._best_cell(ctx, "sniper")
+	var flame_cell = GameAI._best_cell(ctx, "flame")
+	var vault_cell = GameAI._best_cell(ctx, "vault")
+	_check(arrow_cell is Vector2i and _path_has_cell(path, arrow_cell), "arrow still blocks route on open lane (got %s)" % str(arrow_cell))
+	_check(sniper_cell is Vector2i, "sniper has a candidate cell")
+	if sniper_cell is Vector2i:
+		_check(not _path_has_cell(path, sniper_cell), "sniper placed off the walking route (got %s)" % str(sniper_cell))
+		_check(_cell_near_path(path, sniper_cell, float(GameData.TOWERS["sniper"]["range"])), "sniper still covers walking route")
+		_check(s.can_place(lane, p.id, sniper_cell.x, sniper_cell.y).get("ok", false), "sniper cell legal (%s)" % str(sniper_cell))
+	if arrow_cell is Vector2i and sniper_cell is Vector2i:
+		_check(_path_coverage(path, sniper_cell, float(GameData.TOWERS["sniper"]["range"])) \
+				> _path_coverage(path, arrow_cell, float(GameData.TOWERS["arrow"]["range"])), "sniper choice covers more route than arrow choice")
+	_check(flame_cell is Vector2i and _path_has_cell(path, flame_cell), "flame still placed on route for dense coverage (got %s)" % str(flame_cell))
+	_check(vault_cell is Vector2i and not _path_has_cell(path, vault_cell), "vault placed off route (got %s)" % str(vault_cell))
+	if vault_cell is Vector2i:
+		_check(s.can_place(lane, p.id, vault_cell.x, vault_cell.y).get("ok", false), "vault cell legal (%s)" % str(vault_cell))
+
+	# 所有塔都有合法、貼近路線嘅選位。
+	for id in GameData.TOWER_ORDER:
+		var ctx_t: Dictionary = _fresh_plan_ctx()
+		GameAI._ensure_plan_state(s, lane, p.id, ctx_t)
+		var cell = GameAI._best_cell(ctx_t, id)
+		_check(cell is Vector2i, "%s has candidate cell" % id)
+		if cell is Vector2i:
+			var c: Vector2i = cell
+			_check(s.can_place(lane, p.id, c.x, c.y).get("ok", false), "%s candidate legal (%s)" % [id, str(c)])
+			_check(_cell_near_path(path, c, _tower_effective_range(id)), "%s candidate near route (%s)" % [id, str(c)])
+
+	# 增幅塔：場上已有塔時，揀貼近現有塔群嘅格（buff 半徑內）。
+	var s2 := _new_sim(171)
+	var p2 := _setup_ai(s2, 1, 1000)
+	_check(_place(s2, 1, "arrow", 22, 5), "type-aware setup arrow A")
+	_check(_place(s2, 1, "arrow", 22, 4), "type-aware setup arrow B")
+	var lane2: Simulation.LaneState = s2.state.lanes[1]
+	var ctx_amp: Dictionary = _fresh_plan_ctx()
+	GameAI._ensure_plan_state(s2, lane2, p2.id, ctx_amp)
+	var amp_cell = GameAI._best_cell(ctx_amp, "amplifier")
+	_check(amp_cell is Vector2i, "amplifier has candidate cell near existing towers")
+	if amp_cell is Vector2i:
+		var ac: Vector2i = amp_cell
+		var buff_r: float = float(GameData.TOWERS["amplifier"]["buff"]["radius"])
+		var near_tower: bool = false
+		for t in s2.state.towers:
+			if t.owner == p2.id and float((ac.x - t.col) * (ac.x - t.col) + (ac.y - t.row) * (ac.y - t.row)) <= buff_r * buff_r + 1e-6:
+				near_tower = true
+		_check(near_tower, "amplifier cell within buff radius of own tower (%s)" % str(ac))
+		_check(s2.can_place(lane2, p2.id, ac.x, ac.y).get("ok", false), "amplifier cell legal (%s)" % str(ac))
+
+
+func _test_upgrade_budget_guard() -> void:
+	# 回歸：招怪後實際剩金唔夠升級，就唔可以再排 upgradeMonster（之前會 apply 失敗）。
+	var s := _new_sim(65)
+	var p := _setup_ai(s, 1, 100)
+	for i in range(5):
+		_check(_place(s, 1, "arrow", 3 + i, 0), "budget guard arrow %d" % i)
+	p.monster_cards = ["shield", "grunt", "runner", "mossling", "shade", "ram"]
+	p.monster_levels = {}
+	for m in p.monster_cards:
+		p.monster_levels[m] = 1
+	p.gold = 100
+	p.aggression = 1.0
+	s.state.t = GameData.SUMMON_LOCK
+	s.state.tick = 0
+	s.state.next_income_at = s.state.t + 1.0
+	var actions: Array = GameAI.decide(s, "azure", "normal")
+	_check(_count_kind(actions, "summon") == 1, "budget guard: summons runner (48) (got %s)" % str(actions))
+	_check(_count_kind(actions, "upgradeMonster") == 0, "budget guard: no unaffordable shield upgrade (cost 84 > remaining 52)")
+	var all_ok: bool = true
+	for a in actions:
+		if not s.apply_action("azure", a).get("ok", false):
+			all_ok = false
+	s.drain_events()
+	_check(all_ok, "budget guard: every queued action applies successfully")
+	_check(p.gold == 52, "budget guard: gold 100 - 48 = 52 (got %d)" % p.gold)
+	# 招完怪仍然夠錢（剩 102 > 80 且 >= 75）就會照升級。
+	var s2 := _new_sim(66)
+	var p2 := _setup_ai(s2, 1, 200)
+	for i in range(5):
+		_check(_place(s2, 1, "arrow", 3 + i, 0), "budget afford arrow %d" % i)
+	p2.monster_cards = ["grunt", "runner", "mossling", "shield", "shade", "ram"]
+	p2.monster_levels = {}
+	for m in p2.monster_cards:
+		p2.monster_levels[m] = 1
+	p2.gold = 200
+	p2.aggression = 1.0
+	s2.state.t = GameData.SUMMON_LOCK
+	s2.state.tick = 0
+	s2.state.next_income_at = s2.state.t + 1.0
+	var a2: Array = GameAI.decide(s2, "azure", "normal")
+	var ok2: bool = true
+	for a in a2:
+		if not s2.apply_action("azure", a).get("ok", false):
+			ok2 = false
+	s2.drain_events()
+	_check(ok2, "budget guard: affordable upgrade still applies (%s)" % str(a2))
+	_check(_count_kind(a2, "upgradeMonster") == 1, "budget guard: affordable grunt upgrade queued")
+	_check(int(p2.monster_levels["grunt"]) == 2, "budget guard: grunt upgraded to lv2")
 
 
 func _test_upgrade_branch() -> void:

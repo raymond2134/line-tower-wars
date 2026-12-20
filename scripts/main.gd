@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.5.0"
+const VERSION := "v0.6.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -1851,17 +1851,17 @@ func _collection_star_rect(i: int) -> Rect2:
 
 
 func _collection_detail_rect() -> Rect2:
-	return Rect2(500.0, 50.0, 600.0, 800.0)
+	return Rect2((float(GameData.CANVAS_W) - 464.0) * 0.5, (float(GameData.CANVAS_H) - 620.0) * 0.5, 464.0, 620.0)
 
 
 func _card_detail_close_rect() -> Rect2:
 	var r: Rect2 = _collection_detail_rect()
-	return Rect2(r.position.x + r.size.x - 48.0, r.position.y + 16.0, 30.0, 30.0)
+	return Rect2(r.position.x + r.size.x - 40.0, r.position.y + 9.0, 26.0, 26.0)
 
 
 func _card_detail_star_rect() -> Rect2:
 	var r: Rect2 = _collection_detail_rect()
-	return Rect2(r.position.x + 24.0, r.position.y + 716.0, r.size.x - 48.0, 40.0)
+	return Rect2(r.position.x + 20.0, r.position.y + 540.0, r.size.x - 40.0, 32.0)
 
 
 # ---------------------------------------------------------------------------
@@ -2607,10 +2607,15 @@ func _card_detail_subtitle(card_id: String) -> String:
 			tag = "可對空"
 		elif float(td.get("damage", 0.0)) > 0.0 or bool(td.get("ground_only", false)):
 			tag = "只打地面"
-		return "造價 %d 金 · %s" % [int(td["cost"]), tag]
-	return "每次派出 %d 隻 × %d 金（共 %d 金）" % [
-		GameData.monster_count(card_id), GameData.monster_unit_cost(card_id), GameData.monster_total_cost(card_id),
-	]
+		return "局內 Lv1 造塔 %d 金 · %s" % [int(td["cost"]), tag]
+	var cnt: int = GameData.monster_count(card_id)
+	var unit: int = GameData.monster_unit_cost(card_id)
+	var total: int = GameData.monster_total_cost(card_id)
+	var md: Dictionary = GameData.MONSTERS[card_id]
+	var income: int = int(md.get("income_gain", 0))
+	if cnt > 1:
+		return "局內 Lv1 放怪 %d 隻 × %d 金（共 %d 金）· 收入 +%d" % [cnt, unit, total, income]
+	return "局內 Lv1 放怪 %d 金 · 收入 +%d" % [total, income]
 
 
 func _card_detail_stat_tiles(card_id: String) -> Array:
@@ -2623,7 +2628,7 @@ func _card_detail_stat_tiles(card_id: String) -> Array:
 		var aa: String = "可對空"
 		if not GameData.is_anti_air(card_id):
 			aa = "只打地面" if dmg > 0.0 or bool(td.get("ground_only", false)) else "支援塔"
-		out.append({"label": "造價", "value": "%d 金" % int(td["cost"]), "color": GameData.COL_GOLD})
+		out.append({"label": "局內1級造塔", "value": "%d 金" % int(td["cost"]), "color": GameData.COL_GOLD, "hot": true})
 		out.append({"label": "生命", "value": _fmt_num(float(td["hp"])), "color": GameData.COL_TEXT})
 		out.append({"label": "傷害", "value": ("%s ／擊" % _fmt_num(dmg)) if dmg > 0.0 else "—", "color": GameData.COL_TEXT})
 		out.append({"label": "攻擊間隔", "value": ("%s 秒" % _fmt_num(iv)) if iv > 0.0 else "—", "color": GameData.COL_TEXT})
@@ -2631,12 +2636,12 @@ func _card_detail_stat_tiles(card_id: String) -> Array:
 		out.append({"label": "對空", "value": aa, "color": Color("#7dd3fc") if aa == "可對空" else GameData.COL_MUTED})
 	else:
 		var md: Dictionary = GameData.MONSTERS[card_id]
+		out.append({"label": "局內1級放怪", "value": "%d 金" % GameData.monster_total_cost(card_id), "color": GameData.COL_GOLD, "hot": true})
 		out.append({"label": "生命", "value": _fmt_num(float(md["hp"])), "color": GameData.COL_TEXT})
 		out.append({"label": "護甲", "value": _fmt_num(float(md["armor"])), "color": GameData.COL_TEXT})
 		out.append({"label": "移速", "value": "%s 格／s" % _fmt_num(float(md["speed"])), "color": GameData.COL_TEXT})
 		out.append({"label": "擊殺賞金", "value": "%d 金" % int(md["bounty"]), "color": GameData.COL_GOLD})
 		out.append({"label": "漏怪傷害", "value": "−%d" % int(md["leak_damage"]), "color": GameData.COL_WARN})
-		out.append({"label": "每次收入", "value": "+%d 金" % int(md.get("income_gain", 0)), "color": GameData.COL_GOOD})
 	return out
 
 
@@ -2693,40 +2698,62 @@ func _draw_card_detail() -> void:
 	var stars: int = meta.get_stars(card_id)
 	var copies: int = meta.get_copies(card_id)
 	var next_cost: int = meta.next_star_cost(card_id)
-	var inner_x: float = modal.position.x + 24.0
-	var inner_w: float = modal.size.x - 48.0
+	var mx: float = modal.position.x
+	var my: float = modal.position.y
+	var mw: float = modal.size.x
+	var inner_x: float = mx + 20.0
+	var inner_w: float = mw - 40.0
 
-	# 背景變暗 + 視窗外框光暈
-	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.02, 0.03, 0.07, 0.78))
-	draw_rect(modal.grow(8.0), Color(accent, 0.08))
-	draw_rect(modal.grow(4.0), Color(accent, 0.12))
-	_panel(modal, GameData.COL_PANEL, accent.darkened(0.1), 2.0)
-	draw_rect(Rect2(modal.position.x, modal.position.y, modal.size.x, 5.0), accent)
-	draw_rect(Rect2(modal.position.x + 2.0, modal.position.y + 5.0, modal.size.x - 4.0, 60.0), Color(accent, 0.07))
-	draw_rect(Rect2(modal.position.x + 2.0, modal.position.y + 65.0, modal.size.x - 4.0, 1.0), Color(accent, 0.35))
+	# 背景變暗 + 視窗外框光暈／陰影
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.015, 0.025, 0.06, 0.8))
+	draw_rect(modal.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(modal.grow(8.0), Color(accent, 0.07))
+	draw_rect(modal.grow(4.0), Color(accent, 0.13))
+	_panel(modal, GameData.COL_PANEL, accent.darkened(0.05), 1.8)
+	draw_rect(Rect2(mx, my, mw, 4.0), accent)
+	draw_rect(Rect2(mx + 2.0, my + 4.0, mw - 4.0, 50.0), Color(accent, 0.075))
+	draw_rect(Rect2(mx + 2.0, my + 54.0, mw - 4.0, 1.0), Color(accent, 0.38))
+	# 四角裝飾線
+	var mark_c: Color = Color(accent, 0.65)
+	var ml: float = 10.0
+	draw_line(Vector2(mx + 1.5, my + 1.5), Vector2(mx + 1.5 + ml, my + 1.5), mark_c, 2.0)
+	draw_line(Vector2(mx + 1.5, my + 1.5), Vector2(mx + 1.5, my + 1.5 + ml), mark_c, 2.0)
+	draw_line(Vector2(mx + mw - 1.5, my + modal.size.y - 1.5), Vector2(mx + mw - 1.5 - ml, my + modal.size.y - 1.5), mark_c, 2.0)
+	draw_line(Vector2(mx + mw - 1.5, my + modal.size.y - 1.5), Vector2(mx + mw - 1.5, my + modal.size.y - 1.5 - ml), mark_c, 2.0)
 
-	# 標題列：階級／類型徽章、名稱、星級、關閉
+	# 標題列：類型徽章、名稱、星級、副標題、關閉
 	var badge_txt: String = _card_detail_badge(card_id)
-	var badge_w: float = maxf(60.0, _text_w(badge_txt, 11) + 18.0)
-	var badge := Rect2(inner_x, modal.position.y + 17.0, badge_w, 24.0)
-	draw_rect(badge, Color(accent, 0.18))
-	draw_rect(badge, accent.darkened(0.15), false, 1.0)
-	_text_center_in(badge_txt, badge, badge.position.y + 16.5, 11, accent.lightened(0.35))
-	var name_x: float = inner_x + badge_w + 12.0
-	_text(_fit_text(str(def["name"]), modal.position.x + modal.size.x - 48.0 - 70.0 - name_x, 25), name_x, modal.position.y + 40.0, 25, GameData.COL_TEXT)
+	var badge_w: float = maxf(50.0, _text_w(badge_txt, 10) + 14.0)
+	var badge := Rect2(inner_x, my + 11.0, badge_w, 18.0)
+	draw_rect(badge, Color(accent, 0.2))
+	draw_rect(badge, Color(accent, 0.75), false, 1.0)
+	_text_center_in(badge_txt, badge, badge.position.y + 12.5, 10, accent.lightened(0.42))
+	var name_x: float = inner_x + badge_w + 9.0
+	var name_max_w: float = (mx + mw - 44.0 - float(GameData.MAX_STARS) * 16.0 - 6.0) - name_x
+	_text(_fit_text(str(def["name"]), name_max_w, 21), name_x, my + 30.0, 21, GameData.COL_TEXT)
 	for i in range(GameData.MAX_STARS):
 		var on: bool = i < stars
-		_text("★", modal.position.x + modal.size.x - 48.0 - 12.0 - float(GameData.MAX_STARS - i) * 20.0, modal.position.y + 40.0, 18, GameData.COL_GOLD if on else Color("#34425f"))
-	_text(_fit_text(_card_detail_subtitle(card_id), inner_w, 11), inner_x, modal.position.y + 57.0, 11, accent.lightened(0.25))
-	_button(_card_detail_close_rect(), "×", Color("#3a4358"), true, 18)
+		var sx: float = mx + mw - 44.0 - float(GameData.MAX_STARS - i) * 16.0
+		_text("★", sx, my + 30.0, 14, GameData.COL_GOLD if on else Color("#33415d"))
+	_text(_fit_text(_card_detail_subtitle(card_id), inner_w - 4.0, 11), inner_x, my + 46.0, 11, accent.lightened(0.3))
+	_button(_card_detail_close_rect(), "×", Color("#3a4358"), true, 16)
 
-	# 上方置中視覺圖：舞台、聚光、地板、icon
-	var art := Rect2(modal.position.x + 100.0, modal.position.y + 76.0, 400.0, 210.0)
-	draw_rect(art, Color("#0a1120"))
-	draw_rect(Rect2(art.position.x, art.position.y, art.size.x, art.size.y * 0.58), Color(art_col, 0.07))
-	draw_rect(art, Color(accent, 0.45), false, 1.2)
-	var bl: float = 14.0
-	var bc: Color = Color(accent, 0.85)
+	# 上方置中視覺圖：舞台、格紋、聚光、地板、icon
+	var art := Rect2(inner_x, my + 60.0, inner_w, 150.0)
+	draw_rect(art, Color("#080f1d"))
+	draw_rect(Rect2(art.position.x, art.position.y, art.size.x, art.size.y * 0.58), Color(art_col, 0.075))
+	var grid_c: Color = Color(accent, 0.055)
+	var gx: float = art.position.x + 20.0
+	while gx < art.end.x:
+		draw_line(Vector2(gx, art.position.y + 1.0), Vector2(gx, art.end.y - 1.0), grid_c, 1.0)
+		gx += 20.0
+	var gy: float = art.position.y + 18.0
+	while gy < art.end.y:
+		draw_line(Vector2(art.position.x + 1.0, gy), Vector2(art.end.x - 1.0, gy), grid_c, 1.0)
+		gy += 18.0
+	draw_rect(art, Color(accent, 0.42), false, 1.1)
+	var bl: float = 11.0
+	var bc: Color = Color(accent, 0.9)
 	draw_line(art.position, art.position + Vector2(bl, 0.0), bc, 2.0)
 	draw_line(art.position, art.position + Vector2(0.0, bl), bc, 2.0)
 	draw_line(Vector2(art.end.x, art.position.y), Vector2(art.end.x - bl, art.position.y), bc, 2.0)
@@ -2736,58 +2763,69 @@ func _draw_card_detail() -> void:
 	draw_line(art.end, art.end - Vector2(bl, 0.0), bc, 2.0)
 	draw_line(art.end, art.end - Vector2(0.0, bl), bc, 2.0)
 	var cx: float = art.position.x + art.size.x * 0.5
-	var cy: float = art.position.y + 96.0
-	for i in range(14):
-		var ang: float = TAU * float(i) / 14.0 + anim_time * 0.12
+	var cy: float = art.position.y + 68.0
+	for i in range(16):
+		var ang: float = TAU * float(i) / 16.0 + anim_time * 0.1
 		var dir := Vector2(cos(ang), sin(ang))
-		draw_line(Vector2(cx, cy) + dir * 46.0, Vector2(cx, cy) + dir * 126.0, Color(art_col, 0.055), 2.0)
-	draw_circle(Vector2(cx, cy), 96.0, Color(art_col, 0.05))
-	draw_circle(Vector2(cx, cy), 68.0, Color(art_col, 0.07))
-	draw_circle(Vector2(cx, cy), 44.0, Color(art_col, 0.09))
-	var floor_y: float = art.position.y + (190.0 if kind == "tower" else 194.0)
-	_draw_ellipse(Vector2(cx, floor_y), 104.0, 17.0, Color(0.0, 0.0, 0.0, 0.42))
-	_draw_ellipse(Vector2(cx, floor_y), 82.0, 11.0, Color(art_col, 0.12))
+		draw_line(Vector2(cx, cy) + dir * 34.0, Vector2(cx, cy) + dir * 94.0, Color(art_col, 0.06), 2.0)
+	draw_circle(Vector2(cx, cy), 74.0, Color(art_col, 0.045))
+	draw_circle(Vector2(cx, cy), 53.0, Color(art_col, 0.065))
+	draw_circle(Vector2(cx, cy), 34.0, Color(art_col, 0.085))
+	draw_arc(Vector2(cx, cy), 62.0, 0.0, TAU, 48, Color(accent, 0.12), 1.0)
+	var floor_y: float = art.position.y + 134.0
+	_draw_ellipse(Vector2(cx, floor_y), 80.0, 12.0, Color(0.0, 0.0, 0.0, 0.45))
+	_draw_ellipse(Vector2(cx, floor_y), 62.0, 8.0, Color(art_col, 0.14))
 	if kind == "tower":
-		battle_view.draw_icon(self, Rect2(cx - 105.0, art.position.y - 16.0, 210.0, 228.0), "tower", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+		battle_view.draw_icon(self, Rect2(cx - 66.0, art.position.y - 7.0, 132.0, 158.0), "tower", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
 	else:
-		var bob: float = sin(anim_time * 2.0) * 3.0
-		battle_view.draw_icon(self, Rect2(cx - 94.0, art.position.y + 16.0 + bob, 188.0, 188.0), "monster", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+		var bob: float = sin(anim_time * 2.0) * 2.2
+		battle_view.draw_icon(self, Rect2(cx - 63.0, art.position.y + 9.0 + bob, 126.0, 126.0), "monster", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
 
-	# 屬性：2 行 × 3 格
-	_draw_section_title("屬性", inner_x, modal.position.y + 310.0, accent, modal.position.x + modal.size.x - 24.0)
+	# 屬性：2 行 × 3 格（首格突出顯示局內 Lv1 造塔／放怪金額）
+	_draw_section_title("屬性", inner_x, my + 228.0, accent, mx + mw - 20.0)
 	var tiles: Array = _card_detail_stat_tiles(card_id)
 	var tile_w: float = (inner_w - 16.0) / 3.0
 	for k in range(tiles.size()):
 		var tcol: int = k % 3
 		var trow: int = int(k / 3)
-		var tr := Rect2(inner_x + float(tcol) * (tile_w + 8.0), modal.position.y + 322.0 + float(trow) * 56.0, tile_w, 48.0)
+		var tr := Rect2(inner_x + float(tcol) * (tile_w + 8.0), my + 236.0 + float(trow) * 46.0, tile_w, 38.0)
 		var tile: Dictionary = tiles[k]
-		draw_rect(tr, Color("#0e1729"))
-		draw_rect(Rect2(tr.position.x, tr.position.y, 3.0, tr.size.y), accent)
-		draw_rect(tr, Color(accent, 0.22), false, 1.0)
-		_text(str(tile["label"]), tr.position.x + 12.0, tr.position.y + 16.0, 10, GameData.COL_MUTED)
-		_text(_fit_text(str(tile["value"]), tile_w - 24.0, 16), tr.position.x + 12.0, tr.position.y + 37.0, 16, tile.get("color", GameData.COL_TEXT))
+		var hot: bool = bool(tile.get("hot", false))
+		if hot:
+			draw_rect(tr, Color("#0e1729").lerp(accent, 0.16))
+			draw_rect(Rect2(tr.position.x, tr.position.y, 3.0, tr.size.y), Color("#f0c45a"))
+			draw_rect(tr, Color(accent, 0.62), false, 1.0)
+		else:
+			draw_rect(tr, Color("#0d1626"))
+			draw_rect(Rect2(tr.position.x, tr.position.y, tr.size.x, 1.0), Color(accent, 0.16))
+			draw_rect(tr, Color(accent, 0.2), false, 1.0)
+		_text(str(tile["label"]), tr.position.x + 10.0, tr.position.y + 13.5, 9, Color("#93a4c4") if not hot else accent.lightened(0.45))
+		_text(_fit_text(str(tile["value"]), tile_w - 18.0, 14), tr.position.x + 10.0, tr.position.y + 30.0, 14, tile.get("color", GameData.COL_TEXT))
 
 	# 特性：被動機制 + 描述
-	_draw_section_title("特性", inner_x, modal.position.y + 452.0, accent, modal.position.x + modal.size.x - 24.0)
-	var line_y: float = modal.position.y + 472.0
+	_draw_section_title("特性", inner_x, my + 340.0, accent, mx + mw - 20.0)
+	var line_y: float = my + 356.0
 	for line in _card_detail_trait_lines(card_id):
-		draw_rect(Rect2(inner_x, line_y - 8.0, 6.0, 6.0), accent)
-		_text(_fit_text(str(line), inner_w - 16.0, 12), inner_x + 14.0, line_y, 12, Color("#d7e0f2"))
-		line_y += 18.0
+		draw_rect(Rect2(inner_x + 1.0, line_y - 7.0, 5.0, 5.0), accent)
+		_text(_fit_text(str(line), inner_w - 14.0, 12), inner_x + 13.0, line_y, 12, Color("#d7e0f2"))
+		line_y += 15.0
 	var desc: String = _card_detail_desc(card_id)
 	if desc != "":
-		for dl in _wrap_text(desc, inner_w - 6.0, 11):
-			_text(str(dl), inner_x, line_y + 2.0, 11, Color("#93a4c4"))
-			line_y += 16.0
+		var desc_lines: Array = _wrap_text(desc, inner_w - 4.0, 11)
+		if desc_lines.size() > 2:
+			desc_lines = desc_lines.slice(0, 2)
+			desc_lines[1] = _fit_text(str(desc_lines[1]) + "…", inner_w - 4.0, 11)
+		for dl in desc_lines:
+			_text(_fit_text(str(dl), inner_w - 4.0, 11), inner_x, line_y + 1.5, 11, Color("#8fa0bf"))
+			line_y += 13.0
 
 	# 近底部：星級軌、複製進度、升星掣
-	draw_rect(Rect2(inner_x, modal.position.y + 556.0, inner_w, 1.0), Color(accent, 0.25))
-	_draw_section_title("卡片進度與升星", inner_x, modal.position.y + 578.0, accent, modal.position.x + modal.size.x - 24.0)
+	draw_rect(Rect2(inner_x, my + 414.0, inner_w, 1.0), Color(accent, 0.24))
+	_draw_section_title("卡片進度與升星", inner_x, my + 432.0, accent, mx + mw - 20.0)
 	var seg_c2: int = GameData.star_copy_cost(card_id, 2)
 	var seg_c3: int = GameData.star_copy_cost(card_id, 3)
-	var node_xs: Array = [inner_x + 84.0, inner_x + inner_w * 0.5, inner_x + inner_w - 84.0]
-	var node_y: float = modal.position.y + 608.0
+	var node_xs: Array = [inner_x + 66.0, inner_x + inner_w * 0.5, inner_x + inner_w - 66.0]
+	var node_y: float = my + 454.0
 	draw_line(Vector2(float(node_xs[0]), node_y), Vector2(float(node_xs[1]), node_y), GameData.COL_GOLD if stars >= 2 else Color("#2c3b5e"), 3.0)
 	draw_line(Vector2(float(node_xs[1]), node_y), Vector2(float(node_xs[2]), node_y), GameData.COL_GOLD if stars >= 3 else Color("#2c3b5e"), 3.0)
 	var node_labels: Array = ["1★ 起始", "2★ 需 %d 複製" % seg_c2, "3★ 需 %d 複製" % seg_c3]
@@ -2795,10 +2833,10 @@ func _draw_card_detail() -> void:
 		var nx: float = float(node_xs[i])
 		var achieved: bool = stars >= i + 1
 		var is_next: bool = stars == i
-		draw_circle(Vector2(nx, node_y), 18.0, Color("#6b5220") if achieved else Color("#101a2e"))
-		draw_arc(Vector2(nx, node_y), 18.0, 0.0, TAU, 28, GameData.COL_GOLD if achieved else (accent if is_next else Color("#2c3b5e")), 2.5)
-		_text_center("★", nx, node_y + 6.0, 17, GameData.COL_GOLD if achieved else (accent.lightened(0.2) if is_next else Color("#4a5a78")))
-		_text_center(str(node_labels[i]), nx, node_y + 34.0, 10, GameData.COL_GOLD if achieved else (GameData.COL_TEXT if is_next else GameData.COL_MUTED))
+		draw_circle(Vector2(nx, node_y), 14.0, Color("#5c461c") if achieved else Color("#0e182c"))
+		draw_arc(Vector2(nx, node_y), 14.0, 0.0, TAU, 28, GameData.COL_GOLD if achieved else (accent if is_next else Color("#2c3b5e")), 2.2)
+		_text_center("★", nx, node_y + 5.0, 13, GameData.COL_GOLD if achieved else (accent.lightened(0.2) if is_next else Color("#4a5a78")))
+		_text_center(str(node_labels[i]), nx, node_y + 23.0, 10, GameData.COL_GOLD if achieved else (GameData.COL_TEXT if is_next else GameData.COL_MUTED))
 
 	var pct: float = 1.0 if next_cost < 0 else clampf(float(copies) / float(maxi(1, next_cost)), 0.0, 1.0)
 	var prog_txt: String = ""
@@ -2811,27 +2849,27 @@ func _draw_card_detail() -> void:
 		prog_col = GameData.COL_GOOD
 	else:
 		prog_txt = "複製 %d／%d 張（仲差 %d）" % [copies, next_cost, next_cost - copies]
-	_text("卡片複製進度", inner_x, modal.position.y + 668.0, 11, GameData.COL_MUTED)
-	_text_right(prog_txt, inner_x + inner_w, modal.position.y + 668.0, 11, prog_col)
-	var bar := Rect2(inner_x, modal.position.y + 674.0, inner_w, 14.0)
+	_text("卡片複製進度", inner_x, my + 500.0, 10, GameData.COL_MUTED)
+	_text_right(prog_txt, inner_x + inner_w, my + 500.0, 10, prog_col)
+	var bar := Rect2(inner_x, my + 505.0, inner_w, 11.0)
 	draw_rect(bar, Color("#0b1324"))
 	if pct > 0.0:
 		var fill_w: float = maxf(4.0, bar.size.x * pct)
 		var fill_col: Color = GameData.COL_GOLD if copies >= next_cost or next_cost < 0 else accent
-		draw_rect(Rect2(bar.position, Vector2(fill_w, bar.size.y)), fill_col.darkened(0.1))
-		draw_rect(Rect2(bar.position, Vector2(fill_w, 4.0)), Color(1, 1, 1, 0.14))
+		draw_rect(Rect2(bar.position, Vector2(fill_w, bar.size.y)), fill_col.darkened(0.08))
+		draw_rect(Rect2(bar.position, Vector2(fill_w, 3.0)), Color(1, 1, 1, 0.16))
 	draw_rect(bar, Color(accent, 0.55), false, 1.0)
 	var eff: String = "升星加成：%s ×1.15／×1.30 · 3★ 解鎖局內 Lv4" % ("傷害與生命" if kind == "tower" else "生命")
-	_text(_fit_text(eff, inner_w, 11), inner_x, modal.position.y + 708.0, 11, Color("#9fb0cc"))
+	_text(_fit_text(eff, inner_w, 10), inner_x, my + 534.0, 10, Color("#9fb0cc"))
 	var can_up: bool = meta.can_star_up(card_id)
 	var up_label: String = "複製不足（仲差 %d 張）" % (maxi(0, next_cost) - copies)
 	if next_cost < 0:
 		up_label = "已滿星（最高 3★）"
 	elif can_up:
 		up_label = "升星到 %d★（消耗 %d 複製）" % [stars + 1, next_cost]
-	_button(_card_detail_star_rect(), up_label, Color("#8a6a25"), can_up, 15)
+	_button(_card_detail_star_rect(), up_label, Color("#8a6a25"), can_up, 14)
 	var hint: String = "←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　複製由寶箱抽到（每次對戰送 1 箱）"
-	_text_center(_fit_text(hint, inner_w, 10), modal.position.x + modal.size.x * 0.5, modal.position.y + 778.0, 10, GameData.COL_MUTED)
+	_text_center(_fit_text(hint, inner_w, 10), mx + mw * 0.5, my + 595.0, 10, GameData.COL_MUTED)
 
 
 # ---------------------------------------------------------------------------
