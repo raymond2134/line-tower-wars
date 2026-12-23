@@ -17,6 +17,7 @@ func _initialize() -> void:
 	_test_summon()
 	_test_summon_lock()
 	_test_movement_leak_siege()
+	_test_monster_queue()
 	_test_combat_basics()
 	_test_targeting_aoe_specials()
 	_test_monster_abilities()
@@ -48,6 +49,10 @@ func _check(cond: bool, msg: String) -> void:
 
 func _approx(a: float, b: float, eps: float = 1e-6) -> bool:
 	return absf(a - b) <= eps
+
+
+func _hypot(a: float, b: float) -> float:
+	return sqrt(a * a + b * b)
 
 
 func _new_sim(seed_value: int = 1, options: Dictionary = {}) -> Simulation:
@@ -840,6 +845,134 @@ func _test_movement_leak_siege() -> void:
 	_check(m7.alive and absf(m7.y - 5.5) > 0.2, "grunt detours around tower (x=%.2f y=%.2f)" % [m7.x, m7.y])
 
 
+func _test_monster_queue() -> void:
+	# 體積半徑：正值、大怪大過細怪、同繪圖半徑一致。
+	var all_radii_ok := true
+	for type in GameData.MONSTERS.keys():
+		if GameData.monster_body_radius(type) <= 0.0:
+			all_radii_ok = false
+	_check(all_radii_ok, "every monster type has a positive body radius")
+	_check(GameData.monster_body_radius("titan") > GameData.monster_body_radius("grunt"), "titan bigger than grunt")
+	_check(GameData.monster_body_radius("grunt") > GameData.monster_body_radius("swarm"), "grunt bigger than swarm")
+	_check(_approx(GameData.monster_body_radius("grunt"), 16.5 / GameData.TILE * GameData.MONSTER_BODY_SCALE, 1e-9), "body radius = pixel radius × scale / tile")
+	var need_gg: float = GameData.monster_body_radius("grunt") * 2.0 + GameData.MONSTER_QUEUE_GAP
+
+	# 重疊生怪：舊怪帶隊，另一隻退到啱啱夠位（唔重疊、保持密集）。
+	var s1 := _new_sim(101)
+	var a1 = s1.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
+	var b1 = s1.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
+	s1._update_movement(GameData.FIXED_DT)
+	_check(a1.x > b1.x, "same-spot pair keeps spawn order as leader (a=%.4f b=%.4f)" % [a1.x, b1.x])
+	_check(_approx(a1.x - b1.x, need_gg, 1e-4), "overlapping pair spaced to body size (d=%.4f need=%.4f)" % [a1.x - b1.x, need_gg])
+	_check(absf(a1.y - 5.5) < 1e-4 and absf(b1.y - 5.5) < 1e-4, "queue stays on lane centerline")
+
+	# 快怪追慢怪：唔超越、貼住間距排隊。
+	var s2 := _new_sim(102)
+	var slow = s2.spawn_monster_at("crimson", 0, "brute", 3.0, 5.5)
+	var fast = s2.spawn_monster_at("crimson", 0, "runner", 2.0, 5.5)
+	var need_rb: float = GameData.monster_body_radius("brute") + GameData.monster_body_radius("runner") + GameData.MONSTER_QUEUE_GAP
+	var min_d: float = INF
+	var overtook := false
+	for _i in range(90):
+		s2._update_movement(GameData.FIXED_DT)
+		min_d = minf(min_d, _hypot(fast.x - slow.x, fast.y - slow.y))
+		if fast.x >= slow.x:
+			overtook = true
+	_check(not overtook, "fast runner never overtakes slow brute")
+	_check(min_d >= need_rb - 1e-3, "runner/brute never closer than body gap (min=%.4f need=%.4f)" % [min_d, need_rb])
+	_check(_approx(slow.x - fast.x, need_rb, 1e-3), "runner glued behind brute at body gap (d=%.4f)" % (slow.x - fast.x))
+
+	# 攻城怪停低拆塔：後面隻怪排隊，唔會穿過。
+	var s3 := _new_sim(103)
+	_build(s3, 0, "arrow", 5, 4)
+	var t3 = _tower(s3, 0, 5, 4)
+	t3.hp = 100000.0
+	var ram = s3.spawn_monster_at("crimson", 0, "ram", 4.5, 5.5)
+	var follower = s3.spawn_monster_at("crimson", 0, "grunt", 3.2, 5.5)
+	var need_rg: float = GameData.monster_body_radius("ram") + GameData.monster_body_radius("grunt") + GameData.MONSTER_QUEUE_GAP
+	for _i in range(60):
+		s3._update_movement(GameData.FIXED_DT)
+	_check(_approx(ram.x, 4.5, 1e-5), "siege ram stays put while tower in reach (x=%.4f)" % ram.x)
+	_check(follower.x < ram.x, "follower never passes sieging ram")
+	_check(_approx(ram.x - follower.x, need_rg, 1e-3), "follower queues behind ram at body gap (d=%.4f need=%.4f)" % [ram.x - follower.x, need_rg])
+
+	# 暈眩怪停低：後面隻怪都排隊。
+	var s4 := _new_sim(104)
+	var front = s4.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
+	front.stun_until = 5.0
+	var back = s4.spawn_monster_at("crimson", 0, "grunt", 2.0, 5.5)
+	for _i in range(90):
+		s4._update_movement(GameData.FIXED_DT)
+	_check(_approx(front.x, 3.0, 1e-5), "stunned front stays put (x=%.4f)" % front.x)
+	_check(_approx(front.x - back.x, need_gg, 1e-3), "queue forms behind stunned monster (d=%.4f)" % (front.x - back.x))
+
+	# 入口一次過多隻：排到入口外（x < 0），對齊路徑，間距一致。
+	var s5 := _new_sim(105)
+	var entry: Array = []
+	for i in range(4):
+		entry.append(s5.spawn_monster_at("crimson", 0, "grunt", 0.5 + 0.04 * i, 5.5))
+	s5._update_movement(GameData.FIXED_DT)
+	entry.sort_custom(func(p, q): return p.x > q.x)
+	var any_neg := false
+	var entry_ok := true
+	var entry_dense := true
+	for i in range(entry.size()):
+		if entry[i].x < 0.0:
+			any_neg = true
+		if absf(entry[i].y - 5.5) > 1e-4:
+			entry_ok = false
+		if i > 0:
+			var d: float = _hypot(entry[i].x - entry[i - 1].x, entry[i].y - entry[i - 1].y)
+			if absf(d - need_gg) > 1e-3:
+				entry_dense = false
+	_check(any_neg, "entry overflow queues outside the lane (x<0)")
+	_check(entry_ok, "entry queue aligns to lane path")
+	_check(entry_dense, "entry queue dense at body gap")
+
+	# 飛行怪：同位置出發都唔重疊，沿去出口直線排。
+	var s6 := _new_sim(106)
+	var bat_a = s6.spawn_monster_at("azure", 0, "bat", 3.0, 3.0)
+	var bat_b = s6.spawn_monster_at("azure", 0, "bat", 3.0, 3.0)
+	var need_bb: float = GameData.monster_body_radius("bat") * 2.0 + GameData.MONSTER_QUEUE_GAP
+	var exit_pt := Vector2(float(GameData.EXIT.x) + 0.5, float(GameData.ENTRY.y) + 0.5)
+	for _i in range(30):
+		s6._update_movement(GameData.FIXED_DT)
+	var d_air: float = _hypot(bat_a.x - bat_b.x, bat_a.y - bat_b.y)
+	_check(d_air >= need_bb - 1e-3, "flying pair keeps body gap (d=%.4f need=%.4f)" % [d_air, need_bb])
+	var va := Vector2(bat_a.x - exit_pt.x, bat_a.y - exit_pt.y)
+	var vb := Vector2(bat_b.x - exit_pt.x, bat_b.y - exit_pt.y)
+	var cross: float = absf(va.x * vb.y - va.y * vb.x)
+	_check(cross < 1e-3, "flying pair stays on line to exit (cross=%.6f)" % cross)
+	_check(bat_a.x > 3.0 and bat_b.x > 3.0, "flying pair still advances toward exit")
+
+	# 轉角（繞塔）：全程任何一刻都唔重疊，次序唔亂。
+	var s7 := _new_sim(107)
+	_build(s7, 0, "arrow", 5, 5)
+	var geom: Dictionary = s7._lane_path_geom(0)
+	_check(not geom.is_empty(), "lane path geometry available")
+	var corner_grunts: Array = []
+	for i in range(6):
+		corner_grunts.append(s7.spawn_monster_at("crimson", 0, "grunt", 3.0 + 0.02 * i, 5.5))
+	var overlap := false
+	var order_bad := false
+	for _i in range(180):
+		s7._update_movement(GameData.FIXED_DT)
+		for a_i in range(corner_grunts.size()):
+			for b_i in range(a_i + 1, corner_grunts.size()):
+				var pa = corner_grunts[a_i]
+				var pb = corner_grunts[b_i]
+				if _hypot(pa.x - pb.x, pa.y - pb.y) < need_gg - 2e-3:
+					overlap = true
+		var prev_cs: float = -INF
+		for m in corner_grunts:
+			var cur_s: float = s7._project_on_path(Vector2(m.x, m.y), geom["pts"], geom["seg_len"], geom["cum"])
+			if cur_s < prev_cs - 1e-4:
+				order_bad = true
+			prev_cs = cur_s
+	_check(not overlap, "queue never overlaps through corner")
+	_check(not order_bad, "queue order preserved through corner")
+
+
 # ---------------------------------------------------------------------------
 func _test_combat_basics() -> void:
 	# 箭塔傷害、擊殺、賞金
@@ -1259,10 +1392,10 @@ func _test_monster_abilities() -> void:
 	# 領主光環
 	var s6 := _new_sim(87)
 	var lord = s6.spawn_monster_at("azure", 0, "warlord", 3.0, 5.5)
-	var buffed = s6.spawn_monster_at("azure", 0, "grunt", 3.5, 5.5)
+	var buffed = s6.spawn_monster_at("azure", 0, "grunt", 4.0, 5.5)
 	var far_g = s6.spawn_monster_at("azure", 0, "grunt", 6.5, 5.5)
 	s6._update_movement(GameData.FIXED_DT)
-	_check(_approx(buffed.x, 3.5 + 1.4 * 1.15 / 30.0, 1e-5), "warlord aura +15%% speed (x=%.5f)" % buffed.x)
+	_check(_approx(buffed.x, 4.0 + 1.4 * 1.15 / 30.0, 1e-5), "warlord aura +15%% speed (x=%.5f)" % buffed.x)
 	_check(_approx(lord.x, 3.0 + 0.9 / 30.0, 1e-5), "warlord doesn't buff itself (x=%.5f)" % lord.x)
 	_check(_approx(far_g.x, 6.5 + 1.4 / 30.0, 1e-5), "no aura outside radius (x=%.5f)" % far_g.x)
 	# 光環唔跨 lane

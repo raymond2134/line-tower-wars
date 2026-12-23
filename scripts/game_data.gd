@@ -29,6 +29,20 @@ const CELL_COUNT := COLS * ROWS
 const DIRS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 
 # ---------------------------------------------------------------------------
+# 怪物體積（像素，同 BattleView 繪圖半徑一致；排隊間距用格數）
+# 碰撞半徑 = 視覺半徑 × BODY_SCALE；兩隻怪之間保持 (r1 + r2 + QUEUE_GAP) 格。
+# ---------------------------------------------------------------------------
+const MONSTER_RADIUS := {
+	"swarm": 9.0, "grunt": 16.5, "runner": 15.0, "mossling": 15.0, "bat": 14.0,
+	"shield": 21.0, "shade": 19.5, "brute": 24.0, "bomber": 16.5, "berserker": 21.0,
+	"healer": 18.0, "ram": 28.5, "splitter": 19.5, "gargoyle": 22.0,
+	"colossus": 30.0, "warlord": 25.5, "assassin": 15.5, "immortal": 24.0,
+	"dragon": 27.0, "titan": 32.0,
+}
+const MONSTER_BODY_SCALE := 0.9
+const MONSTER_QUEUE_GAP := 0.02
+
+# ---------------------------------------------------------------------------
 # 對局／經濟
 # ---------------------------------------------------------------------------
 const TICK_RATE := 30.0
@@ -609,6 +623,11 @@ static func tower_upgrade_cost(def: Dictionary, target_level: int) -> int:
 	if not TOWER_UPGRADE_COST_MULT.has(target_level):
 		return -1
 	return int(round(float(def["cost"]) * float(TOWER_UPGRADE_COST_MULT[target_level])))
+
+
+## 怪物碰撞半徑（格）；0 半徑唔會出現，未定義型別用 12px。
+static func monster_body_radius(type: String) -> float:
+	return float(MONSTER_RADIUS.get(type, 12.0)) / TILE * MONSTER_BODY_SCALE
 
 
 static func monster_unit_cost(type: String) -> int:

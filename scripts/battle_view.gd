@@ -13,13 +13,7 @@ const GRUNT_SCALE := 0.19
 const GRUNT_ANCHOR := Vector2(116.4, 186.7)
 const TOWER_SPRITE_SCALE := 0.25
 const TOWER_SPRITE_ANCHOR := Vector2(107.9, 190.3)
-const CREEP_RADIUS := {
-	"swarm": 9.0, "grunt": 16.5, "runner": 15.0, "mossling": 15.0, "bat": 14.0,
-	"shield": 21.0, "shade": 19.5, "brute": 24.0, "bomber": 16.5, "berserker": 21.0,
-	"healer": 18.0, "ram": 28.5, "splitter": 19.5, "gargoyle": 22.0,
-	"colossus": 30.0, "warlord": 25.5, "assassin": 15.5, "immortal": 24.0,
-	"dragon": 27.0, "titan": 32.0,
-}
+const CREEP_RADIUS := GameData.MONSTER_RADIUS
 
 var _canvas: CanvasItem = null
 var _sim: Simulation = null

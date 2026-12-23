@@ -104,6 +104,11 @@ var state: MatchState = MatchState.new()
 var rng: Mulberry32 = Mulberry32.new(1)
 var seq: int = 1
 var _events: Array = []
+var _path_cache: Dictionary = {}
+# 怪 id → {"lane": int, "s": float}：上一 tick 沿路徑嘅 arc length，用嚟做 O(1) 局部投影同排序。
+var _path_hint: Dictionary = {}
+# 有光環嘅怪（warlord）；每 tick 重建一次，_aura_buffs 只需掃呢啲 source。
+var _aura_sources: Array = []
 
 
 # ---------------------------------------------------------------------------
@@ -167,6 +172,9 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 		players.append(p)
 
 	state = MatchState.new()
+	_path_cache.clear()
+	_path_hint.clear()
+	_aura_sources.clear()
 	state.t = 0.0
 	state.tick = 0
 	state.next_income_at = GameData.INCOME_TICK
@@ -235,6 +243,7 @@ func step(dt: float = GameData.FIXED_DT) -> void:
 		_emit({"event": "incomeFast"})
 	_update_income()
 	_update_base_wave()
+	_refresh_aura_sources()
 	_update_movement(dt)
 	_update_combat(dt)
 	_update_elimination()
@@ -292,6 +301,8 @@ func _compute_distances(blocked: PackedByteArray, out: PackedInt32Array, extra_b
 func _recompute_lane(lane: LaneState) -> void:
 	_compute_distances(lane.blocked, lane.dist)
 	lane.dirty = false
+	_path_cache.clear()
+	_path_hint.clear()
 
 
 func _set_block(lane: LaneState, col: int, row: int, on: bool) -> void:
@@ -700,6 +711,8 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	m.breath_cd = 0.0
 	m.hidden_prev = false
 	state.monsters.append(m)
+	if GameData.MONSTERS[type].has("aura"):
+		_aura_sources.append(m)
 	return m
 
 
@@ -781,11 +794,18 @@ func _tower_in_reach(monster: MonsterState, radius: float) -> TowerState:
 
 
 ## 收集附近友軍領主光環：回傳 {speed, regen, armor}（全部取最高，唔疊加）。
+func _refresh_aura_sources() -> void:
+	_aura_sources.clear()
+	for m in state.monsters:
+		if m.alive and GameData.MONSTERS[m.type].has("aura"):
+			_aura_sources.append(m)
+
+
 func _aura_buffs(monster: MonsterState) -> Dictionary:
 	var speed_pct: float = 0.0
 	var regen: float = 0.0
 	var armor: float = 0.0
-	for other in state.monsters:
+	for other in _aura_sources:
 		if other == monster or not other.alive or other.lane != monster.lane:
 			continue
 		if other.spawn_delay > 0.0:
@@ -933,6 +953,10 @@ func _breath_strike(monster: MonsterState, damage: float) -> void:
 
 func _update_movement(dt: float) -> void:
 	_update_monster_abilities(dt)
+	# 每隻怪先按原規則計候選位置；之後再按賽道排隊，保持體積同順序。
+	var ground_groups: Dictionary = {}
+	var air_groups: Dictionary = {}
+	var prev_pos: Dictionary = {}
 
 	for monster in state.monsters:
 		if not monster.alive:
@@ -940,6 +964,8 @@ func _update_movement(dt: float) -> void:
 		if monster.spawn_delay > 0.0:
 			monster.spawn_delay = max(0.0, monster.spawn_delay - dt)
 			continue
+		# 排隊用：移動前位置決定先後次序（唔俾快怪憑候選位置超越慢怪）。
+		prev_pos[monster.id] = Vector2(monster.x, monster.y)
 		var def: Dictionary = GameData.MONSTERS[monster.type]
 		var traits: Array = def["traits"]
 		var eff: Dictionary = GameData.level_effect(monster.type, monster.level)
@@ -957,6 +983,7 @@ func _update_movement(dt: float) -> void:
 			continue
 
 		var stunned: bool = state.t < monster.stun_until
+		var can_move: bool = not stunned
 
 		if traits.has("siege") and not traits.has("flying"):
 			if monster.attack_cooldown > 0.0:
@@ -965,6 +992,7 @@ func _update_movement(dt: float) -> void:
 			var tower: TowerState = _tower_in_reach(monster, float(siege["radius"]))
 			if tower != null:
 				monster.target_tower_id = tower.id
+				can_move = false
 				if monster.attack_cooldown <= 0.0 and not stunned:
 					var interval: float = float(siege.get("interval", GameData.SIEGE_INTERVAL))
 					if eff.has("siege_interval_mult"):
@@ -986,8 +1014,8 @@ func _update_movement(dt: float) -> void:
 								remove_tower(other)
 					if tower.hp <= 0.0:
 						remove_tower(tower)
-				continue
-			monster.target_tower_id = -1
+			else:
+				monster.target_tower_id = -1
 
 		var slow_resist: float = clampf(float(eff.get("slow_resist", 0.0)), 0.0, 1.0)
 		var in_tail: bool = monster.x >= float(GameData.COLS - 8)
@@ -1031,48 +1059,315 @@ func _update_movement(dt: float) -> void:
 				var fstep: float = min(flen, speed * dt)
 				monster.x += (fdx / flen) * fstep
 				monster.y += (fdy / flen) * fstep
+			_queue_add(air_groups, monster.lane, monster)
 			continue
 
-		if speed <= 0.0:
-			continue
+		if speed > 0.0 and can_move:
+			var col: int = clampi(int(floor(monster.x)), 0, GameData.COLS - 1)
+			var row: int = clampi(int(floor(monster.y)), 0, GameData.ROWS - 1)
+			var here: int = lane.dist[row * GameData.COLS + col]
 
-		var col: int = clampi(int(floor(monster.x)), 0, GameData.COLS - 1)
-		var row: int = clampi(int(floor(monster.y)), 0, GameData.ROWS - 1)
-		var here: int = lane.dist[row * GameData.COLS + col]
+			var best: int = here
+			var target_x: float = col + 0.5
+			var target_y: float = row + 0.5
+			for k in range(4):
+				var c: int = col + (-1 if k == 0 else (1 if k == 1 else 0))
+				var r: int = row + (-1 if k == 2 else (1 if k == 3 else 0))
+				if c < 0 or c >= GameData.COLS or r < 0 or r >= GameData.ROWS:
+					continue
+				var d: int = lane.dist[r * GameData.COLS + c]
+				if d < best:
+					best = d
+					target_x = c + 0.5
+					target_y = r + 0.5
 
-		var best: int = here
-		var target_x: float = col + 0.5
-		var target_y: float = row + 0.5
-		for k in range(4):
-			var c: int = col + (-1 if k == 0 else (1 if k == 1 else 0))
-			var r: int = row + (-1 if k == 2 else (1 if k == 3 else 0))
-			if c < 0 or c >= GameData.COLS or r < 0 or r >= GameData.ROWS:
-				continue
-			var d: int = lane.dist[r * GameData.COLS + c]
-			if d < best:
-				best = d
-				target_x = c + 0.5
-				target_y = r + 0.5
+			if best == GameData.INF and here == GameData.INF:
+				target_x = monster.x + 1.0
+				target_y = monster.y
 
-		if best == GameData.INF and here == GameData.INF:
-			target_x = monster.x + 1.0
-			target_y = monster.y
+			var dx: float = target_x - monster.x
+			var dy: float = target_y - monster.y
+			var length: float = _hypot(dx, dy)
+			if length >= 1e-6:
+				var step: float = speed * dt
+				monster.x += (dx / length) * step
+				monster.y += (dy / length) * step
+		_queue_add(ground_groups, monster.lane, monster)
 
-		var dx: float = target_x - monster.x
-		var dy: float = target_y - monster.y
-		var length: float = _hypot(dx, dy)
-		if length < 1e-6:
-			continue
-
-		var step: float = speed * dt
-		monster.x += (dx / length) * step
-		monster.y += (dy / length) * step
+	_apply_ground_queue(ground_groups, prev_pos)
+	_apply_air_queue(air_groups, prev_pos)
 
 	var alive_list: Array = []
 	for monster in state.monsters:
 		if monster.alive:
 			alive_list.append(monster)
 	state.monsters = alive_list
+
+
+func _queue_add(groups: Dictionary, lane_index: int, monster: MonsterState) -> void:
+	if not groups.has(lane_index):
+		groups[lane_index] = []
+	groups[lane_index].append(monster)
+
+
+## 賽道排隊：地面怪沿最短路徑 polyline 排隊，前後保持 (r1 + r2 + gap) 格，
+## 唔會超越、唔會重疊；入口前（s < 0）沿第一段反方向排（x < 0，由左邊湧入）。
+func _apply_ground_queue(groups: Dictionary, prev_pos: Dictionary = {}) -> void:
+	var keys: Array = groups.keys()
+	keys.sort()
+	for lane_index in keys:
+		var list: Array = groups[lane_index]
+		if list.is_empty():
+			continue
+		var geom: Dictionary = _lane_path_geom(lane_index)
+		if geom.is_empty():
+			continue
+		var pts: Array = geom["pts"]
+		var seg_len: Array = geom["seg_len"]
+		var cum: Array = geom["cum"]
+
+		var items: Array = []
+		for m in list:
+			var p := Vector2(m.x, m.y)
+			var hint = _path_hint.get(m.id, null)
+			var s: float
+			var order: float
+			if hint != null and int(hint["lane"]) == lane_index:
+				# 有上一 tick 嘅位置：局部投影（只睇附近幾段），再用上一 tick s 做先後。
+				order = float(hint["s"])
+				s = _project_near(p, pts, seg_len, cum, order)
+			else:
+				# 新出場／傳送／路徑重算：完整投影。
+				var pp: Vector2 = prev_pos.get(m.id, p)
+				s = _project_on_path(p, pts, seg_len, cum)
+				order = _project_on_path(pp, pts, seg_len, cum) if pp != p else s
+			items.append({"m": m, "s": s, "order": order, "r": GameData.monster_body_radius(m.type)})
+
+		if list.size() >= 2:
+			# 用移動前位置決定先後（前 = s 最大）；同序用 id 細嘅做前（舊怪帶隊）。
+			items.sort_custom(func(a, b):
+				if absf(float(a["order"]) - float(b["order"])) > 1e-9:
+					return float(a["order"]) > float(b["order"])
+				return int(a["m"].id) < int(b["m"].id)
+			)
+
+			var prev_m: MonsterState = null
+			var prev_s: float = 0.0
+			var prev_r: float = 0.0
+			for it in items:
+				var m: MonsterState = it["m"]
+				var s: float = float(it["s"])
+				if prev_m != null:
+					var need: float = float(it["r"]) + prev_r + GameData.MONSTER_QUEUE_GAP
+					var limit: float = prev_s - need
+					if s > limit:
+						var spot: Dictionary = _queue_spot_behind(Vector2(prev_m.x, prev_m.y), need, limit, pts, seg_len, cum)
+						s = float(spot["s"])
+						var np: Vector2 = spot["p"]
+						m.x = np.x
+						m.y = np.y
+						it["s"] = s
+				prev_m = m
+				prev_s = s
+				prev_r = float(it["r"])
+
+		for it in items:
+			_path_hint[int(it["m"].id)] = {"lane": lane_index, "s": float(it["s"])}
+
+
+## 喺路徑上搵最貼近 limit_s（arc length）而又同前怪保持 euclid 距離 ≥ need 嘅位。
+## 直路就係 limit_s；轉角位 arc 短過直線距離，要沿路再退後，再二分搵剛好夠位嗰點（保持密集）。
+func _queue_spot_behind(prev_pos: Vector2, need: float, limit_s: float, pts: Array, seg_len: Array, cum: Array) -> Dictionary:
+	var s0: float = limit_s
+	var p0: Vector2 = _path_point(s0, pts, seg_len, cum)
+	if _hypot(p0.x - prev_pos.x, p0.y - prev_pos.y) >= need - 1e-6:
+		return {"s": s0, "p": p0}
+	var too_short_s: float = s0
+	var enough_s: float = s0
+	for _k in range(16):
+		enough_s -= need
+		var pk: Vector2 = _path_point(enough_s, pts, seg_len, cum)
+		if _hypot(pk.x - prev_pos.x, pk.y - prev_pos.y) >= need - 1e-6:
+			break
+		too_short_s = enough_s
+	for _j in range(24):
+		var mid: float = (enough_s + too_short_s) * 0.5
+		var pm: Vector2 = _path_point(mid, pts, seg_len, cum)
+		if _hypot(pm.x - prev_pos.x, pm.y - prev_pos.y) >= need:
+			enough_s = mid
+		else:
+			too_short_s = mid
+	return {"s": enough_s, "p": _path_point(enough_s, pts, seg_len, cum)}
+
+
+func _lane_path_geom(lane_index: int) -> Dictionary:
+	if _path_cache.has(lane_index):
+		return _path_cache[lane_index]
+	var path: Array = trace_path(lane_index)
+	if path.size() < 2:
+		return {}
+	var pts: Array = []
+	for cell in path:
+		pts.append(Vector2(cell.x + 0.5, cell.y + 0.5))
+	var seg_len: Array = []
+	var cum: Array = [0.0]
+	for i in range(pts.size() - 1):
+		var seg: float = _hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y)
+		seg_len.append(seg)
+		cum.append(float(cum[i]) + seg)
+	var geom: Dictionary = {"pts": pts, "seg_len": seg_len, "cum": cum}
+	_path_cache[lane_index] = geom
+	return geom
+
+
+## 飛行怪沿直線飛去出口，同樣按剩餘距離排隊（前後保持體積）。
+func _apply_air_queue(groups: Dictionary, prev_pos: Dictionary = {}) -> void:
+	var keys: Array = groups.keys()
+	keys.sort()
+	var exit_pt := Vector2(float(GameData.EXIT.x) + 0.5, float(GameData.ENTRY.y) + 0.5)
+	for lane_index in keys:
+		var list: Array = groups[lane_index]
+		if list.size() < 2:
+			continue
+		var items: Array = []
+		for m in list:
+			var pp: Vector2 = prev_pos.get(m.id, Vector2(m.x, m.y))
+			items.append({
+				"m": m,
+				"rem": _hypot(exit_pt.x - m.x, exit_pt.y - m.y),
+				"order": _hypot(exit_pt.x - pp.x, exit_pt.y - pp.y),
+			})
+		# 用移動前剩餘距離決定先後（前 = 剩餘最少）；同序用 id 細嘅做前。
+		items.sort_custom(func(a, b):
+			if absf(float(a["order"]) - float(b["order"])) > 1e-9:
+				return float(a["order"]) < float(b["order"])
+			return int(a["m"].id) < int(b["m"].id)
+		)
+		var prev_m: MonsterState = null
+		var prev_rem: float = 0.0
+		for it in items:
+			var m: MonsterState = it["m"]
+			var rem: float = float(it["rem"])
+			if prev_m != null:
+				var need: float = GameData.monster_body_radius(m.type) + GameData.monster_body_radius(prev_m.type) + GameData.MONSTER_QUEUE_GAP
+				var limit: float = prev_rem + need
+				if rem < limit and rem > 1e-6:
+					var dir := Vector2((m.x - exit_pt.x) / rem, (m.y - exit_pt.y) / rem)
+					var np: Vector2 = exit_pt + dir * limit
+					m.x = np.x
+					m.y = np.y
+					rem = limit
+			prev_m = m
+			prev_rem = rem
+
+
+func _project_on_path(p: Vector2, pts: Array, seg_len: Array, cum: Array) -> float:
+	var best_d: float = INF
+	var best_s: float = 0.0
+	for i in range(seg_len.size()):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var l: float = float(seg_len[i])
+		if l < 1e-6:
+			continue
+		var t: float = clampf(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (l * l), 0.0, 1.0)
+		var qx: float = a.x + (b.x - a.x) * t
+		var qy: float = a.y + (b.y - a.y) * t
+		var d: float = _hypot(p.x - qx, p.y - qy)
+		if d < best_d:
+			best_d = d
+			best_s = float(cum[i]) + l * t
+	if best_s <= 0.0 and seg_len.size() > 0:
+		# 入口前：沿第一段反方向延伸（s < 0）。
+		var a0: Vector2 = pts[0]
+		var d0: Vector2 = pts[1] - a0
+		var l0: float = d0.length()
+		if l0 > 1e-6:
+			var s_ext: float = ((p.x - a0.x) * d0.x + (p.y - a0.y) * d0.y) / l0
+			if s_ext < 0.0:
+				return s_ext
+	return best_s
+
+
+## 局部投影：怪每 tick 只行 ≤0.1 格，只需睇上一 tick 位置附近嘅幾段；
+## 萬一偏差太大（路徑重算／異常）就退回完整投影。
+func _project_near(p: Vector2, pts: Array, seg_len: Array, cum: Array, s_hint: float) -> float:
+	var n: int = seg_len.size()
+	if n <= 0:
+		return 0.0
+	if s_hint <= 0.0:
+		# 入口前：沿第一段反方向延伸（s < 0）。
+		var a0: Vector2 = pts[0]
+		var d0: Vector2 = pts[1] - a0
+		var l0: float = d0.length()
+		if l0 > 1e-6:
+			var s_ext: float = ((p.x - a0.x) * d0.x + (p.y - a0.y) * d0.y) / l0
+			var qx0: float = a0.x + (d0.x / l0) * s_ext
+			var qy0: float = a0.y + (d0.y / l0) * s_ext
+			if _hypot(p.x - qx0, p.y - qy0) <= 0.5:
+				return s_ext
+		return _project_on_path(p, pts, seg_len, cum)
+
+	var total: float = float(cum[n])
+	var center: int = _seg_for_s(minf(s_hint, total), cum)
+	var i0: int = maxi(0, center - 2)
+	var i1: int = mini(n - 1, center + 3)
+	var best_d: float = INF
+	var best_s: float = 0.0
+	for i in range(i0, i1 + 1):
+		var a: Vector2 = pts[i]
+		var b: Vector2 = pts[i + 1]
+		var l: float = float(seg_len[i])
+		if l < 1e-6:
+			continue
+		var t: float = clampf(((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (l * l), 0.0, 1.0)
+		var qx: float = a.x + (b.x - a.x) * t
+		var qy: float = a.y + (b.y - a.y) * t
+		var d: float = _hypot(p.x - qx, p.y - qy)
+		if d < best_d:
+			best_d = d
+			best_s = float(cum[i]) + l * t
+	if best_d > 0.5:
+			return _project_on_path(p, pts, seg_len, cum)
+	return best_s
+
+
+## cum[] 係遞增累積長度；回傳 s 所在嘅段 index（0..n-1）。
+func _seg_for_s(s: float, cum: Array) -> int:
+	var lo: int = 0
+	var hi: int = cum.size() - 2
+	while lo < hi:
+		var mid: int = (lo + hi + 1) >> 1
+		if float(cum[mid]) <= s:
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
+
+
+func _path_point(s: float, pts: Array, seg_len: Array, cum: Array) -> Vector2:
+	if pts.is_empty():
+		return Vector2.ZERO
+	if s <= 0.0:
+		if pts.size() >= 2:
+			var dir: Vector2 = pts[1] - pts[0]
+			var l: float = dir.length()
+			if l > 1e-6:
+				return pts[0] + (dir / l) * s
+		return pts[0]
+	var total: float = float(cum[cum.size() - 1])
+	if s >= total:
+		var last_i: int = pts.size() - 2
+		var dir2: Vector2 = pts[last_i + 1] - pts[last_i]
+		var l2: float = dir2.length()
+		if l2 > 1e-6:
+			return pts[last_i + 1] + (dir2 / l2) * (s - total)
+		return pts[pts.size() - 1]
+	var i: int = _seg_for_s(s, cum)
+	var l: float = float(seg_len[i])
+	if l < 1e-6:
+		return pts[i]
+	return pts[i] + (pts[i + 1] - pts[i]) * ((s - float(cum[i])) / l)
 
 
 # ---------------------------------------------------------------------------

@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.7.0"
+const VERSION := "v0.7.1"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
