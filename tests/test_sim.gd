@@ -673,11 +673,12 @@ func _test_summon() -> void:
 	_check(GameData.monster_unit_cost("grunt") == 5 and GameData.monster_count("grunt") == 10 and GameData.monster_total_cost("grunt") == 50, "grunt 5x10=50")
 	_check(GameData.monster_total_cost("runner") == 48 and GameData.monster_total_cost("swarm") == 36 and GameData.monster_total_cost("titan") == 160, "runner/swarm/titan total costs")
 	_check(GameData.monster_tier("grunt") == "wood" and GameData.monster_tier("bat") == "bronze" and GameData.monster_tier("ram") == "silver" and GameData.monster_tier("gargoyle") == "gold" and GameData.monster_tier("titan") == "diamond", "monster tiers")
-	_check(GameData.star_copy_cost("grunt", 2) == 10 and GameData.star_copy_cost("grunt", 3) == 20, "wood star copies 10/20")
-	_check(GameData.star_copy_cost("shield", 2) == 10 and GameData.star_copy_cost("ram", 2) == 8 and GameData.star_copy_cost("ram", 3) == 16, "bronze/silver star copies")
-	_check(GameData.star_copy_cost("gargoyle", 2) == 6 and GameData.star_copy_cost("gargoyle", 3) == 12, "gold star copies 6/12")
-	_check(GameData.star_copy_cost("titan", 2) == 4 and GameData.star_copy_cost("titan", 3) == 8, "diamond star copies 4/8")
-	_check(GameData.star_copy_cost("arrow", 2) == 10 and GameData.star_copy_cost("arrow", 3) == 20, "tower star copies 10/20")
+	_check(GameData.star_shard_cost("grunt", 2) == 10 and GameData.star_shard_cost("grunt", 5) == 40, "wood star shards 10..40")
+	_check(GameData.star_shard_cost("shield", 2) == 10 and GameData.star_shard_cost("ram", 2) == 8 and GameData.star_shard_cost("ram", 5) == 32, "bronze/silver star shards")
+	_check(GameData.star_shard_cost("gargoyle", 2) == 6 and GameData.star_shard_cost("gargoyle", 5) == 24, "gold star shards 6..24")
+	_check(GameData.star_shard_cost("titan", 2) == 4 and GameData.star_shard_cost("titan", 5) == 16, "diamond star shards 4..16")
+	_check(GameData.star_shard_cost("arrow", 2) == 10 and GameData.star_shard_cost("arrow", 5) == 40, "tower star shards 10..40")
+	_check(GameData.star_shard_cost("grunt", 1) == -1 and GameData.star_shard_cost("grunt", 6) == -1, "star shard invalid target -> -1")
 	_check(GameData.chest_weight("grunt") == 45 and GameData.chest_weight("shield") == 27 and GameData.chest_weight("ram") == 16 and GameData.chest_weight("gargoyle") == 9 and GameData.chest_weight("titan") == 3, "tier chest weights 45/27/16/9/3")
 	_check(GameData.chest_weight("arrow") == 25, "tower chest weight 25")
 	_check(GameData.tier_name("wood") == "木" and GameData.tier_name("diamond") == "鑽", "tier names")
@@ -766,6 +767,7 @@ func _test_movement_leak_siege() -> void:
 	shade.hp = 30.0
 	shade.shield = 7.0
 	shade.max_shield = 10.0
+	shade.shield_cooldown = 99.0
 	shade.slow_until = 5.0
 	shade.slow_pct = 0.4
 	s3b.drain_events()
@@ -1201,9 +1203,9 @@ func _test_monster_abilities() -> void:
 	_check(_events_named(ev, "towerDestroyed").size() == 1, "bomb towerDestroyed event")
 	_check(_events_named(ev, "kill").size() == 1, "bomb kill event")
 	_check(s3.state.players[0].gold == 150 - 80 + 14 + 14, "bomber bounty 14 paid twice (gold=%d)" % s3.state.players[0].gold)
-	# 分裂體
+	# 分裂體（Lv1 基礎 2 隻；Lv3 3 隻；Lv5 2 步 + 2 跑）
 	var s4 := _new_sim(85)
-	var splitter = s4.spawn_monster_at("azure", 0, "splitter", 5.0, 5.5, {"level": 3, "star": 3})
+	var splitter = s4.spawn_monster_at("azure", 0, "splitter", 5.0, 5.5, {"level": 1, "star": 1})
 	s4.drain_events()
 	s4._apply_raw_damage(splitter, 9999.0)
 	_check(not splitter.alive, "splitter dies")
@@ -1221,6 +1223,28 @@ func _test_monster_abilities() -> void:
 		_check(_approx(kids[0].max_hp, 40.0), "children base hp 40")
 		_check(_approx(kids[0].bounty_scale, 0.0), "children no bounty")
 		_check(kids[0].owner == splitter.owner and kids[0].lane == 0, "children inherit owner/lane")
+	# Lv3 分裂 3 隻步兵
+	var s4b := _new_sim(851)
+	var split3 = s4b.spawn_monster_at("azure", 0, "splitter", 5.0, 5.5, {"level": 3, "star": 3})
+	s4b.drain_events()
+	s4b._apply_raw_damage(split3, 99999.0)
+	var kids3: Array = []
+	for m in s4b.state.monsters:
+		if m.alive:
+			kids3.append(m)
+	_check(kids3.size() == 3, "lv3 splitter spawns 3 grunts (got %d)" % kids3.size())
+	# Lv5 分裂 2 步兵 + 2 跑手
+	var s4c := _new_sim(852)
+	var split5 = s4c.spawn_monster_at("azure", 0, "splitter", 5.0, 5.5, {"level": 5, "star": 5})
+	s4c.drain_events()
+	s4c._apply_raw_damage(split5, 99999.0)
+	var kids5: Array = []
+	for m in s4c.state.monsters:
+		if m.alive:
+			kids5.append(m)
+	_check(kids5.size() == 4, "lv5 splitter spawns 4 children (got %d)" % kids5.size())
+	if kids5.size() == 4:
+		_check(kids5[0].type == "grunt" and kids5[1].type == "grunt" and kids5[2].type == "runner" and kids5[3].type == "runner", "lv5 splitter 2 grunts + 2 runners")
 	# 狂戰士
 	var s5 := _new_sim(86)
 	var berserker = s5.spawn_monster_at("azure", 0, "berserker", 2.5, 5.5)

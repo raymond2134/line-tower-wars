@@ -84,16 +84,18 @@ const DIFFICULTY_LABELS := {
 # 卡牌規則
 # ---------------------------------------------------------------------------
 const DECK_SIZE := 6
-const MAX_STARS := 3
-const STAR_COPY_COST := {2: 10, 3: 20}
-const STAR_STAT_MULTIPLIER := {1: 1.0, 2: 1.15, 3: 1.3}
+const MAX_STARS := 5
+const MAX_LEVEL := 5
+const LEVEL4_STAR := 3
+const LEVEL5_STAR := 5
+const STAR_STAT_MULTIPLIER := {1: 1.0, 2: 1.15, 3: 1.3, 4: 1.45, 5: 1.6}
+const UNIVERSAL_TIERS := ["wood", "bronze", "silver", "gold", "diamond"]
 const CHESTS_PER_MATCH := 1
 const CARDS_PER_CHEST := 3
 ## 寶箱抽卡權重：怪獸用 TIERS[tier]["weight"]（45/27/16/9/3），塔每張固定權重。
 const CHEST_TOWER_WEIGHT := 25
 const BASE_MAX_LEVEL := 3
-const FULL_STAR_MAX_LEVEL := 4
-
+const GENERIC_LEVEL_STAT_BONUS := {3: 1.1, 5: 1.2}
 # ---------------------------------------------------------------------------
 # 怪獸五級（木／銅／銀／金／鑽）
 # ---------------------------------------------------------------------------
@@ -101,28 +103,29 @@ const TIER_ORDER := ["wood", "bronze", "silver", "gold", "diamond"]
 const TIERS := {
 	"wood": {
 		"name": "木", "name_en": "Wood", "color": Color("#a3b18a"),
-		"weight": 45, "star_copies": {2: 10, 3: 20},
+		"weight": 45, "unlock_cost": 5, "star_shards_step": 10,
 	},
 	"bronze": {
 		"name": "銅", "name_en": "Bronze", "color": Color("#c98b5a"),
-		"weight": 27, "star_copies": {2: 10, 3: 20},
+		"weight": 27, "unlock_cost": 5, "star_shards_step": 10,
 	},
 	"silver": {
 		"name": "銀", "name_en": "Silver", "color": Color("#c7d2e0"),
-		"weight": 16, "star_copies": {2: 8, 3: 16},
+		"weight": 16, "unlock_cost": 4, "star_shards_step": 8,
 	},
 	"gold": {
 		"name": "金", "name_en": "Gold", "color": Color("#ffd166"),
-		"weight": 9, "star_copies": {2: 6, 3: 12},
+		"weight": 9, "unlock_cost": 3, "star_shards_step": 6,
 	},
 	"diamond": {
 		"name": "鑽", "name_en": "Diamond", "color": Color("#8be9fd"),
-		"weight": 3, "star_copies": {2: 4, 3: 8},
+		"weight": 3, "unlock_cost": 2, "star_shards_step": 4,
 	},
 }
 
 const DEFAULT_TOWER_DECK := ["arrow", "cannon", "frost", "watcher", "tesla", "venom"]
 const DEFAULT_MONSTER_DECK := ["grunt", "runner", "mossling", "shield", "shade", "ram"]
+const STARTER_CARD_IDS := DEFAULT_TOWER_DECK + DEFAULT_MONSTER_DECK
 
 const TOWER_ORDER := [
 	"arrow", "cannon", "frost", "watcher", "tesla", "venom",
@@ -137,19 +140,21 @@ const MONSTER_ORDER := [
 ]
 const ALL_CARD_IDS := TOWER_ORDER + MONSTER_ORDER
 
-const TOWER_UPGRADE_COST_MULT := {2: 1.8, 3: 2.6, 4: 3.4}
+const TOWER_UPGRADE_COST_MULT := {2: 1.8, 3: 2.6, 4: 3.4, 5: 4.2}
 const TOWER_LEVEL_MODS := {
 	1: {"damage": 1.0, "hp": 1.0, "range": 0.0},
 	2: {"damage": 1.6, "hp": 1.5, "range": 0.3},
 	3: {"damage": 2.3, "hp": 2.0, "range": 0.6},
 	4: {"damage": 3.0, "hp": 2.5, "range": 0.9},
+	5: {"damage": 3.7, "hp": 3.0, "range": 1.2},
 }
-const MONSTER_UPGRADE_COST_MULT := {2: 1.5, 3: 2.2, 4: 3.0}
+const MONSTER_UPGRADE_COST_MULT := {2: 1.5, 3: 2.2, 4: 3.0, 5: 3.9}
 const MONSTER_LEVEL_MODS := {
 	1: {"hp": 1.0, "armor": 0, "speed": 1.0},
 	2: {"hp": 1.35, "armor": 1, "speed": 1.05},
 	3: {"hp": 1.75, "armor": 2, "speed": 1.10},
 	4: {"hp": 2.2, "armor": 3, "speed": 1.15},
+	5: {"hp": 2.7, "armor": 4, "speed": 1.20},
 }
 
 # ---------------------------------------------------------------------------
@@ -157,73 +162,73 @@ const MONSTER_LEVEL_MODS := {
 # ---------------------------------------------------------------------------
 const TOWERS := {
 	"arrow": {
-		"name": "箭塔", "short": "箭", "cost": 40, "hp": 160.0, "damage": 11.0,
+		"name": "箭塔", "short": "箭", "tier": "wood", "cost": 40, "hp": 160.0, "damage": 11.0,
 		"interval": 0.7, "range": 3.5, "targeting": "first", "anti_air": true,
 		"color": Color("#63b3ed"),
 		"desc": "單體輸出，性價比最高，起迷宮主力；可對空。",
 	},
 	"cannon": {
-		"name": "砲塔", "short": "砲", "cost": 75, "hp": 130.0, "damage": 30.0,
+		"name": "砲塔", "short": "砲", "tier": "silver", "cost": 75, "hp": 130.0, "damage": 30.0,
 		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "cluster",
 		"anti_air": false, "color": Color("#f6a04d"),
 		"desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海；只打地面。",
 	},
 	"frost": {
-		"name": "冰塔", "short": "冰", "cost": 55, "hp": 110.0, "damage": 6.0,
+		"name": "冰塔", "short": "冰", "tier": "bronze", "cost": 55, "hp": 110.0, "damage": 6.0,
 		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.4, "duration": 1.6},
 		"targeting": "first", "anti_air": true, "color": Color("#67e8f9"),
 		"desc": "命中減速 40%，持續 1.6 秒，拖住高速怪；可對空。",
 	},
 	"watcher": {
-		"name": "哨塔", "short": "哨", "cost": 50, "hp": 90.0, "damage": 6.0,
+		"name": "哨塔", "short": "哨", "tier": "bronze", "cost": 50, "hp": 90.0, "damage": 6.0,
 		"interval": 0.8, "range": 4.0, "detection": 3.0, "targeting": "first",
 		"anti_air": true, "color": Color("#b69cff"),
 		"desc": "反隱 3 格；可對空。只有佢可以照出幽影／暗影刺客。",
 	},
 	"tesla": {
-		"name": "電塔", "short": "電", "cost": 85, "hp": 120.0, "damage": 16.0,
+		"name": "電塔", "short": "電", "tier": "silver", "cost": 85, "hp": 120.0, "damage": 16.0,
 		"interval": 1.1, "range": 3.2, "chain": 2, "targeting": "first",
 		"anti_air": true, "color": Color("#ffe066"),
 		"desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%；可對空。",
 	},
 	"venom": {
-		"name": "毒塔", "short": "毒", "cost": 60, "hp": 100.0, "damage": 5.0,
+		"name": "毒塔", "short": "毒", "tier": "bronze", "cost": 60, "hp": 100.0, "damage": 5.0,
 		"interval": 1.0, "range": 3.0, "poison": {"dps": 5.0, "duration": 3.0},
 		"targeting": "first", "anti_air": false, "color": Color("#86efac"),
 		"desc": "中毒 5/秒持續 3 秒，無視護甲；只打地面。",
 	},
 	"sniper": {
-		"name": "狙擊塔", "short": "狙", "cost": 90, "hp": 100.0, "damage": 55.0,
+		"name": "狙擊塔", "short": "狙", "tier": "gold", "cost": 90, "hp": 100.0, "damage": 55.0,
 		"interval": 2.2, "range": 5.5, "targeting": "strongest", "anti_air": true,
 		"color": Color("#ff8a80"),
 		"desc": "超遠射程，優先打最高 HP 目標；可對空。",
 	},
 	"flame": {
-		"name": "火焰塔", "short": "焰", "cost": 70, "hp": 120.0, "damage": 4.0,
+		"name": "火焰塔", "short": "焰", "tier": "bronze", "cost": 70, "hp": 120.0, "damage": 4.0,
 		"interval": 0.6, "range": 2.2, "aoe": true, "targeting": "all",
 		"anti_air": false, "color": Color("#ff7a45"),
 		"desc": "範圍脈衝，同時燒範圍內全部地面敵人。",
 	},
 	"amplifier": {
-		"name": "增幅塔", "short": "增", "cost": 75, "hp": 110.0, "damage": 0.0,
+		"name": "增幅塔", "short": "增", "tier": "diamond", "cost": 75, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 2.5, "buff": {"interval_pct": 0.2, "radius": 2.5},
 		"targeting": "first", "color": Color("#c084fc"),
 		"desc": "周圍塔攻速 +20%，唔疊加（對所有塔有效）。",
 	},
 	"armorBreaker": {
-		"name": "破甲塔", "short": "破", "cost": 70, "hp": 110.0, "damage": 0.0,
+		"name": "破甲塔", "short": "破", "tier": "silver", "cost": 70, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 3.0, "shred": {"armor": 4.0, "radius": 3.0},
 		"targeting": "first", "ground_only": true, "color": Color("#fb923c"),
 		"desc": "周圍地面敵人護甲 −4，唔疊加；唔影響飛行怪。",
 	},
 	"vault": {
-		"name": "金庫塔", "short": "金", "cost": 75, "hp": 120.0, "damage": 0.0,
+		"name": "金庫塔", "short": "金", "tier": "gold", "cost": 75, "hp": 120.0, "damage": 0.0,
 		"interval": 0.0, "range": 0.0, "income_bonus": 5, "targeting": "first",
 		"color": Color("#ffd166"),
 		"desc": "每次收入結算額外 +5 金，升級再 +2。",
 	},
 	"twin": {
-		"name": "雙管塔", "short": "雙", "cost": 90, "hp": 130.0, "damage": 9.0,
+		"name": "雙管塔", "short": "雙", "tier": "gold", "cost": 90, "hp": 130.0, "damage": 9.0,
 		"interval": 0.6, "range": 3.2, "targets": 2, "targeting": "first",
 		"anti_air": true, "color": Color("#7dd3fc"),
 		"desc": "同時攻擊 2 個目標，射速快；可對空。",
@@ -426,16 +431,170 @@ const COL_BAD := Color("#ff6b6b")
 const COL_WARN := Color("#f6a04d")
 const COL_TIER_NEUTRAL := Color("#8a97b3")
 
+# ---------------------------------------------------------------------------
+# Lv3／Lv5 特殊效果（Lv5 取代 Lv3；Lv4 只加數值）
+# ---------------------------------------------------------------------------
+const LEVEL_EFFECTS := {
+	# ---- 塔 ----
+	"arrow": {
+		"lvl3": {"targets": 2, "text": "雙箭：每次同時攻擊 2 個目標。"},
+		"lvl5": {"targets": 3, "text": "三連箭：每次同時攻擊 3 個目標。"},
+	},
+	"cannon": {
+		"lvl3": {"slow_pct": 0.30, "slow_time": 1.0, "text": "震盪爆風：爆風令地面敵人減速 30%，持續 1 秒。"},
+		"lvl5": {"slow_pct": 0.40, "slow_time": 1.2, "shred_flat": 3.0, "shred_time": 2.0, "text": "破甲爆風：爆風減速 40%／1.2 秒，並令目標護甲 −3，持續 2 秒。"},
+	},
+	"frost": {
+		"lvl3": {"freeze_every": 4, "freeze_time": 0.6, "text": "冰封：每第 4 次攻擊凍結目標 0.6 秒（對不減速敵人無效）。"},
+		"lvl5": {"freeze_every": 4, "freeze_time": 0.8, "freeze_radius": 1.5, "text": "寒冰新星：每第 4 次攻擊凍結目標及周圍 1.5 格敵人 0.8 秒。"},
+	},
+	"watcher": {
+		"lvl3": {"mark_time": 1.5, "mark_vuln": 0.10, "text": "標記：命中標記目標 1.5 秒，令其保持可見並受傷 +10%。"},
+		"lvl5": {"mark_time": 2.5, "mark_vuln": 0.20, "mark_radius": 2.0, "text": "鷹眼：標記 2.5 秒、受傷 +20%，並擴散至目標 2 格內所有敵人。"},
+	},
+	"tesla": {
+		"lvl3": {"chain": 3, "stun_time": 0.25, "text": "麻痺電弧：連鎖目標 +1，命中定身 0.25 秒。"},
+		"lvl5": {"chain": 4, "stun_time": 0.45, "text": "雷暴：連鎖目標 +2，命中定身 0.45 秒。"},
+	},
+	"venom": {
+		"lvl3": {"mist_radius": 1.5, "mist_chance": 0.5, "mist_dps": 2.5, "mist_time": 3.0, "text": "毒霧：命中時令目標 1.5 格內其他地面敵人 50% 機會中毒（2.5／秒，3 秒）。"},
+		"lvl5": {"mist_radius": 2.2, "mist_chance": 1.0, "mist_dps": 2.5, "mist_time": 3.0, "poison_armor_shred": 3.0, "text": "瘟疫：命中令 2.2 格內其他地面敵人中毒，中毒期間護甲 −3。"},
+	},
+	"sniper": {
+		"lvl3": {"ignore_armor": true, "text": "穿甲彈：攻擊無視目標護甲。"},
+		"lvl5": {"ignore_armor": true, "mark_time": 2.0, "mark_vuln": 0.25, "text": "死亡標記：無視護甲，並標記目標 2 秒，令其受到所有傷害 +25%。"},
+	},
+	"flame": {
+		"lvl3": {"burn_dps": 3.0, "burn_time": 2.0, "text": "點燃：命中附加燃燒 3／秒，持續 2 秒。"},
+		"lvl5": {"burn_dps": 4.0, "burn_time": 3.0, "burn_explode": true, "burn_explode_damage": 20.0, "burn_explode_radius": 1.5, "text": "爆燃：燃燒 4／秒持續 3 秒；燃燒中死亡會爆炸，對 1.5 格內地面敵人造成 20 傷害。"},
+	},
+	"amplifier": {
+		"lvl3": {"range_bonus": 0.5, "text": "共鳴：光環半徑 +0.5 格。"},
+		"lvl5": {"range_bonus": 1.0, "group_bonus_pct": 0.10, "group_min": 3, "text": "共振：光環半徑 +1 格；光環內有 3 座或以上其他塔時，攻速加成額外 +10%。"},
+	},
+	"armorBreaker": {
+		"lvl3": {"armor_floor": -6.0, "text": "破甲深化：領域內地面敵人護甲可降至 −6（負甲即增傷）。"},
+		"lvl5": {"range_bonus": 1.0, "shred_bonus": 2.0, "armor_floor": -10.0, "text": "護甲崩解：光環半徑 +1 格、破甲 +2，護甲下限降至 −10。"},
+	},
+	"vault": {
+		"lvl3": {"compound_every": 5, "compound_bonus": 8, "text": "複利：每 5 次收入結算額外 +8 金。"},
+		"lvl5": {"compound_every": 3, "compound_bonus": 12, "text": "金庫網絡：每 3 次收入結算額外 +12 金。"},
+	},
+	"twin": {
+		"lvl3": {"focus": true, "text": "集中射擊：少過 2 個目標時，兩管集中打同一目標（傷害 ×2）。"},
+		"lvl5": {"targets": 3, "focus": true, "text": "三管齊發：同時攻擊 3 個目標；少過 3 個時剩餘管數集火同一目標。"},
+	},
+	# ---- 怪獸 ----
+	"swarm": {
+		"lvl3": {"aoe_resist": 0.5, "text": "散兵：受到濺射／範圍傷害減半。"},
+		"lvl5": {"aoe_resist": 0.75, "speed_mult": 1.15, "text": "蟻甲：範圍傷害減至 25%，移速 +15%。"},
+	},
+	"grunt": {
+		"lvl3": {"last_stand_pct": 0.0, "text": "悍勇：首次致命傷保留 1 HP。"},
+		"lvl5": {"last_stand_pct": 0.25, "text": "不屈：首次致命傷保留 25% 最大生命。"},
+	},
+	"runner": {
+		"lvl3": {"slow_resist": 0.5, "text": "滑步：減速抗性 50%。"},
+		"lvl5": {"slow_resist": 1.0, "text": "殘影：免疫減速（凍結除外）。"},
+	},
+	"mossling": {
+		"lvl3": {"shield_amount": 20.0, "shield_interval": 8.0, "text": "苔膜：獲得 20 點護盾，每 8 秒再生。"},
+		"lvl5": {"shield_amount": 45.0, "shield_interval": 5.0, "regen_override": 6.0, "text": "巨苔：護盾 45、每 5 秒再生，回血提升至 6／秒。"},
+	},
+	"bat": {
+		"lvl3": {"tail_speed_mult": 1.4, "text": "俯衝：最後 8 格移速 ×1.4。"},
+		"lvl5": {"tail_speed_mult": 1.8, "tail_slow_immune": true, "text": "夜襲：最後 8 格移速 ×1.8，並免疫減速。"},
+	},
+	"shield": {
+		"lvl3": {"shield_break_damage": 25.0, "shield_break_radius": 1.5, "text": "破盾反震：護盾破裂時對 1.5 格內防禦塔造成 25 傷害。"},
+		"lvl5": {"shield_amount": 70.0, "shield_interval": 4.0, "shield_break_damage": 45.0, "shield_break_radius": 2.0, "text": "厚盾反震：護盾 70、每 4 秒再生；破裂時對 2 格內防禦塔造成 45 傷害。"},
+	},
+	"shade": {
+		"lvl3": {"hidden_speed_pct": 0.25, "text": "暗步：未被揭示時移速 +25%。"},
+		"lvl5": {"hidden_speed_pct": 0.50, "hidden_regen": 5.0, "text": "夜行：未被揭示時移速 +50%，每秒回 5 生命。"},
+	},
+	"brute": {
+		"lvl3": {"shred_mult": 0.5, "text": "重甲板：受到破甲效果減半。"},
+		"lvl5": {"shred_mult": 0.0, "armor_bonus": 2.0, "text": "鋼甲：免疫破甲，護甲 +2。"},
+	},
+	"bomber": {
+		"lvl3": {"chain_bomber": true, "chain_radius": 2.0, "text": "連環引信：死亡爆炸引爆 2 格內其他自爆兵（只連鎖一層）。"},
+		"lvl5": {"bomb_radius": 2.2, "bomb_damage": 60.0, "chain_bomber": true, "chain_radius": 3.0, "text": "大爆炸：爆炸半徑 2.2、傷害 60；連環引爆半徑 3 格。"},
+	},
+	"berserker": {
+		"lvl3": {"berserk_reduce": 0.20, "text": "血怒：狂暴時（生命 ≤ 50%）受到傷害 −20%。"},
+		"lvl5": {"berserk_reduce": 0.35, "last_stand_pct": 0.0, "text": "狂戰不死：狂暴時減傷 35%；首次致命傷保留 1 HP。"},
+	},
+	"healer": {
+		"lvl3": {"cleanse": true, "text": "淨化：治療同時清除目標中毒／燃燒。"},
+		"lvl5": {"cleanse": true, "heal_radius": 3.0, "heal_amount": 25.0, "heal_interval": 1.6, "text": "群療：治療半徑 3 格、治療 25、每 1.6 秒一次，並清除中毒。"},
+	},
+	"ram": {
+		"lvl3": {"splash_pct": 0.5, "splash_radius": 1.5, "text": "震裂：攻城攻擊對目標塔 1.5 格內其他塔濺射 50% 傷害。"},
+		"lvl5": {"splash_pct": 1.0, "splash_radius": 2.0, "siege_interval_mult": 0.8, "text": "連環破城：濺射半徑 2 格、100% 傷害；攻城間隔縮短至 0.8 秒。"},
+	},
+	"splitter": {
+		"lvl3": {"split_units": [{"type": "grunt", "count": 3}], "text": "分裂：死亡分裂 3 隻步兵。"},
+		"lvl5": {"split_units": [{"type": "grunt", "count": 2}, {"type": "runner", "count": 2}], "text": "裂變：死亡分裂 2 隻步兵及 2 隻跑手。"},
+	},
+	"gargoyle": {
+		"lvl3": {"tail_speed_mult": 1.4, "text": "俯衝：最後 8 格移速 ×1.4。"},
+		"lvl5": {"tail_speed_mult": 1.8, "damage_cap": 80.0, "text": "石像皮膚：最後 8 格移速 ×1.8；單次傷害上限 80。"},
+	},
+	"colossus": {
+		"lvl3": {"damage_cap": 120.0, "text": "屹立：單次傷害上限 120。"},
+		"lvl5": {"damage_cap": 100.0, "regen_override": 15.0, "text": "泰坦之軀：單次傷害上限 100，每秒回 15 生命。"},
+	},
+	"warlord": {
+		"lvl3": {"aura_regen": 6.0, "text": "戰旗：光環內友軍每秒回 6 生命。"},
+		"lvl5": {"aura_speed_pct": 0.25, "aura_radius": 3.5, "aura_armor": 2.0, "aura_regen": 6.0, "text": "衝鋒號：光環加速 25%、半徑 3.5 格，友軍護甲 +2，並每秒回 6 生命。"},
+	},
+	"assassin": {
+		"lvl3": {"detect_mult": 0.5, "text": "潛行大師：反隱偵測半徑對其減半。"},
+		"lvl5": {"detect_mult": 0.25, "hidden_speed_pct": 0.25, "text": "暗影穿梭：被偵測半徑降至 25%；未被揭示時移速 +25%。"},
+	},
+	"immortal": {
+		"lvl3": {"revive_pct": 0.30, "text": "不朽之軀：首次死亡原地復活，回復 30% 生命。"},
+		"lvl5": {"revive_pct": 0.50, "revive_invuln": 1.0, "text": "永生：首次死亡原地復活 50% 生命，並無敵 1 秒。"},
+	},
+	"dragon": {
+		"lvl3": {"breath_damage": 35.0, "text": "龍息：飛到第 13 格時，對同一賽道所有塔造成 35 傷害一次。"},
+		"lvl5": {"breath_damage": 70.0, "breath_repeat_damage": 20.0, "breath_interval": 5.0, "text": "滅世龍息：首次對同賽道所有塔造成 70 傷害，之後每 5 秒再造成 20 傷害。"},
+	},
+	"titan": {
+		"lvl3": {"splash_pct": 0.5, "splash_radius": 1.5, "text": "震地：攻城攻擊對目標塔 1.5 格內其他塔濺射 50% 傷害。"},
+		"lvl5": {"splash_pct": 1.0, "splash_radius": 2.5, "siege_interval_low_hp_mult": 0.6, "text": "泰坦之怒：濺射半徑 2.5 格、100% 傷害；生命 ≤ 50% 時攻城間隔縮短 40%。"},
+	},
+}
+
 
 # ---------------------------------------------------------------------------
 # 數值 helper（弱型別玩家，避開對 Simulation 內部類別嘅循環依賴）
 # ---------------------------------------------------------------------------
 static func star_stat_multiplier(star: int) -> float:
-	return float(STAR_STAT_MULTIPLIER.get(clampi(star, 1, 3), 1.0))
+	return float(STAR_STAT_MULTIPLIER.get(clampi(star, 1, MAX_STARS), 1.0))
 
 
 static func max_level_for_star(star: int) -> int:
-	return FULL_STAR_MAX_LEVEL if star >= MAX_STARS else BASE_MAX_LEVEL
+	if star >= LEVEL5_STAR:
+		return MAX_LEVEL
+	if star >= LEVEL4_STAR:
+		return 4
+	return BASE_MAX_LEVEL
+
+
+static func level_effect(card_id: String, level: int) -> Dictionary:
+	if level >= 5:
+		return LEVEL_EFFECTS.get(card_id, {}).get("lvl5", {})
+	if level >= 3:
+		return LEVEL_EFFECTS.get(card_id, {}).get("lvl3", {})
+	return {}
+
+
+static func level_stat_mult(card_id: String, level: int) -> float:
+	if not level_effect(card_id, level).is_empty():
+		return 1.0
+	return float(GENERIC_LEVEL_STAT_BONUS.get(level, 1.0))
 
 
 static func tower_level_mod(level: int) -> Dictionary:
@@ -497,19 +656,34 @@ static func tier_color(tier_id: String) -> Color:
 
 
 static func card_tier(card_id: String) -> String:
+	if TOWERS.has(card_id):
+		return str(TOWERS[card_id].get("tier", "wood"))
 	if MONSTERS.has(card_id):
 		return monster_tier(card_id)
 	return ""
 
 
-## 升星所需複製數：怪獸跟級別表，塔沿用舊表。
-static func star_copy_cost(card_id: String, target_star: int) -> int:
-	if target_star <= 1 or target_star > MAX_STARS:
+static func card_shard_tier(card_id: String) -> String:
+	return card_tier(card_id)
+
+
+static func card_kind_color(card_id: String) -> Color:
+	if TOWERS.has(card_id):
+		return Color("#4c8fd6")
+	return tier_color(card_tier(card_id))
+
+
+static func card_unlock_cost(card_id: String) -> int:
+	if not ALL_CARD_IDS.has(card_id):
 		return -1
-	if MONSTERS.has(card_id):
-		var copies: Dictionary = tier_def(monster_tier(card_id)).get("star_copies", STAR_COPY_COST)
-		return int(copies.get(target_star, -1))
-	return int(STAR_COPY_COST.get(target_star, -1))
+	return int(tier_def(card_tier(card_id)).get("unlock_cost", 5))
+
+
+static func star_shard_cost(card_id: String, target_star: int) -> int:
+	if target_star <= 1 or target_star > MAX_STARS or not ALL_CARD_IDS.has(card_id):
+		return -1
+	var step: int = int(tier_def(card_tier(card_id)).get("star_shards_step", 10))
+	return step * (target_star - 1)
 
 
 static func chest_weight(card_id: String) -> int:
@@ -567,7 +741,7 @@ static func tower_damage_of(owner, type: String, level: int) -> float:
 	var base: float = float(def["damage"])
 	if base <= 0.0:
 		return 0.0
-	return base * float(tower_level_mod(level)["damage"]) * star_stat_multiplier(player_card_star(owner, "tower", type))
+	return base * float(tower_level_mod(level)["damage"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level)
 
 
 static func tower_range_of(type: String, level: int) -> float:
@@ -575,11 +749,11 @@ static func tower_range_of(type: String, level: int) -> float:
 
 
 static func tower_max_hp_of(owner, type: String, level: int) -> float:
-	return round(float(TOWERS[type]["hp"]) * float(tower_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "tower", type)))
+	return round(float(TOWERS[type]["hp"]) * float(tower_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level))
 
 
 static func monster_max_hp_of(owner, type: String, level: int) -> float:
-	return round(float(MONSTERS[type]["hp"]) * float(monster_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "monster", type)))
+	return round(float(MONSTERS[type]["hp"]) * float(monster_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "monster", type)) * level_stat_mult(type, level))
 
 
 static func monster_armor_of(type: String, level: int) -> float:
@@ -719,24 +893,10 @@ static func action_message(reason: String) -> String:
 	return str(ACTION_MESSAGES.get(reason, "操作失敗"))
 
 
-static func tower_tip(type: String, star: int = 1) -> Array:
-	var def: Dictionary = TOWERS[type]
-	var lines: Array = []
-	lines.append("%s · %d 金" % [def["name"], int(def["cost"])])
-	if float(def.get("damage", 0.0)) > 0.0:
-		lines.append("傷害 %s ／ %ss · 射程 %s 格" % [
-			_num(float(def["damage"])), _num(float(def["interval"])), _num(float(def["range"])),
-		])
-	else:
-		lines.append("不攻擊")
-	if float(def.get("damage", 0.0)) > 0.0:
-		if bool(def.get("anti_air", false)):
-			lines.append("可對空（打得到飛行怪）")
-		else:
-			lines.append("只打地面（打唔到飛行怪）")
-	elif bool(def.get("ground_only", false)):
-		lines.append("只影響地面怪（唔影響飛行怪）")
-	lines.append("%s · 局內最高 Lv%d" % [stars_text(star), max_level_for_star(star)])
+static func tower_trait_lines(type: String) -> Array:
+	var def: Dictionary = TOWERS.get(type, {})
+	if def.is_empty():
+		return []
 	var special: Array = []
 	if def.has("splash"):
 		special.append("濺射 %s 格" % _num(float(def["splash"])))
@@ -764,7 +924,36 @@ static func tower_tip(type: String, star: int = 1) -> Array:
 		special.append("優先攻擊最高 HP 目標")
 	if special.is_empty():
 		special.append("單體攻擊，優先打最接近出口嘅怪")
-	lines.append(" · ".join(special))
+	return special
+
+
+static func tower_tip(type: String, star: int = 1) -> Array:
+	var def: Dictionary = TOWERS[type]
+	var lines: Array = []
+	lines.append("%s · %d 金" % [def["name"], int(def["cost"])])
+	if float(def.get("damage", 0.0)) > 0.0:
+		lines.append("傷害 %s ／ %ss · 射程 %s 格" % [
+			_num(float(def["damage"])), _num(float(def["interval"])), _num(float(def["range"])),
+		])
+	else:
+		lines.append("不攻擊")
+	if float(def.get("damage", 0.0)) > 0.0:
+		if bool(def.get("anti_air", false)):
+			lines.append("可對空（打得到飛行怪）")
+		else:
+			lines.append("只打地面（打唔到飛行怪）")
+	elif bool(def.get("ground_only", false)):
+		lines.append("只影響地面怪（唔影響飛行怪）")
+	lines.append("%s · 局內最高 Lv%d" % [stars_text(star), max_level_for_star(star)])
+	lines.append(" · ".join(tower_trait_lines(type)))
+	var lv3: Dictionary = level_effect(type, 3)
+	if not lv3.is_empty():
+		lines.append("Lv3 %s" % str(lv3.get("text", "")))
+		if level_effect(type, 5).is_empty():
+			lines.append("Lv5 強化：數值 ×1.2")
+	var lv5: Dictionary = level_effect(type, 5)
+	if not lv5.is_empty():
+		lines.append("Lv5（5★）%s" % str(lv5.get("text", "")))
 	return lines
 
 
@@ -788,6 +977,14 @@ static func monster_tip(type: String, level: int, max_level: int, star: int, upg
 	for trait_id in def["traits"]:
 		if TRAIT_TEXT.has(trait_id):
 			lines.append(str(TRAIT_TEXT[trait_id]))
+	var lv3: Dictionary = level_effect(type, 3)
+	if not lv3.is_empty():
+		lines.append("Lv3 %s" % str(lv3.get("text", "")))
+		if level_effect(type, 5).is_empty():
+			lines.append("Lv5 強化：數值 ×1.2")
+	var lv5: Dictionary = level_effect(type, 5)
+	if not lv5.is_empty():
+		lines.append("Lv5（5★）%s" % str(lv5.get("text", "")))
 	return lines
 
 

@@ -104,6 +104,39 @@ func _remove_profile() -> void:
 			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 
+## 收藏展示用存檔狀態：起手 12 張已解鎖＋唔同星數／碎片進度，覆蓋 ready／max／unlockable／locked 四種狀態。
+func _setup_showcase_profile(main) -> void:
+	var overrides: Dictionary = {
+		# 已解鎖 12 張（起手牌組）
+		"arrow": {"unlocked": true, "stars": 1, "shards": 10},    # 木 · 1★ · 10／10 → 可升 2★
+		"cannon": {"unlocked": true, "stars": 2, "shards": 4},    # 銀 · 2★ · 4／16
+		"frost": {"unlocked": true, "stars": 3, "shards": 12},    # 銅 · 3★ · 12／30（Lv4 已解）
+		"watcher": {"unlocked": true, "stars": 1, "shards": 2},
+		"tesla": {"unlocked": true, "stars": 1, "shards": 0},
+		"venom": {"unlocked": true, "stars": 4, "shards": 35},    # 銅 · 4★ · 35＋萬能 5 → 可升 5★（混合支付）
+		"grunt": {"unlocked": true, "stars": 2, "shards": 5},
+		"runner": {"unlocked": true, "stars": 3, "shards": 8},
+		"mossling": {"unlocked": true, "stars": 5, "shards": 0},  # 木 · 5★ 滿星（重複碎片轉萬能）
+		"shield": {"unlocked": true, "stars": 4, "shards": 38},   # 銅 · 4★ · 38＋萬能 2 → 可升 5★（混合支付）
+		"shade": {"unlocked": true, "stars": 1, "shards": 0},
+		"ram": {"unlocked": true, "stars": 1, "shards": 3},
+		# 未解鎖（有碎片進度）
+		"sniper": {"unlocked": false, "stars": 1, "shards": 3},   # 金 · 解鎖成本 3 → 可解鎖
+		"bat": {"unlocked": false, "stars": 1, "shards": 4},      # 銅 · 差 1
+		"flame": {"unlocked": false, "stars": 1, "shards": 2},    # 銅 · 差 3
+		"titan": {"unlocked": false, "stars": 1, "shards": 1},    # 鑽 · 差 1
+	}
+	for cid in GameData.ALL_CARD_IDS:
+		var id: String = str(cid)
+		var entry: Dictionary = main.meta.card_entry(id)
+		var ov: Dictionary = overrides.get(id, {})
+		entry["unlocked"] = bool(ov.get("unlocked", GameData.STARTER_CARD_IDS.has(id)))
+		entry["stars"] = int(ov.get("stars", 1))
+		entry["shards"] = int(ov.get("shards", 0))
+	main.meta.inventory["universal_shards"] = {"wood": 2, "bronze": 5, "silver": 1, "gold": 0, "diamond": 0}
+	main.meta.inventory["chests"] = 2
+
+
 func _run() -> void:
 	var shot_dir: String = _shot_dir()
 	_remove_profile()
@@ -282,49 +315,128 @@ func _run() -> void:
 	print("win result title=", main.last_result_title, " rank=", main.last_result_rank)
 	await _capture(shot_dir + "12_result_win.png")
 
-	# 13/14 卡牌收藏：先展示複製／升星，再開箱
+	# 13–24 卡牌收藏：碎片／解鎖／升星／萬能／確認窗／規則／篩選／開箱
 	main._back_to_menu()
 	await _frames(1)
-	main.meta.card_entry("arrow")["stars"] = 1
-	main.meta.card_entry("arrow")["copies"] = 10
-	main.meta.card_entry("grunt")["copies"] = 7
-	main.meta.card_entry("cannon")["stars"] = 2
-	main.meta.card_entry("frost")["stars"] = 3
-	main.meta.card_entry("titan")["copies"] = 4
-	main.meta.card_entry("mossling")["stars"] = 2
-	main.meta.inventory["chests"] = max(1, main.meta.chests())
+	_setup_showcase_profile(main)
 	main.meta.save_profile()
 	main._open_collection()
 	await _frames(3)
-	await _capture(shot_dir + "13_collection.png")
-	# 18 卡牌詳情彈窗：塔（箭塔 1★，複製 10／10 可升 2★）
+	print("collection counts=", main._collection_counts())
 	var all_ids: Array = main._collection_filtered_ids()
-	var arrow_idx: int = all_ids.find("arrow")
-	_click(main, _center(main._collection_card_rect(arrow_idx)))
+	_motion(main, _center(main._collection_card_rect(all_ids.find("arrow"))))
+	await _frames(2)
+	await _capture(shot_dir + "13_collection.png")
+
+	# 18 卡牌詳情：塔（箭塔 1★，碎片 10／10 可升 2★）
+	_click(main, _center(main._collection_card_rect(all_ids.find("arrow"))))
 	await _frames(5)
-	print("detail tower=", main.collection_selected, " overlay=", main.overlay)
+	print("detail tower=", main.collection_selected, " overlay=", main.overlay, " stars=", main.meta.get_stars("arrow"), " shards=", main.meta.get_shards("arrow"))
 	await _capture(shot_dir + "18_collection_detail_tower.png")
+
+	# 20 升星確認窗（箭塔 1★→2★：舊→新綠色高亮、原始碎片消耗）
+	_click(main, _center(main._card_detail_star_rect()))
+	await _frames(3)
+	print("star confirm=", main.star_confirm_card_id, " overlay=", main.overlay)
+	await _capture(shot_dir + "20_star_confirm.png")
+	_click(main, _center(main._confirm_cancel_rect()))
+	await _frames(2)
+	print("star cancel -> confirm=", main.star_confirm_card_id, " overlay=", main.overlay, " stars=", main.meta.get_stars("arrow"))
 	_click(main, _center(main._card_detail_close_rect()))
 	await _frames(1)
-	# 19 卡牌詳情彈窗：怪獸（攻城泰坦 1★ 進度 4／4 可升 2★）
+
+	# 24 升星確認窗（混合支付：盾衛 4★→5★，原始 38＋萬能 2，Lv5 新效果）
+	_click(main, _center(main._collection_card_rect(all_ids.find("shield"))))
+	await _frames(5)
+	print("detail shield=", main.collection_selected, " overlay=", main.overlay)
+	_click(main, _center(main._card_detail_star_rect()))
+	await _frames(3)
+	var shield_cost: int = GameData.star_shard_cost("shield", 5)
+	print("star confirm mixed=", main.star_confirm_card_id, " overlay=", main.overlay, " cost=", shield_cost, " split=", main.meta.split_payment("shield", shield_cost))
+	await _capture(shot_dir + "24_star_confirm_mixed.png")
+	_click(main, _center(main._confirm_cancel_rect()))
+	await _frames(2)
+	_click(main, _center(main._card_detail_close_rect()))
+	await _frames(1)
+
+	# 19 卡牌詳情：未解鎖怪獸（攻城泰坦，灰色 1★ 基礎屬性＋解鎖進度 1／2）
 	var titan_idx: int = all_ids.find("titan")
 	_click(main, _center(main._collection_card_rect(titan_idx)))
 	await _frames(5)
-	print("detail monster=", main.collection_selected, " overlay=", main.overlay)
+	print("detail monster=", main.collection_selected, " overlay=", main.overlay, " locked=", not main.meta.is_unlocked("titan"), " shards=", main.meta.get_shards("titan"))
 	await _capture(shot_dir + "19_collection_detail_monster.png")
 	_click(main, _center(main._card_detail_close_rect()))
 	await _frames(1)
-	# 17 收藏分級篩選（鑽石）
+
+	# 21 解鎖確認窗（狙擊塔 3／3 碎片可解鎖）
+	var sniper_idx: int = all_ids.find("sniper")
+	_click(main, _center(main._collection_card_rect(sniper_idx)))
+	await _frames(5)
+	print("detail sniper=", main.collection_selected, " overlay=", main.overlay)
+	_click(main, _center(main._card_detail_unlock_rect()))
+	await _frames(3)
+	print("unlock confirm=", main.unlock_confirm_card_id, " overlay=", main.overlay)
+	await _capture(shot_dir + "21_unlock_confirm.png")
+	_click(main, _center(main._confirm_cancel_rect()))
+	await _frames(2)
+	print("unlock cancel -> confirm=", main.unlock_confirm_card_id, " overlay=", main.overlay, " unlocked=", main.meta.is_unlocked("sniper"))
+	_click(main, _center(main._card_detail_close_rect()))
+	await _frames(1)
+
+	# 22 收藏規則／寶箱機率
+	_click(main, _center(main._collection_rules_rect()))
+	await _frames(3)
+	print("rules overlay=", main.overlay)
+	await _capture(shot_dir + "22_collection_rules.png")
+	_click(main, _center(main._rules_done_rect()))
+	await _frames(1)
+
+	# 17 收藏分級篩選（鑽）
 	_click(main, _center(main._collection_filter_rect(6)))
 	await _frames(2)
 	print("collection filter=", main.collection_filter, " ids=", main._collection_filtered_ids())
 	await _capture(shot_dir + "17_collection_filter.png")
 	_click(main, _center(main._collection_filter_rect(0)))
 	await _frames(1)
+
+	# 23 可升星 quick filter（箭塔／毒塔／盾衛）
+	_click(main, _center(main._collection_ready_rect()))
+	await _frames(2)
+	print("collection ready filter=", main.collection_filter, " ids=", main._collection_filtered_ids())
+	await _capture(shot_dir + "23_collection_filter_ready.png")
+	_click(main, _center(main._collection_ready_rect()))
+	await _frames(1)
+	print("collection ready toggle off=", main.collection_filter)
+
+	# 14 開箱 reveal（filter 重設「全部」；5★ 滿星怪中獎轉萬能碎片）
 	_click(main, _center(main._collection_open_rect()))
 	await _frames(3)
-	print("collection reveal=", main.collection_reveal.size(), " chests=", main.meta.chests())
+	print("collection reveal=", main.collection_reveal, " chests=", main.meta.chests(), " filter=", main.collection_filter)
 	await _capture(shot_dir + "14_collection_chest.png")
+	_click(main, _center(main._collection_reveal_clear_rect()))
+	await _frames(1)
+
+	# 25/26 牌組預設（3 格：使用中／已存／空；覆寫確認窗）
+	main._back_to_menu()
+	await _frames(1)
+	main.meta.set_deck(GameData.DEFAULT_TOWER_DECK, GameData.DEFAULT_MONSTER_DECK)
+	var alt_towers: Array = GameData.DEFAULT_TOWER_DECK.duplicate()
+	var moved: String = str(alt_towers.pop_front())
+	alt_towers.append(moved)
+	print("preset save0=", main.meta.save_preset(0, GameData.DEFAULT_TOWER_DECK, GameData.DEFAULT_MONSTER_DECK), " save1=", main.meta.save_preset(1, alt_towers, GameData.DEFAULT_MONSTER_DECK))
+	main._open_deck()
+	await _frames(3)
+	print("deck preset states=", [main._preset_slot_state(0)["state"], main._preset_slot_state(1)["state"], main._preset_slot_state(2)["state"]])
+	_motion(main, _center(main._deck_preset_load_rect(1)))
+	await _frames(2)
+	await _capture(shot_dir + "25_deck_presets.png")
+	_click(main, _center(main._deck_preset_overwrite_rect(1)))
+	await _frames(3)
+	print("deck preset confirm overlay=", main.overlay, " action=", main.preset_confirm_action, " index=", main.preset_confirm_index)
+	await _capture(shot_dir + "26_deck_preset_confirm.png")
+	_click(main, _center(main._deck_preset_confirm_cancel_rect()))
+	await _frames(1)
+	print("deck preset cancel overlay=", main.overlay)
 
 	main.queue_free()
 	await process_frame

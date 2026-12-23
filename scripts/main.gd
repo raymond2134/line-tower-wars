@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.6.0"
+const VERSION := "v0.7.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -25,6 +25,49 @@ const COLLECTION_FILTERS := [
 	["all", "全部"], ["tower", "塔"], ["wood", "木"], ["bronze", "銅"],
 	["silver", "銀"], ["gold", "金"], ["diamond", "鑽"],
 ]
+const UNLOCKABLE_FILTER := "unlockable"
+const READY_FILTER := "ready"
+
+# 收藏／確認窗／牌組預設 token（ui-spec v2 §1）
+const COL_UNLOCK := Color("#7dd3fc")
+const COL_UNLOCK_BG := Color("#17607f")
+const COL_UNLOCK_HOVER := Color("#1d7498")
+const COL_UNLOCK_PRESSED := Color("#124c66")
+const COL_UNLOCK_TEXT := Color("#eaf9ff")
+const COL_UNLOCK_BORDER_HOVER := Color("#a5e6ff")
+const COL_UNLOCK_BG_ON := Color("#175a75")
+const COL_LOCKED_BG := Color("#0f1626")
+const COL_LOCKED_BORDER := Color("#22304a")
+const COL_LOCKED_HOVER_BORDER := Color("#3a4f78")
+const COL_LOCKED_OVERLAY := Color(0.02, 0.03, 0.06, 0.62)
+const COL_LOCKED_TEXT := Color("#a9b6cf")
+const COL_LOCKED_MUTED := Color("#8794ad")
+const COL_CONFIRM_SCRIM := Color(0.015, 0.025, 0.06, 0.72)
+const COL_CONFIRM_OLD := Color("#a9b6cf")
+const COL_CONFIRM_ARROW := Color("#5f6f8c")
+const COL_CONFIRM_NEW := Color("#7ee787")
+const COL_CONFIRM_OK_BG := Color("#ffd166")
+const COL_CONFIRM_OK_HOVER := Color("#ffe08a")
+const COL_CONFIRM_OK_PRESSED := Color("#d9ad4c")
+const COL_CONFIRM_OK_BORDER := Color("#fff0b8")
+const COL_CONFIRM_OK_TEXT := Color("#1a1406")
+const COL_CONFIRM_CANCEL_BG := Color("#3a4358")
+const COL_CONFIRM_CANCEL_HOVER := Color("#4a5570")
+const COL_CONFIRM_CANCEL_PRESSED := Color("#2f374a")
+const COL_CONFIRM_CANCEL_BORDER := Color("#5a6888")
+const COL_PRESET_BLUE_BG := Color("#2d4a7a")
+const COL_PRESET_BLUE_HOVER := Color("#3a5c94")
+const COL_PRESET_BLUE_PRESSED := Color("#243d66")
+const COL_PRESET_OVERWRITE_BG := Color("#2a3348")
+const COL_PRESET_OVERWRITE_HOVER := Color("#3a4662")
+const COL_PRESET_OVERWRITE_PRESSED := Color("#222a3a")
+const COL_PRESET_OVERWRITE_BORDER := Color("#4a5878")
+const COL_PRESET_DANGER_BG := Color("#8c3542")
+const COL_PRESET_DANGER_HOVER := Color("#a34252")
+const COL_PRESET_DANGER_PRESSED := Color("#6e2833")
+const COL_PRESET_DANGER_BORDER := Color("#ff8f8f")
+const COL_PRESET_CLEAR_HOVER_BG := Color("#3a1f28")
+const COL_PRESET_CLEAR_HOVER_TEXT := Color("#ffb3b3")
 
 const HELP_TEXTS := [
 	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。最長 15 分鐘：時間到按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
@@ -32,12 +75,12 @@ const HELP_TEXTS := [
 	"場地同鏡頭：賽道係 26×10 大格。右鍵或中鍵拖曳可以左右移動鏡頭；滑鼠移到畫面左右邊緣會自動捲動；A／D 或 ←／→ 移動（按住 Shift 快啲）；撳小地圖可以切換賽道同跳去該位置。",
 	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
-	"升級／賣塔：左鍵揀自己座塔。U 升級（Lv2、Lv3，3★ 解鎖 Lv4），X 賣塔（只可賣未升級塔，退一半金）。",
-	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（每 0.18 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0）。",
+	"升級／賣塔：左鍵揀自己座塔。U 升級（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5），X 賣塔（只可賣未升級塔，退一半金）。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（每 0.18 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去下一個生存營地入口，保留血量、護盾、等級、星級等狀態。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去下一個生存營地。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
-	"卡牌收藏：每場完結送寶箱 ×1。開箱抽 3 張未滿 3★ 卡（怪獸按階權重、塔每張 25），每張 +1 複製。升星所需複製：木／銅 10、20；銀 8、16；金 6、12；鑽 4、8；塔 10、20。每星數值 ×1.15／×1.3，3★ 解鎖 Lv4。",
+	"卡牌收藏：每場完結送寶箱 ×1，每箱抽 3 份碎片（全 32 張：怪獸按階權重 45／27／16／9／3，塔每張 25）。每張卡用自己嘅原始碎片解鎖（木／銅 5、銀 4、金 3、鑽 2），解鎖後用碎片升星（最高 5★；升星成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1））。5★ 後再抽到會 1:1 轉同階萬用碎片（只可補升星、唔可解鎖、唔跨階）。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
 	"對手：藍 普通、綠 困難、橙 簡單，座位固定（同 line-td 一樣）。",
 ]
 
@@ -103,11 +146,16 @@ var _drag_start_cam: float = 0.0
 # 牌組畫面
 var deck_towers: Array = []
 var deck_monsters: Array = []
+var deck_presets: Array = []
+var preset_confirm_action: String = ""
+var preset_confirm_index: int = -1
 
 # 收藏畫面
 var collection_reveal: Array = []
 var collection_filter: String = "all"
 var collection_selected: String = ""
+var star_confirm_card_id: String = ""
+var unlock_confirm_card_id: String = ""
 
 # 背景光點
 var motes: Array = []
@@ -261,6 +309,107 @@ func _card_name(card_id: String) -> String:
 	return card_id
 
 
+func _card_kind(card_id: String) -> String:
+	if GameData.TOWERS.has(card_id):
+		return "tower"
+	if GameData.MONSTERS.has(card_id):
+		return "monster"
+	return ""
+
+
+func _style_button(rect: Rect2, label: String, fill: Color, border: Color, text_col: Color, hover_fill: Color, pressed_fill: Color, enabled: bool = true, size: int = 13, border_w: float = 1.5) -> void:
+	var hovered: bool = enabled and rect.has_point(hover_pos)
+	var pressed: bool = hovered and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var bg: Color = fill
+	if hovered:
+		bg = hover_fill
+	if pressed:
+		bg = pressed_fill
+	draw_rect(rect, bg)
+	if border_w > 0.0:
+		draw_rect(rect, border, false, border_w)
+	var baseline: float = rect.position.y + rect.size.y * 0.5 + float(size) * 0.36
+	_text_center_in(label, rect, baseline, size, text_col)
+
+
+func _draw_diamond(center: Vector2, r: float, col: Color) -> void:
+	var pts: PackedVector2Array = PackedVector2Array([
+		center + Vector2(0.0, -r), center + Vector2(r, 0.0),
+		center + Vector2(0.0, r), center + Vector2(-r, 0.0),
+	])
+	draw_colored_polygon(pts, col)
+
+
+func _draw_stars_row(x: float, baseline_y: float, count: int, size: int, on_col: Color, off_col: Color, pitch: float = 12.0, total: int = 5) -> void:
+	for i in range(total):
+		_text("★", x + float(i) * pitch, baseline_y, size, on_col if i < count else off_col)
+
+
+func _card_state(card_id: String) -> String:
+	if not meta.is_unlocked(card_id):
+		if meta.get_shards(card_id) >= GameData.card_unlock_cost(card_id):
+			return "unlockable"
+		return "locked"
+	if meta.get_stars(card_id) >= GameData.MAX_STARS:
+		return "max"
+	if meta.can_star_up(card_id):
+		return "ready"
+	return "normal"
+
+
+func _collection_counts() -> Dictionary:
+	var out: Dictionary = {"unlocked": 0, "unlockable": 0, "ready": 0, "max": 0}
+	for cid in GameData.ALL_CARD_IDS:
+		match _card_state(str(cid)):
+			"unlockable":
+				out["unlockable"] = int(out["unlockable"]) + 1
+			"locked":
+				pass
+			"max":
+				out["unlocked"] = int(out["unlocked"]) + 1
+				out["max"] = int(out["max"]) + 1
+			"ready":
+				out["unlocked"] = int(out["unlocked"]) + 1
+				out["ready"] = int(out["ready"]) + 1
+			_:
+				out["unlocked"] = int(out["unlocked"]) + 1
+	return out
+
+
+func _draw_universal_row(right_x: float, baseline_y: float) -> void:
+	var size: int = 12
+	var lead: String = "萬能碎片　"
+	var parts: Array = []
+	var total_w: float = _text_w(lead, size)
+	for i in range(GameData.UNIVERSAL_TIERS.size()):
+		var tier_id: String = str(GameData.UNIVERSAL_TIERS[i])
+		var label: String = "%s %d" % [GameData.tier_name(tier_id), meta.get_universal(tier_id)]
+		var w: float = 10.0 + _text_w(label, size)
+		if i > 0:
+			w += _text_w(" · ", size)
+		parts.append({"tier": tier_id, "label": label, "w": w})
+		total_w += w
+	var x: float = right_x - total_w
+	_text(lead, x, baseline_y, size, GameData.COL_MUTED)
+	x += _text_w(lead, size)
+	for i in range(parts.size()):
+		var tcol: Color = GameData.tier_color(str(parts[i]["tier"]))
+		if i > 0:
+			_text(" · ", x, baseline_y, size, GameData.COL_MUTED)
+			x += _text_w(" · ", size)
+		_draw_diamond(Vector2(x + 3.0, baseline_y - 4.0), 3.0, tcol)
+		x += 10.0
+		_text(str(parts[i]["label"]), x, baseline_y, size, tcol)
+		x += _text_w(str(parts[i]["label"]), size)
+
+
+func _draw_trait_chip(x: float, baseline_y: float, tag: String, col: Color, tag_w: float = 26.0) -> void:
+	var rect: Rect2 = Rect2(x, baseline_y - 11.0, tag_w, 14.0)
+	draw_rect(rect, _tint(col, 0.20))
+	draw_rect(rect, _tint(col, 0.55), false, 1.0)
+	_text_center_in(tag, rect, baseline_y - 1.0, 10, col.lightened(0.35))
+
+
 func _base_pos() -> Vector2:
 	return battle_view.lane_px(float(GameData.EXIT.x) + 0.5, float(GameData.EXIT.y) + 0.5)
 
@@ -296,12 +445,24 @@ func _open_deck() -> void:
 	var d: Dictionary = meta.get_deck()
 	deck_towers = []
 	for tid in d.get("tower_cards", []):
-		deck_towers.append(str(tid))
+		if meta.is_unlocked(str(tid)):
+			deck_towers.append(str(tid))
 	deck_monsters = []
 	for mid in d.get("monster_cards", []):
-		deck_monsters.append(str(mid))
+		if meta.is_unlocked(str(mid)):
+			deck_monsters.append(str(mid))
+	var removed: int = d.get("tower_cards", []).size() - deck_towers.size() + d.get("monster_cards", []).size() - deck_monsters.size()
+	deck_presets = meta.get_presets("single")
+	while deck_presets.size() < 3:
+		deck_presets.append(null)
+	preset_confirm_action = ""
+	preset_confirm_index = -1
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
 	screen = SCREEN_DECK
 	overlay = ""
+	if removed > 0:
+		_toast("出戰牌組有 %d 張卡未解鎖，已暫時移走" % removed, GameData.COL_WARN)
 
 
 func _open_collection() -> void:
@@ -309,6 +470,9 @@ func _open_collection() -> void:
 	overlay = ""
 	collection_selected = ""
 	collection_reveal = []
+	collection_filter = "all"
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
 
 
 func _back_to_menu() -> void:
@@ -334,9 +498,19 @@ func _back_to_menu() -> void:
 	log_lines.clear()
 	toast_timer = 0.0
 	toast_text = ""
+	collection_selected = ""
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	preset_confirm_action = ""
+	preset_confirm_index = -1
+	deck_presets.clear()
 
 
 func _toggle_deck_card(kind: String, card_id: String) -> void:
+	if not meta.is_unlocked(card_id):
+		_toast("「%s」未解鎖，去卡牌收藏解鎖先可以放入牌組" % _card_name(card_id), GameData.COL_WARN)
+		sfx.play("error")
+		return
 	var arr: Array = deck_towers if kind == "tower" else deck_monsters
 	if arr.has(card_id):
 		arr.erase(card_id)
@@ -348,6 +522,341 @@ func _toggle_deck_card(kind: String, card_id: String) -> void:
 		return
 	arr.append(card_id)
 	sfx.play("click")
+
+
+# ---------------------------------------------------------------------------
+# 牌組 preset（deck-presets design-pack）
+# ---------------------------------------------------------------------------
+func _preset_lists_ok(tc: Array, mc: Array) -> bool:
+	if tc.size() != GameData.DECK_SIZE or mc.size() != GameData.DECK_SIZE:
+		return false
+	var seen: Dictionary = {}
+	for cid in tc:
+		if not (cid is String) or not GameData.TOWERS.has(cid) or seen.has(cid):
+			return false
+		seen[cid] = true
+	for cid in mc:
+		if not (cid is String) or not GameData.MONSTERS.has(cid) or seen.has(cid):
+			return false
+		seen[cid] = true
+	return true
+
+
+func _preset_struct_ok(slot) -> bool:
+	if not (slot is Dictionary):
+		return false
+	var tc = slot.get("tower_cards", null)
+	var mc = slot.get("monster_cards", null)
+	if not (tc is Array) or not (mc is Array):
+		return false
+	return _preset_lists_ok(tc, mc)
+
+
+func _preset_same_as_deck(tc: Array, mc: Array) -> bool:
+	if tc.size() != deck_towers.size() or mc.size() != deck_monsters.size():
+		return false
+	for i in range(tc.size()):
+		if str(tc[i]) != str(deck_towers[i]):
+			return false
+	for i in range(mc.size()):
+		if str(mc[i]) != str(deck_monsters[i]):
+			return false
+	return true
+
+
+func _preset_slot_state(index: int) -> Dictionary:
+	var slot = null
+	if index >= 0 and index < deck_presets.size():
+		slot = deck_presets[index]
+	if slot == null:
+		return {"state": "empty", "slot": null, "locked_ids": []}
+	if not _preset_struct_ok(slot):
+		return {"state": "corrupt", "slot": slot, "locked_ids": []}
+	var tc: Array = slot["tower_cards"]
+	var mc: Array = slot["monster_cards"]
+	var locked_ids: Array = []
+	for cid in tc:
+		if not meta.is_unlocked(str(cid)):
+			locked_ids.append(str(cid))
+	for cid in mc:
+		if not meta.is_unlocked(str(cid)):
+			locked_ids.append(str(cid))
+	if locked_ids.size() > 0:
+		return {"state": "locked", "slot": slot, "locked_ids": locked_ids}
+	if _preset_same_as_deck(tc, mc):
+		return {"state": "active", "slot": slot, "locked_ids": []}
+	return {"state": "saved", "slot": slot, "locked_ids": []}
+
+
+func _preset_summary(slot) -> String:
+	if slot == null:
+		return "（空）仲未儲存牌組"
+	if not _preset_struct_ok(slot):
+		return "內容無效（無法載入）"
+	var tnames: Array = []
+	for cid in slot["tower_cards"]:
+		tnames.append(_card_name(str(cid)))
+	var mnames: Array = []
+	for cid in slot["monster_cards"]:
+		mnames.append(_card_name(str(cid)))
+	return "塔 %s ｜ 怪 %s" % ["・".join(PackedStringArray(tnames)), "・".join(PackedStringArray(mnames))]
+
+
+func _preset_save_ready() -> bool:
+	return _preset_lists_ok(deck_towers, deck_monsters)
+
+
+func _load_preset(index: int) -> void:
+	if index < 0 or index > 2:
+		return
+	var info: Dictionary = _preset_slot_state(index)
+	var state: String = str(info["state"])
+	var slot_num: int = index + 1
+	if state == "empty":
+		_toast("「預設 %d」係空嘅，未儲存牌組" % slot_num, GameData.COL_MUTED)
+		sfx.play("error")
+		return
+	if state == "corrupt":
+		_toast("「預設 %d」已損壞，無法載入；可以覆寫或清除" % slot_num, GameData.COL_BAD)
+		sfx.play("error")
+		return
+	if state == "locked":
+		var locked_ids: Array = info["locked_ids"]
+		var names: Array = []
+		for i in range(mini(3, locked_ids.size())):
+			names.append(_card_name(str(locked_ids[i])))
+		var name_txt: String = "、".join(PackedStringArray(names))
+		if locked_ids.size() > 3:
+			name_txt += " 等"
+		_toast("「預設 %d」有 %d 張卡未解鎖：%s。去卡牌收藏解鎖後再用。" % [slot_num, locked_ids.size(), name_txt], GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if state == "active":
+		_toast("呢個 preset 已經係你而家嘅出戰牌組", GameData.COL_MUTED)
+		sfx.play("click")
+		return
+	var slot: Dictionary = info["slot"]
+	deck_towers = slot["tower_cards"].duplicate()
+	deck_monsters = slot["monster_cards"].duplicate()
+	sfx.play("click")
+	_toast("已載入「預設 %d」 · 開始對戰時會寫入存檔" % slot_num, GameData.COL_GOOD)
+
+
+func _save_preset_to(index: int) -> void:
+	if index < 0 or index > 2:
+		return
+	if not _preset_save_ready():
+		_toast("要揀齊 6 座塔 + 6 隻怪獸先儲存到", GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if not meta.save_preset(index, deck_towers, deck_monsters, "single"):
+		_toast("寫入存檔失敗，請再試一次", GameData.COL_BAD)
+		sfx.play("error")
+		deck_presets = meta.get_presets("single")
+		return
+	deck_presets = meta.get_presets("single")
+	sfx.play("click")
+	_toast("已儲存到「預設 %d」" % (index + 1), GameData.COL_GOOD)
+
+
+func _request_overwrite(index: int) -> void:
+	if index < 0 or index > 2:
+		return
+	var info: Dictionary = _preset_slot_state(index)
+	if str(info["state"]) == "empty":
+		_save_preset_to(index)
+		return
+	if not _preset_save_ready():
+		_toast("要揀齊 6 座塔 + 6 隻怪獸先儲存到", GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if str(info["state"]) == "active":
+		_toast("呢個 preset 同而家嘅牌組一樣，唔使覆寫", GameData.COL_MUTED)
+		sfx.play("click")
+		return
+	preset_confirm_action = "overwrite"
+	preset_confirm_index = index
+	overlay = "deck_preset_confirm"
+	sfx.play("click")
+
+
+func _request_clear(index: int) -> void:
+	if index < 0 or index > 2:
+		return
+	var info: Dictionary = _preset_slot_state(index)
+	if str(info["state"]) == "empty":
+		return
+	preset_confirm_action = "clear"
+	preset_confirm_index = index
+	overlay = "deck_preset_confirm"
+	sfx.play("click")
+
+
+func _apply_preset_confirm() -> void:
+	var action: String = preset_confirm_action
+	var index: int = preset_confirm_index
+	preset_confirm_action = ""
+	preset_confirm_index = -1
+	if overlay == "deck_preset_confirm":
+		overlay = ""
+	if index < 0 or index > 2:
+		return
+	if action == "overwrite":
+		if not meta.save_preset(index, deck_towers, deck_monsters, "single"):
+			deck_presets = meta.get_presets("single")
+			_toast("寫入存檔失敗，請再試一次", GameData.COL_BAD)
+			sfx.play("error")
+			return
+		deck_presets = meta.get_presets("single")
+		sfx.play("click")
+		_toast("已覆寫「預設 %d」" % (index + 1), GameData.COL_GOOD)
+	elif action == "clear":
+		if not meta.clear_preset(index, "single"):
+			_toast("清除失敗，請再試一次", GameData.COL_BAD)
+			sfx.play("error")
+			return
+		deck_presets = meta.get_presets("single")
+		sfx.play("click")
+		_toast("已清除「預設 %d」" % (index + 1), GameData.COL_GOOD)
+
+
+func _cancel_preset_confirm() -> void:
+	preset_confirm_action = ""
+	preset_confirm_index = -1
+	if overlay == "deck_preset_confirm":
+		overlay = ""
+	sfx.play("click")
+
+
+# ---------------------------------------------------------------------------
+# 收藏：解鎖／升星確認
+# ---------------------------------------------------------------------------
+func _open_rules() -> void:
+	if overlay != "":
+		return
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	overlay = "collection_rules"
+	sfx.play("click")
+
+
+func _close_rules() -> void:
+	if overlay == "collection_rules":
+		overlay = ""
+	sfx.play("click")
+
+
+func _cancel_confirm() -> void:
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	sfx.play("click")
+
+
+func _confirm_active_confirm() -> void:
+	if star_confirm_card_id != "":
+		_confirm_star_up(star_confirm_card_id)
+	elif unlock_confirm_card_id != "":
+		_confirm_unlock(unlock_confirm_card_id)
+
+
+func _confirm_star_up(card_id: String) -> void:
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	if _card_kind(card_id) == "" or not meta.is_unlocked(card_id):
+		return
+	var stars_before: int = meta.get_stars(card_id)
+	if stars_before >= GameData.MAX_STARS:
+		return
+	var cost: int = GameData.star_shard_cost(card_id, stars_before + 1)
+	var pay: Dictionary = meta.split_payment(card_id, cost)
+	if not bool(pay["can_pay"]) or not meta.can_star_up(card_id):
+		var tier_id: String = GameData.card_tier(card_id)
+		_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+		sfx.play("error")
+		return
+	var leftover: int = maxi(0, meta.get_shards(card_id) - int(pay["original"]))
+	if not meta.star_up(card_id):
+		_toast("升星失敗", GameData.COL_BAD)
+		sfx.play("error")
+		return
+	sfx.play("star_up")
+	var nm: String = _card_name(card_id)
+	var new_stars: int = meta.get_stars(card_id)
+	var msg: String = "%s 升到 %d★！" % [nm, new_stars]
+	if new_stars == GameData.LEVEL5_STAR:
+		msg = "%s 升到 5★！局內最高 Lv5" % nm
+		if leftover > 0:
+			msg += "；剩餘 %d 碎片轉為%s萬能碎片" % [leftover, GameData.tier_name(GameData.card_tier(card_id))]
+	elif new_stars == GameData.LEVEL4_STAR:
+		msg = "%s 升到 3★！局內最高 Lv4" % nm
+	_toast(msg, GameData.COL_GOLD)
+
+
+func _confirm_unlock(card_id: String) -> void:
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	if _card_kind(card_id) == "" or meta.is_unlocked(card_id):
+		return
+	if not meta.can_unlock(card_id):
+		var ud: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
+		_toast("碎片不足（仲差 %d）" % ud, GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if not meta.unlock_card(card_id):
+		_toast("解鎖失敗", GameData.COL_BAD)
+		sfx.play("error")
+		return
+	sfx.play("star_up")
+	_toast("解鎖 %s！1★" % _card_name(card_id), GameData.COL_GOLD)
+
+
+func _try_unlock(card_id: String) -> void:
+	if _card_kind(card_id) == "" or meta.is_unlocked(card_id):
+		return
+	if meta.can_unlock(card_id):
+		unlock_confirm_card_id = card_id
+		star_confirm_card_id = ""
+		sfx.play("click")
+		return
+	var d: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
+	_toast("仲差 %d 碎片先解鎖" % d, GameData.COL_WARN)
+	sfx.play("error")
+
+
+func _click_card_star(card_id: String) -> void:
+	var state: String = _card_state(card_id)
+	var tier_id: String = GameData.card_tier(card_id)
+	if state == "unlockable":
+		_try_unlock(card_id)
+		return
+	if state == "ready":
+		_try_star_up(card_id)
+		return
+	if state == "locked":
+		var d: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
+		_toast("仲差 %d 碎片先解鎖" % d, GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if state == "max":
+		_toast("已經滿星（5★）；重複碎片會轉做%s萬能碎片" % GameData.tier_name(tier_id), GameData.COL_MUTED)
+		sfx.play("error")
+		return
+	var stars: int = meta.get_stars(card_id)
+	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
+	var pay: Dictionary = meta.split_payment(card_id, cost)
+	_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+	sfx.play("error")
+
+
+func _click_confirm(pos: Vector2) -> void:
+	if _confirm_ok_rect().has_point(pos):
+		_confirm_active_confirm()
+		return
+	if _confirm_cancel_rect().has_point(pos) or _confirm_close_rect().has_point(pos):
+		_cancel_confirm()
+		return
+	if not _confirm_panel_rect().has_point(pos):
+		_cancel_confirm()
 
 
 func _confirm_deck() -> void:
@@ -1101,11 +1610,9 @@ func _ev_leak(ev: Dictionary) -> void:
 
 func _ev_kill(ev: Dictionary) -> void:
 	var defender: String = str(ev.get("defender", ""))
-	var owner_id: String = str(ev.get("owner", ""))
 	var lane: int = int(ev.get("lane", 0))
 	var mtype: String = str(ev.get("monster_type", ""))
 	var mdef: Dictionary = GameData.MONSTERS.get(mtype, {})
-	var mname: String = str(mdef.get("name", "怪"))
 	var mcol: Color = mdef.get("color", Color("#e8edf7"))
 	var pos: Vector2 = battle_view.lane_px(float(ev.get("x", 0.0)), float(ev.get("y", 0.0)))
 	var bounty: int = int(ev.get("bounty", 0))
@@ -1114,11 +1621,7 @@ func _ev_kill(ev: Dictionary) -> void:
 	_add_particles(lane, pos, mcol, 5, 65.0)
 	if defender == _human_id():
 		sfx.play("kill")
-	if owner_id == _human_id():
-		if defender == _human_id():
-			_add_log("你隻 %s 死咗" % mname, GameData.COL_WARN)
-		else:
-			_add_log("你隻 %s 俾 %s 打死咗" % [mname, GameData.faction_name(defender)], GameData.COL_MUTED)
+	# 自己派嘅怪被殺唔再洗版通知（擊殺特效／賞金照舊）。
 
 
 func _ev_shot(ev: Dictionary) -> void:
@@ -1267,6 +1770,12 @@ func _handle_key(key: int, _echo: bool = false) -> void:
 	if key == KEY_M:
 		_toggle_mute()
 		return
+	if star_confirm_card_id != "" or unlock_confirm_card_id != "":
+		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+			_confirm_active_confirm()
+		elif key == KEY_ESCAPE:
+			_cancel_confirm()
+		return
 	if overlay != "":
 		_handle_overlay_key(key)
 		return
@@ -1303,7 +1812,7 @@ func _handle_overlay_key(key: int) -> void:
 			if key == KEY_ESCAPE or key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
 				_close_card_detail()
 			elif key == KEY_U:
-				if collection_selected != "":
+				if collection_selected != "" and meta.is_unlocked(collection_selected):
 					_try_star_up(collection_selected)
 			elif key == KEY_LEFT or key == KEY_A or key == KEY_RIGHT or key == KEY_D:
 				var ids: Array = _collection_filtered_ids()
@@ -1313,6 +1822,14 @@ func _handle_overlay_key(key: int) -> void:
 					idx = (idx + step + ids.size()) % ids.size()
 					collection_selected = str(ids[idx])
 					sfx.play("click")
+		"collection_rules":
+			if key == KEY_ESCAPE:
+				_close_rules()
+		"deck_preset_confirm":
+			if key == KEY_ENTER or key == KEY_KP_ENTER:
+				_apply_preset_confirm()
+			elif key == KEY_ESCAPE:
+				_cancel_preset_confirm()
 
 
 func _handle_menu_key(key: int) -> void:
@@ -1332,7 +1849,13 @@ func _handle_deck_key(key: int) -> void:
 		_confirm_deck()
 	elif key == KEY_ESCAPE:
 		sfx.play("click")
-		screen = SCREEN_MENU
+		_back_to_menu()
+	elif key == KEY_1 or key == KEY_KP_1:
+		_load_preset(0)
+	elif key == KEY_2 or key == KEY_KP_2:
+		_load_preset(1)
+	elif key == KEY_3 or key == KEY_KP_3:
+		_load_preset(2)
 
 
 func _handle_collection_key(key: int) -> void:
@@ -1340,7 +1863,7 @@ func _handle_collection_key(key: int) -> void:
 		_open_chest()
 	elif key == KEY_ESCAPE:
 		sfx.play("click")
-		screen = SCREEN_MENU
+		_back_to_menu()
 
 
 func _handle_battle_key(key: int) -> void:
@@ -1407,6 +1930,9 @@ func _cell_at(pos: Vector2) -> Vector3i:
 
 
 func _on_click(pos: Vector2) -> void:
+	if star_confirm_card_id != "" or unlock_confirm_card_id != "":
+		_click_confirm(pos)
+		return
 	if overlay != "":
 		_click_overlay(pos)
 		return
@@ -1462,9 +1988,19 @@ func _click_overlay(pos: Vector2) -> void:
 				_close_card_detail()
 			elif _card_detail_star_rect().has_point(pos):
 				if collection_selected != "":
-					_try_star_up(collection_selected)
+					_click_card_star(collection_selected)
 			elif not _collection_detail_rect().has_point(pos):
 				_close_card_detail()
+		"collection_rules":
+			if _rules_close_rect().has_point(pos) or _rules_done_rect().has_point(pos):
+				_close_rules()
+			elif not _rules_panel_rect().has_point(pos):
+				_close_rules()
+		"deck_preset_confirm":
+			if _deck_preset_confirm_ok_rect().has_point(pos):
+				_apply_preset_confirm()
+			elif _deck_preset_confirm_cancel_rect().has_point(pos) or not _deck_preset_confirm_panel_rect().has_point(pos):
+				_cancel_preset_confirm()
 
 
 func _click_menu(pos: Vector2) -> void:
@@ -1508,25 +2044,100 @@ func _click_deck(pos: Vector2) -> void:
 				deck_monsters.remove_at(i)
 				sfx.play("click")
 			return
+	for i in range(3):
+		if _deck_preset_slot_rect(i).has_point(pos):
+			var state: String = str(_preset_slot_state(i)["state"])
+			if state == "empty":
+				if _deck_preset_save_rect(i).has_point(pos):
+					_save_preset_to(i)
+					return
+			else:
+				if _deck_preset_load_rect(i).has_point(pos):
+					_load_preset(i)
+					return
+				if _deck_preset_overwrite_rect(i).has_point(pos):
+					_request_overwrite(i)
+					return
+				if _deck_preset_clear_rect(i).has_point(pos):
+					_request_clear(i)
+					return
+			return
+
+
+func _click_quick_filter(kind: String) -> void:
+	if collection_filter == kind:
+		collection_filter = "all"
+		sfx.play("click")
+		return
+	var counts: Dictionary = _collection_counts()
+	var cnt: int = int(counts["unlockable"]) if kind == UNLOCKABLE_FILTER else int(counts["ready"])
+	if cnt <= 0:
+		return
+	collection_filter = kind
+	sfx.play("click")
 
 
 func _click_collection(pos: Vector2) -> void:
+	if star_confirm_card_id != "" or unlock_confirm_card_id != "":
+		_click_confirm(pos)
+		return
+	if overlay == "collection_rules":
+		if _rules_close_rect().has_point(pos) or _rules_done_rect().has_point(pos):
+			_close_rules()
+		elif not _rules_panel_rect().has_point(pos):
+			_close_rules()
+		return
+	if overlay == "card_detail":
+		if _card_detail_close_rect().has_point(pos):
+			_close_card_detail()
+		elif _card_detail_star_rect().has_point(pos):
+			if collection_selected != "":
+				_click_card_star(collection_selected)
+		elif not _collection_detail_rect().has_point(pos):
+			_close_card_detail()
+		return
 	if _collection_back_rect().has_point(pos):
 		sfx.play("click")
-		screen = SCREEN_MENU
+		_back_to_menu()
+		return
+	if _collection_open_rect().has_point(pos):
+		_open_chest()
 		return
 	for k in range(COLLECTION_FILTERS.size()):
 		if _collection_filter_rect(k).has_point(pos):
 			collection_filter = str(COLLECTION_FILTERS[k][0])
 			sfx.play("click")
 			return
-	if _collection_open_rect().has_point(pos):
-		_open_chest()
+	if _collection_unlockable_rect().has_point(pos):
+		_click_quick_filter(UNLOCKABLE_FILTER)
 		return
+	if _collection_ready_rect().has_point(pos):
+		_click_quick_filter(READY_FILTER)
+		return
+	if collection_reveal.is_empty():
+		if _collection_rules_rect().has_point(pos):
+			_open_rules()
+			return
+	else:
+		if _collection_reveal_clear_rect().has_point(pos):
+			collection_reveal = []
+			sfx.play("click")
+			return
+		for j in range(mini(3, collection_reveal.size())):
+			if _collection_reveal_tile_rect(j).has_point(pos):
+				var item: Dictionary = collection_reveal[j]
+				if str(item.get("card_id", "")) != "":
+					_open_card_detail(str(item["card_id"]))
+				return
 	var ids: Array = _collection_filtered_ids()
+	if ids.is_empty():
+		if _collection_empty_cta_rect().has_point(pos):
+			collection_filter = "all"
+			sfx.play("click")
+		return
 	for i in range(ids.size()):
 		if _collection_star_rect(i).has_point(pos):
-			_try_star_up(str(ids[i]))
+			_click_card_star(str(ids[i]))
 			return
 		if _collection_card_rect(i).has_point(pos):
 			_open_card_detail(str(ids[i]))
@@ -1543,9 +2154,12 @@ func _open_chest() -> void:
 		_toast("開箱失敗", GameData.COL_BAD)
 		sfx.play("error")
 		return
+	collection_filter = "all"
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
 	collection_reveal = reveals
 	sfx.play("chest")
-	_toast("開咗 1 個寶箱：+%d 張卡" % reveals.size(), GameData.COL_GOLD)
+	_toast("開咗 1 個寶箱：+%d 碎片" % reveals.size(), GameData.COL_GOLD)
 
 
 func _open_card_detail(card_id: String) -> void:
@@ -1563,24 +2177,27 @@ func _close_card_detail() -> void:
 
 
 func _try_star_up(card_id: String) -> void:
-	var cost: int = meta.next_star_cost(card_id)
-	var name_s: String = _card_name(card_id)
-	if cost < 0:
-		_toast("%s 已經滿星" % name_s, GameData.COL_MUTED)
+	if _card_kind(card_id) == "":
+		return
+	if not meta.is_unlocked(card_id):
+		_toast("「%s」未解鎖，解鎖後先可以升星" % _card_name(card_id), GameData.COL_WARN)
 		sfx.play("error")
 		return
-	if not meta.can_star_up(card_id):
-		_toast("複製數不足：%s 仲差 %d 張" % [name_s, cost - meta.get_copies(card_id)], GameData.COL_WARN)
+	if meta.get_stars(card_id) >= GameData.MAX_STARS:
+		_toast("已經滿星（5★）；重複碎片會轉做%s萬能碎片" % GameData.tier_name(GameData.card_tier(card_id)), GameData.COL_MUTED)
 		sfx.play("error")
 		return
-	if meta.star_up(card_id):
-		var stars: int = meta.get_stars(card_id)
-		sfx.play("star_up")
-		_toast("%s 升到 %s！局內最高 Lv%d" % [name_s, GameData.stars_text(stars), GameData.max_level_for_star(stars)], GameData.COL_GOLD)
-		for item in collection_reveal:
-			if str(item.get("card_id", "")) == card_id:
-				item["copies"] = meta.get_copies(card_id)
-				item["stars"] = stars
+	if meta.can_star_up(card_id):
+		star_confirm_card_id = card_id
+		unlock_confirm_card_id = ""
+		sfx.play("click")
+		return
+	var stars: int = meta.get_stars(card_id)
+	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
+	var tier_id: String = GameData.card_tier(card_id)
+	var pay: Dictionary = meta.split_payment(card_id, cost)
+	_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+	sfx.play("error")
 
 
 func _click_battle(pos: Vector2) -> void:
@@ -1792,15 +2409,51 @@ func _result_menu_rect() -> Rect2:
 
 
 func _collection_open_rect() -> Rect2:
-	return Rect2(420, 14, 190, 44)
+	return Rect2(1196, 12, 212, 48)
 
 
 func _collection_back_rect() -> Rect2:
-	return Rect2(1430, 14, 130, 44)
+	return Rect2(1416, 16, 116, 40)
+
+
+func _collection_chest_chip_rect() -> Rect2:
+	return Rect2(1028, 16, 160, 40)
 
 
 func _collection_filter_rect(k: int) -> Rect2:
-	return Rect2(71.0 + float(k) * 84.0, 64.0, 78.0, 26.0)
+	return Rect2(112.0 + float(k) * 80.0, 82.0, 72.0, 34.0)
+
+
+func _collection_unlockable_rect() -> Rect2:
+	return Rect2(1180, 82, 168, 34)
+
+
+func _collection_ready_rect() -> Rect2:
+	return Rect2(1356, 82, 176, 34)
+
+
+func _collection_rules_rect() -> Rect2:
+	return Rect2(1404, 824, 112, 36)
+
+
+func _collection_reveal_tile_rect(j: int) -> Rect2:
+	return Rect2(100.0 + 475.0 * float(j), 820.0, 465.0, 54.0)
+
+
+func _collection_reveal_clear_rect() -> Rect2:
+	return Rect2(1452, 796, 64, 24)
+
+
+func _collection_empty_panel_rect() -> Rect2:
+	return Rect2(520, 378, 560, 164)
+
+
+func _collection_empty_cta_rect() -> Rect2:
+	return Rect2(700, 470, 200, 40)
+
+
+func _collection_dock_rect() -> Rect2:
+	return Rect2(68, 788, 1464, 96)
 
 
 func _collection_filtered_ids() -> Array:
@@ -1811,6 +2464,14 @@ func _collection_filtered_ids() -> Array:
 				out.append(str(tid))
 		"all":
 			out = GameData.ALL_CARD_IDS.duplicate()
+		"unlockable":
+			for cid in GameData.ALL_CARD_IDS:
+				if meta.can_unlock(str(cid)):
+					out.append(str(cid))
+		"ready":
+			for cid in GameData.ALL_CARD_IDS:
+				if meta.can_star_up(str(cid)):
+					out.append(str(cid))
 		_:
 			for mid in GameData.MONSTER_ORDER:
 				if GameData.monster_tier(str(mid)) == collection_filter:
@@ -1823,45 +2484,124 @@ func _collection_cols(n: int) -> int:
 		return 8
 	if n > 8:
 		return 6
-	if n > 4:
-		return 5
 	return maxi(1, n)
+
+
+func _collection_grid_metrics(n: int) -> Dictionary:
+	var cols: int = _collection_cols(n)
+	var rows_n: int = int(ceil(float(maxi(1, n)) / float(cols)))
+	var total_h: float = float(rows_n) * 150.0 + float(rows_n - 1) * 8.0
+	var reserved: float = 96.0 if n <= 4 and n > 0 else 0.0
+	var avail: float = 624.0 - reserved
+	var y0: float = 148.0 + maxf(0.0, (avail - total_h) * 0.5)
+	return {"cols": cols, "y0": y0, "total_h": total_h}
 
 
 func _collection_card_rect(i: int) -> Rect2:
 	var n: int = _collection_filtered_ids().size()
-	var cols: int = _collection_cols(n)
-	var card_w: float = 170.0
-	var card_h: float = 132.0
-	var gap_x: float = 6.0
-	var gap_y: float = 8.0
-	var total_w: float = float(cols) * card_w + float(cols - 1) * gap_x
-	var x0: float = (float(GameData.CANVAS_W) - total_w) * 0.5
-	var rows_n: int = int(ceil(float(maxi(1, n)) / float(cols)))
-	var total_h: float = float(rows_n) * card_h + float(rows_n - 1) * gap_y
-	var y0: float = 104.0 + maxf(0.0, (552.0 - total_h) * 0.5)
-	if n <= 0:
-		return Rect2(x0, y0, card_w, card_h)
-	return Rect2(x0 + float(i % cols) * (card_w + gap_x), y0 + float(i / cols) * (card_h + gap_y), card_w, card_h)
+	var m: Dictionary = _collection_grid_metrics(n)
+	var cols: int = int(m["cols"])
+	var y0: float = float(m["y0"])
+	var row: int = i / cols
+	var col: int = i % cols
+	var row_count: int = mini(cols, n - row * cols)
+	var total_w: float = float(row_count) * 176.0 + float(row_count - 1) * 8.0
+	var row_x0: float = (float(GameData.CANVAS_W) - total_w) * 0.5
+	return Rect2(row_x0 + float(col) * 184.0, y0 + float(row) * 158.0, 176.0, 150.0)
 
 
 func _collection_star_rect(i: int) -> Rect2:
 	var r: Rect2 = _collection_card_rect(i)
-	return Rect2(r.position.x + 10.0, r.position.y + 98.0, r.size.x - 20.0, 26.0)
+	return Rect2(r.position.x + 10.0, r.position.y + 112.0, 156.0, 30.0)
+
+
+func _collection_summary_rect(n: int) -> Rect2:
+	var m: Dictionary = _collection_grid_metrics(n)
+	return Rect2(520.0, float(m["y0"]) + float(m["total_h"]) + 24.0, 560.0, 72.0)
 
 
 func _collection_detail_rect() -> Rect2:
-	return Rect2((float(GameData.CANVAS_W) - 464.0) * 0.5, (float(GameData.CANVAS_H) - 620.0) * 0.5, 464.0, 620.0)
+	return Rect2(568, 140, 464, 620)
 
 
 func _card_detail_close_rect() -> Rect2:
-	var r: Rect2 = _collection_detail_rect()
-	return Rect2(r.position.x + r.size.x - 40.0, r.position.y + 9.0, 26.0, 26.0)
+	return Rect2(990, 148, 32, 32)
 
 
 func _card_detail_star_rect() -> Rect2:
-	var r: Rect2 = _collection_detail_rect()
-	return Rect2(r.position.x + 20.0, r.position.y + 540.0, r.size.x - 40.0, 32.0)
+	return Rect2(588, 706, 424, 32)
+
+
+func _card_detail_unlock_rect() -> Rect2:
+	return Rect2(588, 706, 424, 32)
+
+
+func _rules_panel_rect() -> Rect2:
+	return Rect2(460, 100, 680, 700)
+
+
+func _rules_close_rect() -> Rect2:
+	return Rect2(1092, 112, 32, 32)
+
+
+func _rules_done_rect() -> Rect2:
+	return Rect2(730, 742, 140, 40)
+
+
+func _confirm_panel_rect() -> Rect2:
+	return Rect2(540, 228, 520, 444)
+
+
+func _confirm_close_rect() -> Rect2:
+	return Rect2(1012, 242, 32, 32)
+
+
+func _confirm_ok_rect() -> Rect2:
+	return Rect2(808, 606, 228, 44)
+
+
+func _confirm_cancel_rect() -> Rect2:
+	return Rect2(564, 606, 228, 44)
+
+
+func _deck_preset_dock_rect() -> Rect2:
+	return Rect2(24, 782, 1508, 102)
+
+
+func _deck_preset_slot_rect(i: int) -> Rect2:
+	return Rect2(192.0 + 450.0 * float(i), 792.0, 440.0, 80.0)
+
+
+func _deck_preset_save_rect(i: int) -> Rect2:
+	var s: Rect2 = _deck_preset_slot_rect(i)
+	return Rect2(s.position.x + 10.0, s.position.y + 48.0, 140.0, 26.0)
+
+
+func _deck_preset_load_rect(i: int) -> Rect2:
+	var s: Rect2 = _deck_preset_slot_rect(i)
+	return Rect2(s.position.x + 10.0, s.position.y + 48.0, 84.0, 26.0)
+
+
+func _deck_preset_overwrite_rect(i: int) -> Rect2:
+	var s: Rect2 = _deck_preset_slot_rect(i)
+	return Rect2(s.position.x + 102.0, s.position.y + 48.0, 76.0, 26.0)
+
+
+func _deck_preset_clear_rect(i: int) -> Rect2:
+	var s: Rect2 = _deck_preset_slot_rect(i)
+	return Rect2(s.position.x + 186.0, s.position.y + 48.0, 64.0, 26.0)
+
+
+func _deck_preset_confirm_panel_rect() -> Rect2:
+	return Rect2(540, 312, 520, 276)
+
+
+func _deck_preset_confirm_cancel_rect() -> Rect2:
+	return Rect2(640, 508, 140, 44)
+
+
+func _deck_preset_confirm_ok_rect() -> Rect2:
+	return Rect2(800, 508, 160, 44)
 
 
 # ---------------------------------------------------------------------------
@@ -1887,6 +2627,14 @@ func _draw() -> void:
 		_draw_result_overlay()
 	elif overlay == "card_detail":
 		_draw_card_detail()
+	elif overlay == "collection_rules":
+		_draw_collection_rules()
+	elif overlay == "deck_preset_confirm":
+		_draw_deck_preset_confirm()
+	if star_confirm_card_id != "":
+		_draw_star_confirm()
+	elif unlock_confirm_card_id != "":
+		_draw_unlock_confirm()
 	_draw_toast()
 
 
@@ -1947,13 +2695,17 @@ func _draw_menu() -> void:
 # ---------------------------------------------------------------------------
 func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool, hovered: bool, level: int) -> void:
 	var team: Color = GameData.faction_color(_human_id())
+	var locked: bool = not meta.is_unlocked(card_id)
+	if locked:
+		selected = false
+		hovered = false
 	var fill: Color = GameData.COL_PANEL_LIGHT if hovered else GameData.COL_PANEL
 	if selected:
 		fill = GameData.COL_PANEL_HI
 	var border_col: Color = team if selected else GameData.COL_BORDER
 	if kind == "tower":
 		var def: Dictionary = GameData.TOWERS[card_id]
-		_panel(rect, fill, border_col, 2.2 if selected else 1.2)
+		_panel(rect, fill, COL_LOCKED_BORDER if locked else border_col, 1.0 if locked else (2.2 if selected else 1.2))
 		if selected:
 			draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, rect.size.x - 4, 3), team)
 		var anti_air: bool = GameData.is_anti_air(card_id)
@@ -1983,7 +2735,7 @@ func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool,
 		var tier: String = GameData.monster_tier(card_id)
 		var tcol: Color = GameData.tier_color(tier)
 		fill = fill.lerp(tcol, 0.08)
-		_panel(rect, fill, team if selected else tcol, 2.2 if selected else 1.4)
+		_panel(rect, fill, COL_LOCKED_BORDER if locked else (team if selected else tcol), 1.0 if locked else (2.2 if selected else 1.4))
 		if selected:
 			draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, rect.size.x - 4, 3), team)
 		var cnt: int = GameData.monster_count(card_id)
@@ -2001,6 +2753,12 @@ func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool,
 		_text("%s階" % GameData.tier_name(tier), rect.position.x + 8, rect.position.y + 116, 10, tcol)
 		if GameData.is_flying(card_id):
 			_text_right("飛行", rect.position.x + rect.size.x - 8, rect.position.y + 116, 10, Color("#7dd3fc"))
+	if locked:
+		draw_rect(rect, Color(0.04, 0.06, 0.10, 0.62))
+		draw_rect(rect, Color("#22304a"), false, 1.0)
+		var lbar := Rect2(rect.position.x + 2.0, rect.position.y + rect.size.y - 20.0, rect.size.x - 4.0, 18.0)
+		draw_rect(lbar, Color(0.043, 0.063, 0.125, 0.9))
+		_text_center_in("未解鎖", lbar, rect.position.y + rect.size.y - 7.0, 11, Color("#f6a04d"))
 
 
 func _draw_deck_slot(rect: Rect2, kind: String, card_id: String, key_label: String) -> void:
@@ -2062,6 +2820,127 @@ func _draw_deck() -> void:
 	_text_center_in("怪獸卡總價＝單隻金價 × 隻數", panel, 670, 11, GameData.COL_MUTED)
 	_button(_deck_confirm_rect(), "開始對戰（Enter）", Color("#2f7d4f"), ready, 17)
 	_button(_deck_back_rect(), "返回（Esc）", Color("#3a4358"), true, 14)
+	_draw_deck_preset_dock()
+
+
+func _draw_deck_preset_dock() -> void:
+	var dock: Rect2 = _deck_preset_dock_rect()
+	_panel(dock, Color("#101828"), GameData.COL_BORDER, 1.0)
+	_text("牌組預設", 40, 812, 14, GameData.COL_GOLD)
+	_text("單人 · 3 格", 40, 832, 11, Color("#a9b6cf"))
+	_text("雙人：未開放", 40, 850, 10, Color("#8794ad"))
+	_text("1–3 載入", 40, 868, 10, GameData.COL_MUTED)
+	for i in range(3):
+		_draw_deck_preset_slot(i)
+
+
+func _draw_deck_preset_slot(i: int) -> void:
+	var slot_rect: Rect2 = _deck_preset_slot_rect(i)
+	var info: Dictionary = _preset_slot_state(i)
+	var state: String = str(info["state"])
+	var hov: bool = slot_rect.has_point(hover_pos)
+	var fill: Color = Color("#0f1626")
+	if state != "empty":
+		fill = Color("#131b2e")
+	if hov:
+		fill = Color("#1c2942")
+	draw_rect(slot_rect, fill)
+	if state == "active":
+		draw_rect(slot_rect, Color("#2f7d4f"), false, 2.0)
+	elif hov:
+		draw_rect(slot_rect, Color("#4c8fd6"), false, 1.0)
+	else:
+		draw_rect(slot_rect, Color("#2c3b5e"), false, 1.0)
+	var chip := Rect2(slot_rect.position.x + 10.0, slot_rect.position.y + 7.0, 22.0, 22.0)
+	draw_rect(chip, Color("#1c2942"))
+	draw_rect(chip, Color("#2c3b5e"), false, 1.0)
+	_text_center_in(str(i + 1), chip, slot_rect.position.y + 23.0, 12, GameData.COL_GOLD)
+	_text("預設 %d" % (i + 1), slot_rect.position.x + 40.0, slot_rect.position.y + 23.0, 14, GameData.COL_TEXT)
+	var rx: float = slot_rect.position.x + 430.0
+	if state == "active":
+		var pill := Rect2(slot_rect.position.x + 352.0, slot_rect.position.y + 8.0, 78.0, 20.0)
+		draw_rect(pill, Color("#12261f"))
+		draw_rect(pill, Color("#2f7d4f"), false, 1.0)
+		_text_center_in("使用中", pill, pill.position.y + 14.0, 11, Color("#7ee787"))
+	elif state == "empty":
+		_text_right("空", rx, slot_rect.position.y + 23.0, 11, GameData.COL_MUTED)
+	elif state == "locked":
+		var locked_ids: Array = info["locked_ids"]
+		_text_right("未解鎖 %d 張" % locked_ids.size(), rx, slot_rect.position.y + 23.0, 11, Color("#f6a04d"))
+	elif state == "corrupt":
+		_text_right("損壞", rx, slot_rect.position.y + 23.0, 11, Color("#ff6b6b"))
+	else:
+		_text_right("已存", rx, slot_rect.position.y + 23.0, 11, GameData.COL_MUTED)
+	var summ: String = _preset_summary(info["slot"])
+	var scol: Color = Color("#a9b6cf")
+	if state == "empty":
+		scol = GameData.COL_MUTED
+	elif state == "corrupt":
+		scol = Color("#ff6b6b")
+	_text(_fit_text(summ, 420.0, 11), slot_rect.position.x + 10.0, slot_rect.position.y + 42.0, 11, scol)
+	var save_ready: bool = _preset_save_ready()
+	if state == "empty":
+		_draw_preset_btn(_deck_preset_save_rect(i), "儲存現時牌組", "blue", save_ready)
+	else:
+		_draw_preset_btn(_deck_preset_load_rect(i), "載入", "blue", state == "saved")
+		_draw_preset_btn(_deck_preset_overwrite_rect(i), "覆寫", "neutral", save_ready)
+		_draw_preset_btn(_deck_preset_clear_rect(i), "清除", "ghost", true)
+
+
+func _draw_preset_btn(rect: Rect2, label: String, kind: String, enabled: bool) -> void:
+	var hov: bool = enabled and rect.has_point(hover_pos)
+	var prs: bool = hov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var baseline: float = rect.position.y + 13.0 + 12.0 * 0.36
+	if not enabled:
+		draw_rect(rect, Color("#1a2438"))
+		draw_rect(rect, Color("#2c3b5e"), false, 1.0)
+		_text_center_in(label, rect, baseline, 12, Color("#8794ad"))
+		return
+	if kind == "ghost":
+		var gbg: Color = Color(0, 0, 0, 0)
+		if hov:
+			gbg = Color("#3a1f28")
+		if prs:
+			gbg = Color("#2e1920")
+		draw_rect(rect, gbg)
+		draw_rect(rect, Color("#ff6b6b") if hov else Color("#2c3b5e"), false, 1.0)
+		_text_center_in(label, rect, baseline, 12, Color("#ffb3b3") if hov else Color("#a9b6cf"))
+		return
+	var base_bg: Color = Color("#2d4a7a") if kind == "blue" else Color("#2a3348")
+	var hov_bg: Color = Color("#3a5c94") if kind == "blue" else Color("#3a4662")
+	var prs_bg: Color = Color("#243d66") if kind == "blue" else Color("#222a3a")
+	var bd: Color = Color("#4c8fd6") if kind == "blue" else Color("#4a5878")
+	draw_rect(rect, prs_bg if prs else (hov_bg if hov else base_bg))
+	draw_rect(rect, bd, false, 1.0)
+	_text_center_in(label, rect, baseline, 12, Color("#e8edf7"))
+
+
+func _draw_deck_preset_confirm() -> void:
+	if preset_confirm_index < 0 or preset_confirm_index > 2:
+		return
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.015, 0.025, 0.06, 0.8))
+	var panel: Rect2 = _deck_preset_confirm_panel_rect()
+	_panel(panel, Color("#131b2e"), GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x + 2.0, panel.position.y + 2.0, panel.size.x - 4.0, 4.0), Color("#ff6b6b"))
+	var cx: float = panel.position.x + panel.size.x * 0.5
+	var clear: bool = preset_confirm_action == "clear"
+	var slot_num: int = preset_confirm_index + 1
+	var title: String = "清除「預設 %d」？" % slot_num
+	var body: String = "會刪除呢個 preset 儲存嘅 6 塔 + 6 怪。"
+	var extra: String = "而家嘅出戰牌組唔受影響。"
+	if not clear:
+		title = "覆寫「預設 %d」？" % slot_num
+		body = "會用而家嘅 6 塔 + 6 怪覆蓋原本儲存內容。"
+		var info: Dictionary = _preset_slot_state(preset_confirm_index)
+		extra = "原本：" + _preset_summary(info["slot"])
+	_text_center_at(title, cx, 360, 22, Color("#e8edf7"))
+	_text_center_at(body, cx, 398, 14, Color("#cfd8ea"))
+	_text_center_at(_fit_text(extra, 456.0, 12), cx, 426, 12, Color("#a9b6cf"))
+	_text_center_at("呢個動作無法復原。", cx, 452, 12, Color("#ff6b6b"))
+	draw_line(Vector2(panel.position.x + 20.0, 472.0), Vector2(panel.position.x + panel.size.x - 20.0, 472.0), GameData.COL_BORDER, 1.0)
+	_style_button(_deck_preset_confirm_cancel_rect(), "取消（Esc）", Color("#3a4358"), Color("#5a6888"), Color("#e8edf7"), Color("#4a5570"), Color("#2f374a"), true, 14)
+	_style_button(_deck_preset_confirm_ok_rect(), "清除" if clear else "覆寫", Color("#8c3542"), Color("#ff8f8f"), Color("#ffffff"), Color("#a34252"), Color("#6e2833"), true, 15)
+	_text_center_at("Esc 取消 · Enter 確認", cx, 574, 11, GameData.COL_MUTED)
 
 
 # ---------------------------------------------------------------------------
@@ -2090,6 +2969,16 @@ func _draw_battle() -> void:
 	_draw_bottom_bar()
 	if tutorial_active:
 		_draw_tutorial()
+
+
+func _income_timer_rect() -> Rect2:
+	# 下次收入倒數：緊接「收入」文字後面。
+	return Rect2(750, 11, 150, 18)
+
+
+func _wave_panel_rect() -> Rect2:
+	# 波數條：右上角、用時下面（半透明底，避免同地圖／塔疊埋睇唔清）。
+	return Rect2(1442, 46, 148, 30)
 
 
 func _draw_topbar() -> void:
@@ -2155,18 +3044,19 @@ func _draw_resources() -> void:
 	var interval: float = sim.next_income_interval()
 	_text("收入 +%d／%ds" % [int(sim.income_per_tick(p)), int(interval)], 652, 27, 12, GameData.COL_GOOD)
 	if bool(sim.state.fast_income):
-		var pill := Rect2(766, 11, 34, 22)
+		var pill := Rect2(1009, 11, 34, 22)
 		draw_rect(pill, GameData.COL_GOLD)
 		_text_center_in("×2", pill, pill.position.y + 16, 13, Color("#1a1408"))
-	_text("生命 %d／%d" % [int(ceil(p.hp)), int(GameData.START_HP)], 812, 27, 13, GameData.COL_HP)
+	_text("生命 %d／%d" % [int(ceil(p.hp)), int(GameData.START_HP)], 916, 27, 13, GameData.COL_HP)
 	var t_now: float = float(sim.state.t)
 	var next_in: float = maxf(0.0, float(sim.state.next_income_at) - t_now)
 	var txt_col: Color = GameData.COL_TEXT
 	if next_in <= 3.0:
 		var pulse: float = 0.5 + 0.5 * sin(anim_time * 10.0)
 		txt_col = GameData.COL_HP.lerp(Color("#fff1f2"), pulse * 0.55)
-	_text("下次收入 %.1fs" % next_in, 916, 17, 11, txt_col)
-	var bar := Rect2(916, 23, 150, 6)
+	var timer_rect: Rect2 = _income_timer_rect()
+	_text("下次收入 %.1fs" % next_in, timer_rect.position.x, 17, 11, txt_col)
+	var bar := Rect2(timer_rect.position.x, 23, timer_rect.size.x, 6)
 	draw_rect(bar, Color("#0b1020"))
 	var frac: float = clampf(1.0 - next_in / maxf(1.0, interval), 0.0, 1.0)
 	draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x * frac, bar.size.y), txt_col if next_in <= 3.0 else GameData.COL_GOLD)
@@ -2176,8 +3066,10 @@ func _draw_resources() -> void:
 	if t_now < float(GameData.BASE_WAVE_FIRST) - 0.01:
 		wave_interval = float(GameData.BASE_WAVE_FIRST)
 	var next_wave_no: int = GameData.base_wave_number(t_now) + 1
-	_text("第%d波 %.1fs" % [next_wave_no, next_wave], 1082, 17, 11, GameData.COL_MUTED)
-	var wbar := Rect2(1082, 23, 96, 5)
+	var wave_rect: Rect2 = _wave_panel_rect()
+	_panel(wave_rect, Color(0.05, 0.075, 0.13, 0.86), GameData.COL_BORDER, 1.0)
+	_text("第%d波 %.1fs" % [next_wave_no, next_wave], wave_rect.position.x + 8.0, wave_rect.position.y + 15.0, 11, GameData.COL_MUTED)
+	var wbar := Rect2(wave_rect.position.x + 8.0, wave_rect.position.y + 20.0, wave_rect.size.x - 16.0, 5)
 	draw_rect(wbar, Color("#0b1020"))
 	var wfrac: float = clampf(1.0 - next_wave / maxf(1.0, wave_interval), 0.0, 1.0)
 	draw_rect(Rect2(wbar.position.x, wbar.position.y, wbar.size.x * wfrac, wbar.size.y), Color("#b7c4dc"))
@@ -2454,130 +3346,483 @@ func _draw_tutorial() -> void:
 func _draw_collection() -> void:
 	draw_rect(Rect2(0, 0, 1600, 900), GameData.COL_BG)
 	_draw_motes()
-	_text("卡牌收藏", 71, 48, 28, GameData.COL_GOLD)
-	_text("寶箱 ×%d" % meta.chests(), 300, 46, 18, GameData.COL_TEXT)
-	_button(_collection_open_rect(), "開寶箱（Space）", Color("#8a6a25"), meta.chests() > 0, 15)
+	_text("卡牌收藏", 68, 46, 28, GameData.COL_GOLD)
+	# 寶箱 chip（唔可點）
+	var chest_chip: Rect2 = _collection_chest_chip_rect()
+	_panel(chest_chip, GameData.COL_PANEL_LIGHT, GameData.COL_BORDER, 1.0)
+	_draw_chest_glyph(Rect2(chest_chip.position.x + 12.0, chest_chip.position.y + 9.0, 22.0, 22.0))
+	var chest_n: int = meta.chests()
+	_text("寶箱 ×%d" % chest_n, chest_chip.position.x + 42.0, chest_chip.position.y + 26.0, 16, GameData.COL_TEXT if chest_n > 0 else Color("#a9b6cf"))
+	# 開寶箱主 CTA（disabled 都收 click → toast）
+	if chest_n > 0:
+		_style_button(_collection_open_rect(), "開寶箱（Space）", Color("#8a6a25"), GameData.COL_GOLD, Color("#fff4d6"), Color("#a17f2e"), Color("#6f551d"), true, 15)
+	else:
+		_style_button(_collection_open_rect(), "開寶箱（Space）", Color("#1a2438"), GameData.COL_BORDER, Color("#8794ad"), Color("#1a2438"), Color("#1a2438"), false, 15)
 	_button(_collection_back_rect(), "返回（Esc）", Color("#3a4358"), true, 14)
-	_text("篩選", 18, 82, 11, GameData.COL_MUTED)
+	# Toolbar：分類 chips
+	_text("篩選", 68, 103, 12, GameData.COL_MUTED)
 	for k in range(COLLECTION_FILTERS.size()):
 		var fid: String = str(COLLECTION_FILTERS[k][0])
 		var flab: String = str(COLLECTION_FILTERS[k][1])
 		var fr: Rect2 = _collection_filter_rect(k)
 		var active: bool = collection_filter == fid
-		_button(fr, flab, Color("#2d4a7a") if active else Color("#3a4358"), true, 12)
+		var fhov: bool = fr.has_point(hover_pos)
+		var ffill: Color = Color("#2d4a7a") if active else (Color("#4a5570") if fhov else Color("#3a4358"))
+		draw_rect(fr, ffill)
 		if active:
 			draw_rect(fr, GameData.COL_GOLD, false, 2.0)
+		else:
+			draw_rect(fr, Color("#5a6888") if fhov else Color("#4a5570"), false, 1.0)
+		_text_center_in(flab, fr, fr.position.y + fr.size.y * 0.5 + 13.0 * 0.36, 13, GameData.COL_TEXT)
+	var counts: Dictionary = _collection_counts()
+	var unlockable_n: int = int(counts["unlockable"])
+	var ready_n: int = int(counts["ready"])
+	_draw_quick_chip(_collection_unlockable_rect(), "◆ 可解鎖 %d" % unlockable_n, collection_filter == UNLOCKABLE_FILTER, unlockable_n > 0, COL_UNLOCK)
+	_draw_quick_chip(_collection_ready_rect(), "★ 可升星 %d" % ready_n, collection_filter == READY_FILTER, ready_n > 0, GameData.COL_GOLD)
 	var ids: Array = _collection_filtered_ids()
-	_text("共 %d 張 · 塔 12（Q–Y）· 怪獸 20（木／銅／銀／金／鑽 各 4）· 寶箱權重 木45 銅27 銀16 金9 鑽3" % ids.size(), 686, 82, 11, GameData.COL_MUTED)
+	_text("顯示 %d／32 張 · 已解鎖 %d · 可解鎖 %d · 可升星 %d · 5★ %d" % [ids.size(), int(counts["unlocked"]), unlockable_n, ready_n, int(counts["max"])], 68, 136, 12, Color("#a9b6cf"))
+	_draw_universal_row(1532, 136)
 	for i in range(ids.size()):
 		var cid: String = str(ids[i])
-		var kind: String = "tower" if GameData.TOWERS.has(cid) else "monster"
-		_draw_collection_card(i, kind, cid)
-	_draw_collection_reveal()
+		_draw_collection_card(i, _card_kind(cid), cid)
+	if ids.is_empty():
+		_draw_collection_empty()
+	elif ids.size() <= 4:
+		_draw_collection_summary(ids.size())
+	_draw_collection_dock()
+
+
+func _draw_chest_glyph(rect: Rect2) -> void:
+	var wood: Color = Color("#8a6a25")
+	var trim: Color = Color("#ffd166")
+	var x: float = rect.position.x
+	var y: float = rect.position.y
+	var w: float = rect.size.x
+	var h: float = rect.size.y
+	# 蓋
+	draw_rect(Rect2(x + 1.0, y + 2.0, w - 2.0, h * 0.42), wood.lightened(0.1))
+	draw_rect(Rect2(x + 1.0, y + 2.0, w - 2.0, h * 0.42), trim, false, 1.2)
+	# 箱身
+	draw_rect(Rect2(x, y + h * 0.44, w, h * 0.56), wood)
+	draw_rect(Rect2(x, y + h * 0.44, w, h * 0.56), trim, false, 1.2)
+	# 中帶＋鎖
+	draw_rect(Rect2(x + w * 0.44, y + 2.0, w * 0.12, h - 4.0), trim.darkened(0.15))
+	draw_rect(Rect2(x + w * 0.36, y + h * 0.42, w * 0.28, h * 0.24), trim)
+	draw_rect(Rect2(x + w * 0.45, y + h * 0.5, w * 0.1, h * 0.12), Color("#3a2a0a"))
+
+
+func _draw_quick_chip(rect: Rect2, label: String, on: bool, enabled: bool, accent: Color) -> void:
+	var hov: bool = enabled and rect.has_point(hover_pos)
+	var prs: bool = hov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var fill: Color = Color("#1c2942")
+	var border: Color = GameData.COL_BORDER
+	var text_col: Color = accent
+	var border_w: float = 1.0
+	if on:
+		fill = COL_UNLOCK_BG_ON if accent == COL_UNLOCK else Color("#8a6a25")
+		border = accent
+		text_col = COL_UNLOCK_TEXT if accent == COL_UNLOCK else Color("#fff4d6")
+		border_w = 2.0
+	elif not enabled:
+		fill = GameData.COL_PANEL
+		border = COL_LOCKED_BORDER
+		text_col = COL_LOCKED_MUTED
+	elif hov:
+		fill = Color("#26375a")
+		border = accent
+		text_col = COL_UNLOCK_TEXT if accent == COL_UNLOCK else Color("#fff4d6")
+	if prs:
+		fill = Color("#243d66")
+	draw_rect(rect, fill)
+	draw_rect(rect, border, false, border_w)
+	_text_center_in(label, rect, rect.position.y + rect.size.y * 0.5 + 13.0 * 0.36, 13, text_col)
+
+
+func _draw_card_action_btn(rect: Rect2, label: String, state: String, size: int) -> void:
+	var hov: bool = rect.has_point(hover_pos)
+	var prs: bool = hov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var fill: Color = Color("#1a2438")
+	var border: Color = Color("#2c3b5e")
+	var text_col: Color = Color("#8794ad")
+	match state:
+		"unlockable":
+			fill = COL_UNLOCK_BG
+			border = COL_UNLOCK
+			text_col = COL_UNLOCK_TEXT
+			if hov:
+				fill = COL_UNLOCK_HOVER
+			if prs:
+				fill = COL_UNLOCK_PRESSED
+		"ready":
+			fill = COL_CONFIRM_OK_BG
+			border = COL_CONFIRM_OK_BORDER
+			text_col = COL_CONFIRM_OK_TEXT
+			if hov:
+				fill = COL_CONFIRM_OK_HOVER
+			if prs:
+				fill = COL_CONFIRM_OK_PRESSED
+		"max":
+			fill = Color("#12261f")
+			border = Color("#2f7d4f")
+			text_col = Color("#7ee787")
+		_:
+			pass
+	draw_rect(rect, fill)
+	draw_rect(rect, border, false, 1.0)
+	var baseline: float = rect.position.y + rect.size.y * 0.5 + float(size) * 0.36
+	_text_center_in(label, rect, baseline, size, text_col)
+
+
+func _collection_is_new(card_id: String) -> bool:
+	for item in collection_reveal:
+		if str((item as Dictionary).get("card_id", "")) == card_id:
+			return true
+	return false
 
 
 func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 	var rect: Rect2 = _collection_card_rect(i)
 	var def: Dictionary = GameData.TOWERS[card_id] if kind == "tower" else GameData.MONSTERS[card_id]
+	var state: String = _card_state(card_id)
 	var stars: int = meta.get_stars(card_id)
-	var copies: int = meta.get_copies(card_id)
-	var accent: Color = Color("#4c8fd6")
-	if kind == "monster":
-		accent = GameData.tier_color(GameData.card_tier(card_id))
+	var shards: int = meta.get_shards(card_id)
+	var tier_id: String = GameData.card_tier(card_id)
+	var tier_col: Color = GameData.tier_color(tier_id)
+	var accent: Color = GameData.card_kind_color(card_id)
 	var hovered: bool = rect.has_point(hover_pos)
-	_panel(rect, GameData.COL_PANEL_LIGHT if hovered else GameData.COL_PANEL, accent.darkened(0.25) if kind == "monster" else GameData.COL_BORDER, 1.4)
-	draw_rect(Rect2(rect.position.x + 2, rect.position.y + 2, rect.size.x - 4, 4), accent)
-	draw_rect(Rect2(rect.position.x + 2, rect.position.y + 6, rect.size.x - 4, 1), _tint(accent, 0.35))
-	battle_view.draw_icon(self, Rect2(rect.position.x + 10, rect.position.y + 12, 56, 54), kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
-	var tx: float = rect.position.x + 72.0
-	_text(_fit_text(str(def["name"]), 92.0, 13), tx, rect.position.y + 28, 13, GameData.COL_TEXT)
-	_text(GameData.stars_text(stars), tx, rect.position.y + 46, 11, GameData.COL_GOLD)
+	var pressed: bool = hovered and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var selected: bool = collection_selected == card_id
+	var is_new: bool = _collection_is_new(card_id)
+	var locked: bool = state == "locked"
+	var lifted: bool = hovered and not locked
+	var drawn: Rect2 = Rect2(rect.position + Vector2(0, -2), rect.size) if lifted else rect
+	var dx: float = drawn.position.x
+	var dy: float = drawn.position.y
+
+	# 底色：hover／pressed 覆寫（locked 除外）
+	var fill: Color = GameData.COL_PANEL
+	if locked:
+		fill = Color("#0f1626")
+	elif pressed:
+		fill = Color("#26375a")
+	elif hovered:
+		fill = GameData.COL_PANEL_LIGHT
+	draw_rect(drawn, fill)
+
+	# 邊框：selected > ready > unlockable > new > hover／normal
+	var border: Color = Color("#22304a") if locked else Color("#2c3b5e")
+	var border_w: float = 1.0
+	if locked and hovered:
+		border = Color("#3a4f78")
+	if is_new and state != "ready" and state != "unlockable" and not selected:
+		border = COL_UNLOCK
+		border_w = 1.5
+	if state == "unlockable":
+		border = COL_UNLOCK_BORDER_HOVER if hovered else COL_UNLOCK
+		border_w = 2.0
+	if state == "ready":
+		border = Color("#ffe08a") if hovered else GameData.COL_GOLD
+		border_w = 2.0
+	if selected:
+		border = Color("#e8edf7")
+		border_w = 2.0
+	draw_rect(drawn, border, false, border_w)
+
+	# 頂條
+	var top_col: Color = Color("#22304a") if locked else accent
+	draw_rect(Rect2(dx + 4.0, dy + 2.0, drawn.size.x - 8.0, 3.0), top_col)
+
+	# icon（+ locked 暗層）
+	var art_kind: String = "tower" if kind == "tower" else "monster"
+	battle_view.draw_icon(self, Rect2(dx + 10.0, dy + 12.0, 56.0, 54.0), art_kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+	if locked:
+		draw_rect(Rect2(dx + 10.0, dy + 12.0, 56.0, 54.0), COL_LOCKED_OVERLAY)
+
+	# 名（飛行怪右邊留飛行 tag）
+	var flying: bool = kind == "monster" and GameData.is_flying(card_id)
+	var name_str: String = str(def["name"])
+	var name_baseline: float = dy + 30.0
+	if flying:
+		_text(_fit_text(name_str, 58.0, 16), dx + 80.0, name_baseline, 16, Color("#a9b6cf") if locked else GameData.COL_TEXT)
+		_text_right("飛行", dx + 166.0, name_baseline, 11, Color("#7dd3fc"))
+	else:
+		_text(_fit_text(name_str, 86.0, 16), dx + 80.0, name_baseline, 16, Color("#a9b6cf") if locked else GameData.COL_TEXT)
+
+	# 5 星（pitch 12）
+	var next_star_index: int = stars if state == "ready" else -1
+	for s in range(GameData.MAX_STARS):
+		var stxt: String = "★"
+		var scol: Color = Color("#33415d")
+		if not locked:
+			if s < stars:
+				scol = GameData.COL_GOLD
+			elif s == next_star_index:
+				scol = Color("#ffe08a")
+		_text(stxt, dx + 80.0 + float(s) * 12.0, dy + 49.0, 13, scol)
+
+	# 副資訊
+	var sub_txt: String = ""
+	var sub_col: Color = Color("#8794ad") if locked else Color("#a9b6cf")
 	if kind == "tower":
 		var tag_txt: String = "支援塔"
 		if GameData.is_anti_air(card_id):
 			tag_txt = "可對空"
 		elif float(def.get("damage", 0.0)) > 0.0 or bool(def.get("ground_only", false)):
 			tag_txt = "只打地面"
-		_text(_fit_text("%d 金 · %s" % [int(def["cost"]), tag_txt], 92.0, 10), tx, rect.position.y + 62, 10, GameData.COL_MUTED)
+		sub_txt = "%d 金 · %s" % [int(def["cost"]), tag_txt]
 	else:
-		var tcol: Color = GameData.tier_color(GameData.monster_tier(card_id))
-		_text(_fit_text("%s階 · 收入 +%d" % [GameData.tier_name(GameData.monster_tier(card_id)), int(def.get("income_gain", 0))], 92.0, 10), tx, rect.position.y + 62, 10, tcol)
-		var u_txt: String = "×%d 隻" % GameData.monster_count(card_id)
-		if GameData.is_flying(card_id):
-			u_txt += " · 飛行"
-		_text(u_txt, rect.position.x + 10, rect.position.y + 82, 10, Color("#7dd3fc") if GameData.is_flying(card_id) else GameData.COL_MUTED)
-	var next_cost: int = meta.next_star_cost(card_id)
-	if next_cost < 0:
-		_text(_fit_text("已滿星 · 解鎖 Lv4", 92.0, 10), tx, rect.position.y + 78, 10, GameData.COL_GOOD)
-	elif copies >= next_cost:
-		_text(_fit_text("複製 %d／%d 可升星" % [copies, next_cost], 92.0, 10), tx, rect.position.y + 78, 10, GameData.COL_GOLD)
-	else:
-		_text(_fit_text("複製 %d／%d" % [copies, next_cost], 92.0, 10), tx, rect.position.y + 78, 10, GameData.COL_MUTED)
-	var srect: Rect2 = _collection_star_rect(i)
-	if next_cost < 0:
-		_button(srect, "已滿星", Color("#3a4358"), false, 11)
-	elif copies >= next_cost:
-		_button(srect, "升星（%d 複製）" % next_cost, Color("#8a6a25"), true, 11)
-	else:
-		_button(srect, "仲差 %d 張" % (next_cost - copies), Color("#3a4358"), false, 11)
+		sub_txt = "%s階 · 收入 +%d" % [GameData.tier_name(GameData.monster_tier(card_id)), int(def.get("income_gain", 0))]
+		if not locked:
+			sub_col = tier_col
+	_text(_fit_text(sub_txt, 86.0, 10), dx + 80.0, dy + 67.0, 10, sub_col)
+
+	# 分隔線
+	draw_rect(Rect2(dx + 10.0, dy + 77.0, 156.0, 1.0), GameData.COL_BORDER)
+
+	# 進度行 + 進度條
+	var prog_left: String = ""
+	var prog_left_col: Color = Color("#a9b6cf")
+	var prog_right: String = ""
+	var prog_right_col: Color = Color("#8a97b3")
+	var pct: float = 0.0
+	var bar_col: Color = accent
+	var mixed_from: float = -1.0
+	var btn_label: String = ""
+	var btn_state: String = "locked"
+	var btn_size: int = 12
+	match state:
+		"locked":
+			var u_cost: int = GameData.card_unlock_cost(card_id)
+			var miss: int = maxi(0, u_cost - shards)
+			prog_left = "碎片 %d／%d" % [shards, u_cost]
+			prog_left_col = Color("#a9b6cf")
+			prog_right = "差 %d" % miss
+			prog_right_col = Color("#8a97b3")
+			pct = clampf(float(shards) / float(maxi(1, u_cost)), 0.0, 1.0)
+			bar_col = Color(tier_col, 0.35)
+			btn_label = "仲差 %d 碎片" % miss
+			btn_state = "locked"
+			btn_size = 12
+		"unlockable":
+			var u_cost2: int = GameData.card_unlock_cost(card_id)
+			prog_left = "碎片 %d／%d" % [shards, u_cost2]
+			prog_left_col = COL_UNLOCK
+			prog_right = "可解鎖 ↑"
+			prog_right_col = COL_UNLOCK
+			pct = 1.0
+			bar_col = COL_UNLOCK
+			btn_label = "解鎖（%d 碎片）" % u_cost2
+			btn_state = "unlockable"
+			btn_size = 13
+		"ready":
+			var c_cost: int = GameData.star_shard_cost(card_id, stars + 1)
+			var univ: int = meta.get_universal(tier_id)
+			prog_left = "碎片 %d／%d" % [shards, c_cost]
+			prog_left_col = GameData.COL_GOLD
+			prog_right = "可升星 ↑"
+			prog_right_col = GameData.COL_GOLD
+			pct = clampf(float(shards + univ) / float(maxi(1, c_cost)), 0.0, 1.0)
+			bar_col = GameData.COL_GOLD
+			mixed_from = clampf(float(shards) / float(maxi(1, c_cost)), 0.0, 1.0)
+			btn_label = "升星（%d 碎片）" % c_cost
+			btn_state = "ready"
+			btn_size = 13
+		"max":
+			prog_left = "5★ 滿星"
+			prog_left_col = Color("#a9b6cf")
+			prog_right = "%s萬能 +1" % GameData.tier_name(tier_id)
+			prog_right_col = Color("#7ee787")
+			pct = 1.0
+			bar_col = Color("#7ee787")
+			btn_label = "已滿星 · 5★"
+			btn_state = "max"
+			btn_size = 12
+		_:
+			var c_cost2: int = GameData.star_shard_cost(card_id, stars + 1)
+			var miss2: int = maxi(0, c_cost2 - shards)
+			prog_left = "碎片 %d／%d" % [shards, c_cost2]
+			prog_left_col = Color("#a9b6cf")
+			prog_right = "差 %d" % miss2
+			prog_right_col = Color("#8a97b3")
+			pct = clampf(float(shards) / float(maxi(1, c_cost2)), 0.0, 1.0)
+			bar_col = accent
+			btn_label = "仲差 %d 碎片" % miss2
+			btn_state = "locked"
+			btn_size = 12
+	_text(prog_left, dx + 10.0, dy + 93.0, 11, prog_left_col)
+	_text_right(prog_right, dx + 166.0, dy + 93.0, 11, prog_right_col)
+	var bar: Rect2 = Rect2(dx + 10.0, dy + 99.0, 156.0, 6.0)
+	draw_rect(bar, Color("#0b1324"))
+	if pct > 0.0:
+		var fill_w: float = maxf(4.0, bar.size.x * pct)
+		if mixed_from >= 0.0 and mixed_from < pct:
+			var orig_w: float = bar.size.x * mixed_from
+			if orig_w > 0.0:
+				draw_rect(Rect2(bar.position, Vector2(orig_w, bar.size.y)), bar_col)
+			draw_rect(Rect2(bar.position + Vector2(orig_w, 0.0), Vector2(fill_w - orig_w, bar.size.y)), Color(bar_col, 0.45))
+		else:
+			draw_rect(Rect2(bar.position, Vector2(fill_w, bar.size.y)), bar_col)
+	draw_rect(bar, GameData.COL_BORDER, false, 1.0)
+
+	# 動作掣
+	_draw_card_action_btn(_collection_star_rect(i), btn_label, btn_state, btn_size)
+
+	# NEW badge（獨立疊加）
+	if is_new:
+		var nrect := Rect2(dx + 6.0, dy + 54.0, 36.0, 16.0)
+		draw_rect(nrect, Color("#7dd3fc"))
+		draw_rect(nrect, Color("#0b1020"), false, 2.0)
+		_text_center_in("NEW", nrect, nrect.position.y + 12.0, 9, Color("#07131c"))
 
 
-func _draw_collection_reveal() -> void:
-	var panel := Rect2(71, 668, 1458, 220)
-	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER)
-	if collection_reveal.is_empty():
-		_text("點樣升星？", panel.position.x + 18, panel.position.y + 30, 16, GameData.COL_GOLD)
-		var hint: String = "完成對戰（被淘汰或者打到最後）都會送寶箱 ×1。開箱會抽 3 張未滿 3★ 嘅卡（按階級權重：木 45／銅 27／銀 16／金 9／鑽 3；塔每張 25），每張 +1 複製。複製數儲夠就可以升星：木／銅階要 10、20 張；銀階 8、16；金階 6、12；鑽階 4、8；塔 10、20。升星後數值 ×1.15／×1.3，3★ 解鎖局內 Lv4。\n提示：每場對戰前可以喺「揀選牌組」換走未升星嘅卡；星級越高，開局越有力。"
-		var lines: Array = _wrap_text(hint, 1410.0, 14)
-		var y: float = panel.position.y + 62
-		for ln in lines:
-			_text(str(ln), panel.position.x + 18, y, 14, Color("#cfd8ea"))
-			y += 23.0
+func _draw_collection_summary(n: int) -> void:
+	var rect: Rect2 = _collection_summary_rect(n)
+	var accent: Color = GameData.COL_GOLD
+	var title: String = ""
+	var line1: String = ""
+	var line2: String = ""
+	var counts: Dictionary = _collection_counts()
+	if collection_filter == READY_FILTER:
+		accent = GameData.COL_GOLD
+		title = "可升星卡牌 · %d 種" % int(counts["ready"])
+		line1 = "撳「升星」會先開確認小窗（原始碎片＋同階萬能碎片）"
+		line2 = "升星後數值提升；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5"
+	elif collection_filter == UNLOCKABLE_FILTER:
+		accent = COL_UNLOCK
+		title = "可解鎖卡牌 · %d 種" % int(counts["unlockable"])
+		line1 = "撳「解鎖」會開確認小窗（只用該卡原始碎片）"
+		line2 = "解鎖後 1★；萬能碎片唔可以用嚟解鎖"
+	elif collection_filter != "all" and collection_filter != "tower":
+		accent = GameData.tier_color(collection_filter).lightened(0.15)
+		var ids: Array = _collection_filtered_ids()
+		var upgrade_n: int = 0
+		var max_n: int = 0
+		for cid in ids:
+			var cs: String = _card_state(str(cid))
+			if cs == "ready":
+				upgrade_n += 1
+			if cs == "max":
+				max_n += 1
+		var step: int = int(GameData.tier_def(collection_filter).get("star_shards_step", 10))
+		title = "%s怪獸 · %d 種" % [GameData.tier_name(collection_filter), ids.size()]
+		line1 = "寶箱權重 %d · 解鎖 %d · 升星 %d／%d／%d／%d 碎片" % [int(GameData.tier_def(collection_filter).get("weight", 0)), int(GameData.tier_def(collection_filter).get("unlock_cost", 0)), step, step * 2, step * 3, step * 4]
+		line2 = "此階可升星 %d 種 · 5★ %d 種" % [upgrade_n, max_n]
+	else:
 		return
-	_text("開箱結果 ×%d 張" % collection_reveal.size(), panel.position.x + 18, panel.position.y + 30, 16, GameData.COL_GOLD)
-	for j in range(collection_reveal.size()):
-		var item: Dictionary = collection_reveal[j]
-		var cid: String = str(item.get("card_id", ""))
-		var is_tower: bool = GameData.TOWER_ORDER.has(cid)
-		var def: Dictionary = GameData.TOWERS[cid] if is_tower else GameData.MONSTERS[cid]
-		var ix: float = panel.position.x + 18.0 + float(j) * 474.0
-		var irect := Rect2(ix, panel.position.y + 42.0, 458.0, 160.0)
-		var accent: Color = Color("#4c8fd6")
-		if not is_tower:
-			accent = GameData.tier_color(GameData.monster_tier(cid))
-		_panel(irect, GameData.COL_PANEL_LIGHT, accent.darkened(0.2), 1.6)
-		draw_rect(Rect2(irect.position.x + 2, irect.position.y + 2, irect.size.x - 4, 4), accent)
-		var kind_s: String = "tower" if is_tower else "monster"
-		var stars: int = int(item.get("stars", 1))
-		battle_view.draw_icon(self, Rect2(irect.position.x + 12, irect.position.y + 26, 84, 84), kind_s, cid, maxi(1, stars), accent.lightened(0.25), anim_time)
-		var name_s: String = "＋%s" % str(def["name"])
-		_text(name_s, irect.position.x + 108, irect.position.y + 38, 19, GameData.COL_TEXT)
-		var name_w: float = _text_w(name_s, 19)
-		var tag_s: String = "塔" if is_tower else "%s階" % GameData.tier_name(GameData.monster_tier(cid))
-		_text(tag_s, irect.position.x + 108 + name_w + 8, irect.position.y + 38, 13, accent.lightened(0.25))
-		_text("複製 +1　而家 %d 張　%s" % [int(item.get("copies", 0)), GameData.stars_text(stars)], irect.position.x + 108, irect.position.y + 66, 13, GameData.COL_GOLD)
-		var can_up: bool = meta.can_star_up(cid)
-		var note: String = ""
-		var note_col: Color = GameData.COL_MUTED
-		if stars >= GameData.MAX_STARS:
-			note = "已滿星"
-		elif can_up:
-			note = "可以升星！撳上面張卡嘅升星掣"
-			note_col = GameData.COL_GOOD
+	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 1.5)
+	draw_rect(Rect2(rect.position.x + 1.0, rect.position.y + 12.0, 4.0, rect.size.y - 24.0), accent)
+	_text(title, rect.position.x + 18.0, rect.position.y + 22.0, 14, accent)
+	_text(_fit_text(line1, rect.size.x - 36.0, 12), rect.position.x + 18.0, rect.position.y + 43.0, 12, Color("#a9b6cf"))
+	_text(_fit_text(line2, rect.size.x - 36.0, 11), rect.position.x + 18.0, rect.position.y + 61.0, 11, Color("#8a97b3"))
+
+
+func _draw_collection_empty() -> void:
+	var rect: Rect2 = _collection_empty_panel_rect()
+	var counts: Dictionary = _collection_counts()
+	var icon: String = ""
+	var icon_col: Color = COL_UNLOCK
+	var title: String = "呢個篩選暫時冇卡"
+	var line1: String = "試下切換其他篩選。"
+	var cta: String = "重設篩選"
+	if collection_filter == READY_FILTER:
+		icon = "★"
+		icon_col = GameData.COL_GOLD
+		title = "而家冇卡可以升星"
+		line1 = "開寶箱儲多啲碎片；原始唔夠可以用同階萬能碎片補足。"
+		cta = "睇全部卡"
+	elif collection_filter == UNLOCKABLE_FILTER:
+		icon = "◆"
+		icon_col = COL_UNLOCK
+		title = "而家冇卡可以解鎖"
+		if int(counts["unlocked"]) >= GameData.ALL_CARD_IDS.size():
+			line1 = "全部 32 張卡已解鎖！"
 		else:
-			note = "儲夠 %d 張可以升星" % meta.next_star_cost(cid)
-		_text(_fit_text(note, 338.0, 13), irect.position.x + 108, irect.position.y + 90, 13, note_col)
-		var tip_line: String = ""
-		var tip_line2: String = ""
-		if is_tower:
-			var tip: Array = GameData.tower_tip(cid, stars)
-			tip_line = str(tip[1]) if tip.size() > 1 else ""
-			tip_line2 = str(tip[2]) if tip.size() > 2 else ""
+			line1 = "開寶箱儲原始碎片，夠數就可以解鎖。"
+		cta = "睇全部卡"
+	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 1.5)
+	if icon != "":
+		_text_center(icon, rect.position.x + rect.size.x * 0.5, rect.position.y + 40.0, 22, icon_col)
+	_text_center(title, rect.position.x + rect.size.x * 0.5, rect.position.y + (66.0 if icon != "" else 52.0), 16, GameData.COL_TEXT)
+	_text_center(_fit_text(line1, rect.size.x - 48.0, 12), rect.position.x + rect.size.x * 0.5, rect.position.y + (90.0 if icon != "" else 78.0), 12, GameData.COL_MUTED)
+	_style_button(_collection_empty_cta_rect(), cta, COL_PRESET_BLUE_BG, Color("#4c8fd6"), GameData.COL_TEXT, COL_PRESET_BLUE_HOVER, COL_PRESET_BLUE_PRESSED, true, 14)
+
+
+func _draw_collection_dock() -> void:
+	var dock: Rect2 = _collection_dock_rect()
+	_panel(dock, GameData.COL_PANEL, GameData.COL_BORDER, 1.5)
+	if collection_reveal.is_empty():
+		draw_rect(Rect2(84.0, 804.0, 4.0, 64.0), Color("#4c8fd6"))
+		_text("點樣解鎖同升星？", 100.0, 819.0, 14, GameData.COL_GOLD)
+		var l1: String = "完成對戰送寶箱 ×1；每箱抽 3 份碎片。未解鎖卡儲夠原始碎片解鎖；已解鎖卡儲夠可升星（最高 5★）。"
+		var l2: String = "5★ 後重複碎片 1:1 轉同階萬能碎片（只可補升星）；解鎖同升星都會開確認小窗。"
+		_text(_fit_text(l1, 1280.0, 13), 100.0, 842.0, 13, Color("#cfd8ea"))
+		_text(_fit_text(l2, 1280.0, 12), 100.0, 864.0, 12, Color("#8a97b3"))
+		_button(_collection_rules_rect(), "規則／機率", Color("#2d4a7a"), true, 13)
+		return
+	draw_rect(Rect2(84.0, 802.0, 4.0, 68.0), GameData.COL_GOLD)
+	_text("最新開箱 ×%d · 碎片 +%d" % [collection_reveal.size(), collection_reveal.size()], 100.0, 813.0, 12, GameData.COL_GOLD)
+	var cr: Rect2 = _collection_reveal_clear_rect()
+	var chov: bool = cr.has_point(hover_pos)
+	var cprs: bool = chov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	draw_rect(cr, Color("#3a1f28") if chov else Color("#2a3348"))
+	draw_rect(cr, COL_CONFIRM_OK_BORDER if chov else Color("#4a5878"), false, 1.0)
+	_text_center_in("清除", cr, cr.position.y + cr.size.y * 0.5 + 11.0 * 0.36, 11, Color("#ffb3b3") if chov else Color("#cfd8ea"))
+	if cprs:
+		draw_rect(cr, Color(0, 0, 0, 0.14))
+	for j in range(mini(3, collection_reveal.size())):
+		_draw_collection_reveal_tile(j, collection_reveal[j])
+
+
+func _draw_collection_reveal_tile(j: int, item: Dictionary) -> void:
+	var rect: Rect2 = _collection_reveal_tile_rect(j)
+	var cid: String = str(item.get("card_id", ""))
+	if not GameData.TOWERS.has(cid) and not GameData.MONSTERS.has(cid):
+		return
+	var kind: String = _card_kind(cid)
+	var tier_id: String = GameData.card_tier(cid)
+	var accent: Color = GameData.card_kind_color(cid)
+	var hov: bool = rect.has_point(hover_pos)
+	draw_rect(rect, Color("#26375a") if hov else GameData.COL_PANEL_LIGHT)
+	draw_rect(rect, accent.darkened(0.25) if not hov else accent, false, 1.0)
+	draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 1.0, rect.size.x - 4.0, 3.0), accent)
+	var item_kind: String = str(item.get("kind", "shard"))
+	var stars: int = int(item.get("stars", 1))
+	var art_kind: String = "tower" if kind == "tower" else "monster"
+	battle_view.draw_icon(self, Rect2(rect.position.x + 8.0, rect.position.y + 7.0, 40.0, 40.0), art_kind, cid, maxi(1, stars), accent.lightened(0.25), anim_time)
+	var name_x: float = rect.position.x + 56.0
+	var nm: String = _fit_text("＋%s" % _card_name(cid), 130.0, 14)
+	_text(nm, name_x, rect.position.y + 21.0, 14, GameData.COL_TEXT)
+	var nw: float = _text_w(nm, 14)
+	var tag_s: String = "塔" if kind == "tower" else "%s階" % GameData.tier_name(tier_id)
+	_text(tag_s, name_x + nw + 8.0, rect.position.y + 21.0, 11, accent.lightened(0.25))
+	var line: String = ""
+	var col: Color = Color("#a9b6cf")
+	if item_kind == "universal":
+		line = "已滿星 5★ · 轉化為%s萬能碎片 +1（而家 %d）" % [GameData.tier_name(str(item.get("tier", tier_id))), int(item.get("after_universal", 0))]
+		col = Color("#7ee787")
+	elif not meta.is_unlocked(cid):
+		var u_cost: int = GameData.card_unlock_cost(cid)
+		var cur: int = int(item.get("after", meta.get_shards(cid)))
+		if cur >= u_cost:
+			line = "碎片 +1 · 而家 %d／%d · 可以解鎖！" % [cur, u_cost]
+			col = COL_UNLOCK
 		else:
-			tip_line = "每次 %d 隻 × %d 金（共 %d）· 收入 +%d" % [GameData.monster_count(cid), GameData.monster_unit_cost(cid), GameData.monster_total_cost(cid), int(def.get("income_gain", 0))]
-			tip_line2 = "賞金 %d · 漏怪 −%d · 升級 %d 金" % [int(def.get("bounty", 0)), int(def.get("leak_damage", 0)), GameData.monster_upgrade_cost(cid, 2)]
-		_text(_fit_text(tip_line, 338.0, 11), irect.position.x + 108, irect.position.y + 118, 11, GameData.COL_MUTED)
-		_text(_fit_text(tip_line2, 338.0, 11), irect.position.x + 108, irect.position.y + 138, 11, GameData.COL_MUTED)
+			line = "碎片 +1 · 而家 %d／%d · 差 %d" % [cur, u_cost, u_cost - cur]
+			col = Color("#a9b6cf")
+	elif meta.get_stars(cid) >= GameData.MAX_STARS:
+		line = "已滿星 5★ · 轉化為%s萬能碎片 +1（而家 %d）" % [GameData.tier_name(tier_id), meta.get_universal(tier_id)]
+		col = Color("#7ee787")
+	else:
+		var cur_s: int = int(item.get("after", meta.get_shards(cid)))
+		var c_cost: int = GameData.star_shard_cost(cid, meta.get_stars(cid) + 1)
+		var univ: int = meta.get_universal(tier_id)
+		if cur_s + univ >= c_cost:
+			line = "碎片 +1 · 而家 %d／%d · 可升星！" % [cur_s, c_cost]
+			col = GameData.COL_GOLD
+		else:
+			line = "碎片 +1 · 而家 %d／%d · 差 %d" % [cur_s, c_cost, c_cost - cur_s]
+			col = Color("#a9b6cf")
+	_text(_fit_text(line, 399.0, 11), name_x, rect.position.y + 40.0, 11, col)
 
 
 # ---------------------------------------------------------------------------
@@ -2588,15 +3833,13 @@ func _card_detail_kind(card_id: String) -> String:
 
 
 func _card_detail_accent(card_id: String) -> Color:
-	if GameData.TOWERS.has(card_id):
-		return Color("#4c8fd6")
-	return GameData.tier_color(GameData.monster_tier(card_id))
+	return GameData.tier_color(GameData.card_tier(card_id))
 
 
 func _card_detail_badge(card_id: String) -> String:
 	if GameData.TOWERS.has(card_id):
-		return "防禦塔"
-	return "%s階怪獸" % GameData.tier_name(GameData.monster_tier(card_id))
+		return "%s階防禦塔" % GameData.tier_name(GameData.card_tier(card_id))
+	return "%s階怪獸" % GameData.tier_name(GameData.card_tier(card_id))
 
 
 func _card_detail_subtitle(card_id: String) -> String:
@@ -2648,11 +3891,10 @@ func _card_detail_stat_tiles(card_id: String) -> Array:
 func _card_detail_trait_lines(card_id: String) -> Array:
 	var out: Array = []
 	if GameData.TOWERS.has(card_id):
-		var tip: Array = GameData.tower_tip(card_id, meta.get_stars(card_id))
-		if tip.size() > 3 and str(tip[3]) != "":
-			out.append(str(tip[3]))
+		for line in GameData.tower_trait_lines(card_id):
+			out.append(str(line))
 		if out.is_empty():
-			out.append("單體攻擊")
+			out.append("單體攻擊，優先打最接近出口嘅怪")
 	else:
 		var md: Dictionary = GameData.MONSTERS[card_id]
 		for trait_id in (md.get("traits", []) as Array):
@@ -2686,6 +3928,29 @@ func _draw_section_title(label: String, x: float, baseline_y: float, accent: Col
 		draw_rect(Rect2(lx, baseline_y - 5.0, line_end_x - lx, 1.0), Color(accent, 0.22))
 
 
+func _card_has_shield(card_id: String) -> bool:
+	if not GameData.MONSTERS.has(card_id):
+		return false
+	var md: Dictionary = GameData.MONSTERS[card_id]
+	return (md.get("traits", []) as Array).has("shield") or md.has("shield")
+
+
+func _card_shield_amount(card_id: String) -> float:
+	if not GameData.MONSTERS.has(card_id):
+		return 0.0
+	var md: Dictionary = GameData.MONSTERS[card_id]
+	var sdef: Dictionary = md.get("shield", {})
+	return float(sdef.get("amount", 0.0))
+
+
+func _card_detail_stat_name(card_id: String) -> String:
+	if GameData.TOWERS.has(card_id):
+		return "傷害與生命"
+	if _card_has_shield(card_id):
+		return "生命與護盾"
+	return "生命"
+
+
 func _draw_card_detail() -> void:
 	var card_id: String = collection_selected
 	if card_id == "" or (not GameData.TOWERS.has(card_id) and not GameData.MONSTERS.has(card_id)):
@@ -2694,10 +3959,15 @@ func _draw_card_detail() -> void:
 	var kind: String = _card_detail_kind(card_id)
 	var def: Dictionary = GameData.TOWERS[card_id] if kind == "tower" else GameData.MONSTERS[card_id]
 	var accent: Color = _card_detail_accent(card_id)
+	var tier_id: String = GameData.card_tier(card_id)
+	var tier_col: Color = GameData.tier_color(tier_id)
+	var locked: bool = not meta.is_unlocked(card_id)
+	var stars: int = 1 if locked else meta.get_stars(card_id)
+	var shards: int = meta.get_shards(card_id)
+	var univ: int = meta.get_universal(tier_id)
 	var art_col: Color = def.get("color", accent)
-	var stars: int = meta.get_stars(card_id)
-	var copies: int = meta.get_copies(card_id)
-	var next_cost: int = meta.next_star_cost(card_id)
+	if locked:
+		art_col = accent.darkened(0.35)
 	var mx: float = modal.position.x
 	var my: float = modal.position.y
 	var mw: float = modal.size.x
@@ -2730,12 +4000,15 @@ func _draw_card_detail() -> void:
 	_text_center_in(badge_txt, badge, badge.position.y + 12.5, 10, accent.lightened(0.42))
 	var name_x: float = inner_x + badge_w + 9.0
 	var name_max_w: float = (mx + mw - 44.0 - float(GameData.MAX_STARS) * 16.0 - 6.0) - name_x
-	_text(_fit_text(str(def["name"]), name_max_w, 21), name_x, my + 30.0, 21, GameData.COL_TEXT)
+	_text(_fit_text(str(def["name"]), name_max_w, 21), name_x, my + 30.0, 21, Color("#a9b6cf") if locked else GameData.COL_TEXT)
 	for i in range(GameData.MAX_STARS):
-		var on: bool = i < stars
+		var on: bool = (not locked) and i < stars
 		var sx: float = mx + mw - 44.0 - float(GameData.MAX_STARS - i) * 16.0
 		_text("★", sx, my + 30.0, 14, GameData.COL_GOLD if on else Color("#33415d"))
-	_text(_fit_text(_card_detail_subtitle(card_id), inner_w - 4.0, 11), inner_x, my + 46.0, 11, accent.lightened(0.3))
+	var sub_txt: String = _card_detail_subtitle(card_id)
+	if locked:
+		sub_txt = "未解鎖 · " + sub_txt
+	_text(_fit_text(sub_txt, inner_w - 4.0, 11), inner_x, my + 46.0, 11, GameData.COL_MUTED if locked else accent.lightened(0.3))
 	_button(_card_detail_close_rect(), "×", Color("#3a4358"), true, 16)
 
 	# 上方置中視覺圖：舞台、格紋、聚光、地板、icon
@@ -2780,9 +4053,16 @@ func _draw_card_detail() -> void:
 	else:
 		var bob: float = sin(anim_time * 2.0) * 2.2
 		battle_view.draw_icon(self, Rect2(cx - 63.0, art.position.y + 9.0 + bob, 126.0, 126.0), "monster", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+	if locked:
+		draw_rect(art, Color(0.02, 0.03, 0.06, 0.55))
+		var ltag := Rect2(inner_x + 10.0, my + 70.0, 54.0, 18.0)
+		draw_rect(ltag, Color("#22304a"))
+		draw_rect(ltag, Color("#3a4f78"), false, 1.0)
+		_text_center_in("未解鎖", ltag, ltag.position.y + 12.5, 10, Color("#a9b6cf"))
 
 	# 屬性：2 行 × 3 格（首格突出顯示局內 Lv1 造塔／放怪金額）
-	_draw_section_title("屬性", inner_x, my + 228.0, accent, mx + mw - 20.0)
+	var attr_title: String = "屬性（解鎖後 1★）" if locked else "屬性"
+	_draw_section_title(attr_title, inner_x, my + 228.0, accent, mx + mw - 20.0)
 	var tiles: Array = _card_detail_stat_tiles(card_id)
 	var tile_w: float = (inner_w - 16.0) / 3.0
 	for k in range(tiles.size()):
@@ -2793,21 +4073,25 @@ func _draw_card_detail() -> void:
 		var hot: bool = bool(tile.get("hot", false))
 		if hot:
 			draw_rect(tr, Color("#0e1729").lerp(accent, 0.16))
-			draw_rect(Rect2(tr.position.x, tr.position.y, 3.0, tr.size.y), Color("#f0c45a"))
+			draw_rect(Rect2(tr.position.x, tr.position.y, 3.0, tr.size.y), _tint(Color("#f0c45a"), 0.5) if locked else Color("#f0c45a"))
 			draw_rect(tr, Color(accent, 0.62), false, 1.0)
 		else:
 			draw_rect(tr, Color("#0d1626"))
 			draw_rect(Rect2(tr.position.x, tr.position.y, tr.size.x, 1.0), Color(accent, 0.16))
 			draw_rect(tr, Color(accent, 0.2), false, 1.0)
-		_text(str(tile["label"]), tr.position.x + 10.0, tr.position.y + 13.5, 9, Color("#93a4c4") if not hot else accent.lightened(0.45))
-		_text(_fit_text(str(tile["value"]), tile_w - 18.0, 14), tr.position.x + 10.0, tr.position.y + 30.0, 14, tile.get("color", GameData.COL_TEXT))
+		var label_col: Color = Color("#7d8aa6") if locked else (Color("#93a4c4") if not hot else accent.lightened(0.45))
+		_text(str(tile["label"]), tr.position.x + 10.0, tr.position.y + 13.5, 9, label_col)
+		var val_col: Color = tile.get("color", GameData.COL_TEXT)
+		if locked:
+			val_col = Color("#c7b27a") if hot else Color("#a9b6cf")
+		_text(_fit_text(str(tile["value"]), tile_w - 18.0, 14), tr.position.x + 10.0, tr.position.y + 30.0, 14, val_col)
 
 	# 特性：被動機制 + 描述
 	_draw_section_title("特性", inner_x, my + 340.0, accent, mx + mw - 20.0)
 	var line_y: float = my + 356.0
 	for line in _card_detail_trait_lines(card_id):
 		draw_rect(Rect2(inner_x + 1.0, line_y - 7.0, 5.0, 5.0), accent)
-		_text(_fit_text(str(line), inner_w - 14.0, 12), inner_x + 13.0, line_y, 12, Color("#d7e0f2"))
+		_text(_fit_text(str(line), inner_w - 14.0, 12), inner_x + 13.0, line_y, 12, Color("#a9b6cf") if locked else Color("#d7e0f2"))
 		line_y += 15.0
 	var desc: String = _card_detail_desc(card_id)
 	if desc != "":
@@ -2816,60 +4100,442 @@ func _draw_card_detail() -> void:
 			desc_lines = desc_lines.slice(0, 2)
 			desc_lines[1] = _fit_text(str(desc_lines[1]) + "…", inner_w - 4.0, 11)
 		for dl in desc_lines:
-			_text(_fit_text(str(dl), inner_w - 4.0, 11), inner_x, line_y + 1.5, 11, Color("#8fa0bf"))
+			_text(_fit_text(str(dl), inner_w - 4.0, 11), inner_x, line_y + 1.5, 11, Color("#7d8aa6") if locked else Color("#8fa0bf"))
 			line_y += 13.0
 
-	# 近底部：星級軌、複製進度、升星掣
+	# 分隔
 	draw_rect(Rect2(inner_x, my + 414.0, inner_w, 1.0), Color(accent, 0.24))
-	_draw_section_title("卡片進度與升星", inner_x, my + 432.0, accent, mx + mw - 20.0)
-	var seg_c2: int = GameData.star_copy_cost(card_id, 2)
-	var seg_c3: int = GameData.star_copy_cost(card_id, 3)
-	var node_xs: Array = [inner_x + 66.0, inner_x + inner_w * 0.5, inner_x + inner_w - 66.0]
-	var node_y: float = my + 454.0
-	draw_line(Vector2(float(node_xs[0]), node_y), Vector2(float(node_xs[1]), node_y), GameData.COL_GOLD if stars >= 2 else Color("#2c3b5e"), 3.0)
-	draw_line(Vector2(float(node_xs[1]), node_y), Vector2(float(node_xs[2]), node_y), GameData.COL_GOLD if stars >= 3 else Color("#2c3b5e"), 3.0)
-	var node_labels: Array = ["1★ 起始", "2★ 需 %d 複製" % seg_c2, "3★ 需 %d 複製" % seg_c3]
-	for i in range(3):
-		var nx: float = float(node_xs[i])
-		var achieved: bool = stars >= i + 1
-		var is_next: bool = stars == i
-		draw_circle(Vector2(nx, node_y), 14.0, Color("#5c461c") if achieved else Color("#0e182c"))
-		draw_arc(Vector2(nx, node_y), 14.0, 0.0, TAU, 28, GameData.COL_GOLD if achieved else (accent if is_next else Color("#2c3b5e")), 2.2)
-		_text_center("★", nx, node_y + 5.0, 13, GameData.COL_GOLD if achieved else (accent.lightened(0.2) if is_next else Color("#4a5a78")))
-		_text_center(str(node_labels[i]), nx, node_y + 23.0, 10, GameData.COL_GOLD if achieved else (GameData.COL_TEXT if is_next else GameData.COL_MUTED))
 
-	var pct: float = 1.0 if next_cost < 0 else clampf(float(copies) / float(maxi(1, next_cost)), 0.0, 1.0)
+	var t3: String = str(GameData.level_effect(card_id, 3).get("text", ""))
+	var t5: String = str(GameData.level_effect(card_id, 5).get("text", ""))
+
+	if locked:
+		# ---- 未解鎖版 ----
+		_draw_section_title("解鎖進度", inner_x, my + 432.0, accent, mx + mw - 20.0)
+		var u_cost: int = GameData.card_unlock_cost(card_id)
+		var can_u: bool = shards >= u_cost
+		var ubar := Rect2(inner_x, my + 442.0, inner_w, 14.0)
+		draw_rect(ubar, Color("#0b1324"))
+		var upct: float = 1.0 if can_u else clampf(float(shards) / float(maxi(1, u_cost)), 0.0, 1.0)
+		if upct > 0.0:
+			draw_rect(Rect2(ubar.position, Vector2(maxf(4.0, ubar.size.x * upct), ubar.size.y)), tier_col)
+		draw_rect(ubar, GameData.COL_BORDER, false, 1.0)
+		_text("原始碎片 %d／%d" % [shards, u_cost], inner_x, my + 468.0, 11, Color("#a9b6cf"))
+		if can_u:
+			_text_right("可以解鎖！", inner_x + inner_w, my + 468.0, 11, tier_col.lightened(0.2))
+		else:
+			_text_right("仲差 %d 碎片" % (u_cost - shards), inner_x + inner_w, my + 468.0, 11, Color("#a9b6cf"))
+		var step: int = int(GameData.tier_def(tier_id).get("star_shards_step", 10))
+		_text(_fit_text("解鎖後 1★；升至 5★ 共需 %d 原始碎片（可補%s萬能）。" % [step * 10, GameData.tier_name(tier_id)], inner_w, 10), inner_x, my + 488.0, 10, Color("#8a97b3"))
+		_text(_fit_text("解鎖後可升星：3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5", inner_w, 10), inner_x, my + 508.0, 10, Color("#8a97b3"))
+		# 效果行（muted）
+		_draw_trait_chip(inner_x, my + 537.0, "Lv3", Color("#6b7a96"))
+		_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 537.0, 11, Color("#8a97b3"))
+		_draw_trait_chip(inner_x, my + 555.0, "Lv5", Color("#6b7a96"))
+		_text(_fit_text("（5★ 解鎖）" + t5, inner_w - 32.0, 11), inner_x + 32.0, my + 555.0, 11, Color("#8a97b3"))
+		# 解鎖掣
+		var ubtn: Rect2 = _card_detail_unlock_rect()
+		if can_u:
+			_draw_card_action_btn(ubtn, "解鎖（消耗 %d 原始碎片）" % u_cost, "unlockable", 14)
+		else:
+			_draw_card_action_btn(ubtn, "原始碎片不足（仲差 %d）" % (u_cost - shards), "locked", 14)
+		var lhint: String = "←／→ 切換卡牌 · Esc 閂埋　｜　撳「解鎖」開確認小窗；原始碎片集齊先解鎖（唔可以用萬能碎片）"
+		_text_center(_fit_text(lhint, inner_w, 10), mx + mw * 0.5, my + 612.0, 10, GameData.COL_MUTED)
+		return
+
+	# ---- 已解鎖版 ----
+	_draw_section_title("卡片進度與升星", inner_x, my + 432.0, accent, mx + mw - 20.0)
+	var node_y: float = my + 450.0
+	var node_xs: Array = []
+	for k in range(GameData.MAX_STARS):
+		node_xs.append(inner_x + 30.0 + float(k) * (inner_w - 60.0) / 4.0)
+	for k in range(GameData.MAX_STARS - 1):
+		var seg_col: Color = GameData.COL_GOLD if stars >= k + 2 else Color("#2c3b5e")
+		draw_line(Vector2(float(node_xs[k]), node_y), Vector2(float(node_xs[k + 1]), node_y), seg_col, 3.0)
+	for k in range(GameData.MAX_STARS):
+		var nx: float = float(node_xs[k])
+		var achieved: bool = stars >= k + 1
+		var is_next: bool = stars == k
+		draw_circle(Vector2(nx, node_y), 11.0, Color("#5c461c") if achieved else Color("#0e182c"))
+		var ring: Color = GameData.COL_GOLD if achieved else (Color("#ffe08a") if is_next else Color("#2c3b5e"))
+		draw_arc(Vector2(nx, node_y), 11.0, 0.0, TAU, 28, ring, 2.2)
+		_text_center("★", nx, node_y + 4.0, 11, GameData.COL_GOLD if achieved else (accent.lightened(0.2) if is_next else Color("#4a5a78")))
+		var nlabel: String = "1★ 起始" if k == 0 else "%d★ %d" % [k + 1, GameData.star_shard_cost(card_id, k + 1)]
+		_text_center(nlabel, nx, my + 472.0, 10, GameData.COL_GOLD if achieved else (GameData.COL_TEXT if is_next else GameData.COL_MUTED))
+
+	var is_max: bool = stars >= GameData.MAX_STARS
+	var C: int = 0 if is_max else GameData.star_shard_cost(card_id, stars + 1)
+	var can_up: bool = (not is_max) and meta.can_star_up(card_id)
 	var prog_txt: String = ""
-	var prog_col: Color = GameData.COL_TEXT
-	if next_cost < 0:
-		prog_txt = "已滿星 3★（最高）"
+	var prog_col: Color = Color("#a9b6cf")
+	if is_max:
+		prog_txt = "已滿星 5★（最高）· 重複碎片 → %s萬能碎片" % GameData.tier_name(tier_id)
+		prog_col = Color("#7ee787")
+	elif shards >= C:
+		prog_txt = "碎片 %d／%d · 可以升星！" % [shards, C]
 		prog_col = GameData.COL_GOLD
-	elif copies >= next_cost:
-		prog_txt = "複製 %d／%d 張 · 可以升星！" % [copies, next_cost]
-		prog_col = GameData.COL_GOOD
-	else:
-		prog_txt = "複製 %d／%d 張（仲差 %d）" % [copies, next_cost, next_cost - copies]
-	_text("卡片複製進度", inner_x, my + 500.0, 10, GameData.COL_MUTED)
-	_text_right(prog_txt, inner_x + inner_w, my + 500.0, 10, prog_col)
-	var bar := Rect2(inner_x, my + 505.0, inner_w, 11.0)
-	draw_rect(bar, Color("#0b1324"))
-	if pct > 0.0:
-		var fill_w: float = maxf(4.0, bar.size.x * pct)
-		var fill_col: Color = GameData.COL_GOLD if copies >= next_cost or next_cost < 0 else accent
-		draw_rect(Rect2(bar.position, Vector2(fill_w, bar.size.y)), fill_col.darkened(0.08))
-		draw_rect(Rect2(bar.position, Vector2(fill_w, 3.0)), Color(1, 1, 1, 0.16))
-	draw_rect(bar, Color(accent, 0.55), false, 1.0)
-	var eff: String = "升星加成：%s ×1.15／×1.30 · 3★ 解鎖局內 Lv4" % ("傷害與生命" if kind == "tower" else "生命")
-	_text(_fit_text(eff, inner_w, 10), inner_x, my + 534.0, 10, Color("#9fb0cc"))
-	var can_up: bool = meta.can_star_up(card_id)
-	var up_label: String = "複製不足（仲差 %d 張）" % (maxi(0, next_cost) - copies)
-	if next_cost < 0:
-		up_label = "已滿星（最高 3★）"
 	elif can_up:
-		up_label = "升星到 %d★（消耗 %d 複製）" % [stars + 1, next_cost]
-	_button(_card_detail_star_rect(), up_label, Color("#8a6a25"), can_up, 14)
-	var hint: String = "←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　複製由寶箱抽到（每次對戰送 1 箱）"
-	_text_center(_fit_text(hint, inner_w, 10), mx + mw * 0.5, my + 595.0, 10, GameData.COL_MUTED)
+		prog_txt = "碎片 %d／%d · 可用%s萬能 %d" % [shards, C, GameData.tier_name(tier_id), univ]
+		prog_col = GameData.COL_GOLD
+	else:
+		prog_txt = "碎片 %d／%d（仲差 %d）" % [shards, C, maxi(0, C - shards - univ)]
+	_text("原始碎片", inner_x, my + 490.0, 10, GameData.COL_MUTED)
+	_text_right(prog_txt, inner_x + inner_w, my + 490.0, 10, prog_col)
+	var pbar := Rect2(inner_x, my + 496.0, inner_w, 11.0)
+	draw_rect(pbar, Color("#0b1324"))
+	var bar_col: Color = accent
+	var pct: float = 0.0
+	var orig_pct: float = -1.0
+	if is_max:
+		pct = 1.0
+		bar_col = Color("#7ee787")
+	elif shards >= C:
+		pct = 1.0
+		bar_col = GameData.COL_GOLD
+	elif can_up:
+		pct = clampf(float(shards + univ) / float(maxi(1, C)), 0.0, 1.0)
+		bar_col = GameData.COL_GOLD
+		orig_pct = clampf(float(shards) / float(maxi(1, C)), 0.0, 1.0)
+	else:
+		pct = clampf(float(shards) / float(maxi(1, C)), 0.0, 1.0)
+		bar_col = accent
+	if pct > 0.0:
+		var fw: float = maxf(4.0, pbar.size.x * pct)
+		if orig_pct >= 0.0 and orig_pct < pct:
+			var ow: float = pbar.size.x * orig_pct
+			if ow > 0.0:
+				draw_rect(Rect2(pbar.position, Vector2(ow, pbar.size.y)), bar_col)
+			draw_rect(Rect2(pbar.position + Vector2(ow, 0.0), Vector2(fw - ow, pbar.size.y)), Color(bar_col, 0.45))
+		else:
+			draw_rect(Rect2(pbar.position, Vector2(fw, pbar.size.y)), bar_col)
+		draw_rect(Rect2(pbar.position, Vector2(fw, 3.0)), Color(1, 1, 1, 0.16))
+	draw_rect(pbar, Color(accent, 0.55), false, 1.0)
+
+	var bonus_txt: String = ""
+	var bonus_col: Color = Color("#9fb0cc")
+	if is_max:
+		bonus_txt = "已達最高倍率 ×1.60（5★）· Lv3／Lv5 效果已解鎖"
+		bonus_col = Color("#7ee787")
+	else:
+		var ns: int = stars + 1
+		var cur_m: float = GameData.star_stat_multiplier(stars)
+		var next_m: float = GameData.star_stat_multiplier(ns)
+		bonus_txt = "升星加成：%s ×%.2f → ×%.2f（%d★）" % [_card_detail_stat_name(card_id), cur_m, next_m, ns]
+		if ns == 3:
+			bonus_txt += " · 解鎖局內 Lv4"
+		elif ns == 5:
+			bonus_txt += " · 解鎖局內 Lv5"
+	_text(_fit_text(bonus_txt, inner_w, 10), inner_x, my + 518.0, 10, bonus_col)
+
+	# Lv3／Lv5 效果行
+	_draw_trait_chip(inner_x, my + 537.0, "Lv3", accent)
+	_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 537.0, 11, Color("#cfd8ea"))
+	var lv5_on: bool = is_max
+	_draw_trait_chip(inner_x, my + 555.0, "Lv5", GameData.COL_GOLD if lv5_on else Color("#6b7a96"))
+	var t5_txt: String = t5 if lv5_on else "（5★ 解鎖）" + t5
+	_text(_fit_text(t5_txt, inner_w - 32.0, 11), inner_x + 32.0, my + 555.0, 11, Color("#7ee787") if lv5_on else Color("#8a97b3"))
+
+	# 升星掣
+	var sbtn: Rect2 = _card_detail_star_rect()
+	if is_max:
+		_draw_card_action_btn(sbtn, "已滿星（最高 5★）", "max", 14)
+	elif can_up:
+		var ulabel: String = ""
+		if shards >= C:
+			ulabel = "升星到 %d★（消耗 %d 碎片）" % [stars + 1, C]
+		else:
+			ulabel = "升星到 %d★（碎片 %d＋萬能 %d）" % [stars + 1, shards, univ]
+		_draw_card_action_btn(sbtn, ulabel, "ready", 14)
+	else:
+		_draw_card_action_btn(sbtn, "碎片不足（仲差 %d）" % maxi(0, C - shards - univ), "locked", 14)
+	var hint: String = "←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　碎片由寶箱抽到（每次對戰送 1 箱）"
+	_text_center(_fit_text(hint, inner_w, 10), mx + mw * 0.5, my + 612.0, 10, GameData.COL_MUTED)
+
+
+# ---------------------------------------------------------------------------
+# 確認小窗／收藏規則
+# ---------------------------------------------------------------------------
+func _draw_confirm_shell(card_id: String, title: String, subtitle: String, star_mode: String, stars: int) -> void:
+	var accent: Color = _card_detail_accent(card_id)
+	var panel: Rect2 = _confirm_panel_rect()
+	var px: float = panel.position.x
+	var py: float = panel.position.y
+	var pw: float = panel.size.x
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), COL_CONFIRM_SCRIM)
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(8.0), Color(accent, 0.07))
+	draw_rect(panel.grow(4.0), Color(accent, 0.13))
+	_panel(panel, GameData.COL_PANEL, accent, 2.0)
+	draw_rect(Rect2(px, py, pw, 4.0), accent)
+	_text(title, 564.0, 266.0, 20, GameData.COL_GOLD)
+	# 身分列
+	var kind: String = _card_detail_kind(card_id)
+	battle_view.draw_icon(self, Rect2(564.0, 282.0, 48.0, 48.0), kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+	_text(_fit_text(_card_name(card_id), 300.0, 18), 624.0, 302.0, 18, GameData.COL_TEXT)
+	_text(_fit_text(subtitle, 300.0, 11), 624.0, 322.0, 11, Color("#a9b6cf"))
+	# 右側 5 星
+	if star_mode == "unlock":
+		for i in range(GameData.MAX_STARS):
+			var sx: float = 1036.0 - float(GameData.MAX_STARS - i) * 14.0
+			_text("★", sx, 307.0, 12, GameData.COL_GOLD if i == 0 else Color("#33415d"))
+	else:
+		for i in range(GameData.MAX_STARS):
+			var sx2: float = 1036.0 - float(GameData.MAX_STARS - i) * 16.0
+			if i < stars:
+				_text("★", sx2, 310.0, 16, GameData.COL_GOLD)
+			elif i == stars:
+				_text("★", sx2, 310.0, 16, Color("#33415d"))
+				draw_rect(Rect2(sx2 - 1.0, 296.0, 15.0, 17.0), Color("#7ee787"), false, 1.5)
+			else:
+				_text("★", sx2, 310.0, 16, Color("#33415d"))
+	_button(_confirm_close_rect(), "×", Color("#3a4358"), true, 16)
+
+
+func _draw_confirm_section(label: String, baseline_y: float, right_text: String) -> void:
+	draw_rect(Rect2(564.0, baseline_y - 11.0, 4.0, 13.0), GameData.COL_GOLD)
+	_text(label, 574.0, baseline_y, 13, GameData.COL_GOLD)
+	if right_text != "":
+		_text_right(right_text, 1036.0, baseline_y, 10, Color("#8a97b3"))
+
+
+func _draw_confirm_row(label: String, value: String, baseline_y: float) -> void:
+	_text(label, 564.0, baseline_y, 12, Color("#a9b6cf"))
+	_text_right(value, 1036.0, baseline_y, 13, Color("#cfd8ea"))
+
+
+func _draw_unlock_confirm() -> void:
+	var card_id: String = unlock_confirm_card_id
+	if card_id == "" or (not GameData.TOWERS.has(card_id) and not GameData.MONSTERS.has(card_id)):
+		return
+	var kind: String = _card_detail_kind(card_id)
+	var tier_id: String = GameData.card_tier(card_id)
+	var tier_col: Color = GameData.tier_color(tier_id)
+	var U: int = GameData.card_unlock_cost(card_id)
+	var shards: int = meta.get_shards(card_id)
+	var after: int = shards - U
+	var kind_txt: String = "防禦塔" if kind == "tower" else "怪獸"
+	_draw_confirm_shell(card_id, "確認解鎖", "%s階 · %s · 解鎖後 1★" % [GameData.tier_name(tier_id), kind_txt], "unlock", 1)
+
+	draw_rect(Rect2(564.0, 344.0, 472.0, 1.0), Color("#22304a"))
+	_draw_confirm_section("解鎖後（1★ 基礎值）", 368.0, "未解鎖 → 已解鎖")
+	var rows: Array = []
+	if kind == "tower":
+		var td: Dictionary = GameData.TOWERS[card_id]
+		var dmg: float = float(td.get("damage", 0.0))
+		var rng: float = float(td.get("range", 0.0))
+		rows.append(["生命", _fmt_num(float(td["hp"]))])
+		rows.append(["傷害", ("%s ／擊" % _fmt_num(dmg)) if dmg > 0.0 else "—"])
+		rows.append(["射程", ("%s 格" % _fmt_num(rng)) if rng > 0.0 else "—"])
+	else:
+		var md: Dictionary = GameData.MONSTERS[card_id]
+		rows.append(["生命", _fmt_num(float(md["hp"]))])
+		rows.append(["護甲", _fmt_num(float(md["armor"]))])
+		rows.append(["移速", "%s 格／s" % _fmt_num(float(md["speed"]))])
+	for i in range(rows.size()):
+		_draw_confirm_row(str(rows[i][0]), str(rows[i][1]), 394.0 + float(i) * 26.0)
+
+	draw_rect(Rect2(564.0, 470.0, 472.0, 1.0), Color("#22304a"))
+	_draw_confirm_section("今次消耗", 492.0, "%d 原始碎片" % U)
+	# 原始碎片 row
+	draw_rect(Rect2(564.0, 508.0, 8.0, 8.0), tier_col)
+	_text("原始碎片（%s）" % GameData.tier_name(tier_id), 580.0, 516.0, 12, Color("#cfd8ea"))
+	_text_right("−%d　剩 %d" % [U, maxi(0, after)], 1036.0, 516.0, 12, GameData.COL_TEXT)
+	# 萬能碎片 row
+	_draw_diamond(Vector2(568.0, 536.0), 4.0, tier_col)
+	_text("萬能碎片", 580.0, 540.0, 12, Color("#8a97b3"))
+	_text_right("唔可以用嚟解鎖", 1036.0, 540.0, 11, Color("#8794ad"))
+	# 摘要行
+	var c2: int = GameData.star_shard_cost(card_id, 2)
+	var sum_txt: String = ""
+	if after == 0:
+		sum_txt = "解鎖後 1★；原始碎片清零。"
+	elif after >= c2:
+		sum_txt = "解鎖後 1★；剩 %d 碎片（已夠升 2★：%d）。" % [after, c2]
+	else:
+		sum_txt = "解鎖後 1★；剩 %d 碎片（%d／%d）留作 2★ 進度。" % [after, after, c2]
+	_text(_fit_text(sum_txt, 472.0, 11), 564.0, 562.0, 11, Color("#8a97b3"))
+	# Lv3 效果（optional）
+	var t3: String = str(GameData.level_effect(card_id, 3).get("text", ""))
+	if t3 != "":
+		_text(_fit_text("Lv3 效果：%s" % t3, 472.0, 10), 564.0, 584.0, 10, GameData.COL_MUTED)
+
+	# 掣
+	_style_button(_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
+	var can_ok: bool = meta.can_unlock(card_id)
+	if can_ok:
+		_style_button(_confirm_ok_rect(), "確認解鎖（Enter）", COL_UNLOCK_BG, COL_UNLOCK, COL_UNLOCK_TEXT, COL_UNLOCK_HOVER, COL_UNLOCK_PRESSED, true, 14)
+	else:
+		_style_button(_confirm_ok_rect(), "確認解鎖（Enter）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
+
+
+func _draw_star_confirm() -> void:
+	var card_id: String = star_confirm_card_id
+	if card_id == "" or (not GameData.TOWERS.has(card_id) and not GameData.MONSTERS.has(card_id)):
+		return
+	var kind: String = _card_detail_kind(card_id)
+	var tier_id: String = GameData.card_tier(card_id)
+	var tier_col: Color = GameData.tier_color(tier_id)
+	var stars: int = meta.get_stars(card_id)
+	if stars < 1 or stars >= GameData.MAX_STARS:
+		return
+	var ns: int = stars + 1
+	var C: int = GameData.star_shard_cost(card_id, ns)
+	if C < 0:
+		return
+	var shards: int = meta.get_shards(card_id)
+	var univ: int = meta.get_universal(tier_id)
+	var pay: Dictionary = meta.split_payment(card_id, C)
+	var use_orig: int = int(pay.get("original", 0))
+	var use_univ: int = int(pay.get("universal", 0))
+	var can_pay: bool = bool(pay.get("can_pay", false))
+	var after_orig: int = shards - use_orig
+	var after_univ: int = univ - use_univ
+	var kind_txt: String = "防禦塔" if kind == "tower" else "怪獸"
+	_draw_confirm_shell(card_id, "確認升星", "%s階%s · 升星 %d★ → %d★" % [GameData.tier_name(tier_id), kind_txt, stars, ns], "star", stars)
+
+	var mult_cur: float = GameData.star_stat_multiplier(stars)
+	var mult_next: float = GameData.star_stat_multiplier(ns)
+	_draw_confirm_section("屬性變化（Lv1 基礎值）", 368.0, "")
+	var rows: Array = []
+	if kind == "tower":
+		var td: Dictionary = GameData.TOWERS[card_id]
+		rows.append(["生命", float(td["hp"])])
+		rows.append(["傷害", float(td.get("damage", 0.0))])
+	else:
+		var md: Dictionary = GameData.MONSTERS[card_id]
+		rows.append(["生命", float(md["hp"])])
+		if _card_has_shield(card_id):
+			rows.append(["護盾", _card_shield_amount(card_id)])
+	for i in range(rows.size()):
+		var by: float = 394.0 + float(i) * 26.0
+		var base_v: float = float(rows[i][1])
+		var old_v: float = base_v * mult_cur
+		var new_v: float = base_v * mult_next
+		var delta: float = base_v * (mult_next - mult_cur)
+		_text(str(rows[i][0]), 564.0, by, 12, Color("#a9b6cf"))
+		var old_s: String = _fmt_num(old_v)
+		var new_s: String = _fmt_num(new_v)
+		var d_s: String = "（+%s）" % _fmt_num(delta)
+		var arr_s: String = " → "
+		var total_w: float = _text_w(old_s, 13) + _text_w(arr_s, 13) + _text_w(new_s, 13) + _text_w(d_s, 13)
+		var rx: float = 1036.0 - total_w
+		_text(old_s, rx, by, 13, COL_CONFIRM_OLD)
+		rx += _text_w(old_s, 13)
+		_text(arr_s, rx, by, 13, COL_CONFIRM_ARROW)
+		rx += _text_w(arr_s, 13)
+		_text(new_s, rx, by, 13, COL_CONFIRM_NEW)
+		rx += _text_w(new_s, 13)
+		_text(d_s, rx, by, 13, COL_CONFIRM_NEW)
+
+	# 局內最高等級行（跳級時先有）
+	var lv_old: int = GameData.max_level_for_star(stars)
+	var lv_new: int = GameData.max_level_for_star(ns)
+	if lv_new > lv_old:
+		var lby: float = 394.0 + float(rows.size()) * 26.0
+		var l_label: String = "局內最高等級"
+		_text(l_label, 564.0, lby, 12, Color("#a9b6cf"))
+		var l_val: String = ""
+		if ns == 3:
+			l_val = "Lv3 → Lv4（只加數值）"
+		elif ns == 5:
+			l_val = "Lv4 → Lv5（新效果）"
+		_text(l_val, 564.0 + _text_w(l_label, 12) + 14.0, lby, 12, COL_CONFIRM_NEW)
+
+	draw_rect(Rect2(564.0, 482.0, 472.0, 1.0), Color("#22304a"))
+	_draw_confirm_section("今次消耗", 502.0, "成本 %d 碎片" % C)
+	# 原始碎片
+	draw_rect(Rect2(564.0, 514.0, 8.0, 8.0), tier_col)
+	_text("原始碎片", 580.0, 522.0, 12, Color("#cfd8ea"))
+	_text_right("−%d（剩 %d）" % [use_orig, maxi(0, after_orig)], 1036.0, 522.0, 12, GameData.COL_TEXT)
+	# 萬能碎片
+	_draw_diamond(Vector2(568.0, 542.0), 4.0, tier_col)
+	_text("萬能碎片（%s）" % GameData.tier_name(tier_id), 580.0, 546.0, 12, Color("#8a97b3"))
+	if use_univ == 0:
+		_text_right("−0（唔使）", 1036.0, 546.0, 11, Color("#8794ad"))
+	else:
+		_text_right("−%d（剩 %d）" % [use_univ, maxi(0, after_univ)], 1036.0, 546.0, 12, GameData.COL_TEXT)
+	_text(_fit_text("總共 %d 碎片：原始 %d ＋ %s萬能 %d" % [C, use_orig, GameData.tier_name(tier_id), use_univ], 472.0, 11), 564.0, 568.0, 11, Color("#8a97b3"))
+	# 5★ 提示
+	if ns == 5:
+		var t5: String = str(GameData.level_effect(card_id, 5).get("text", ""))
+		var htxt: String = "5★ 新效果：%s" % t5
+		if after_orig > 0:
+			htxt += "（升級後重複碎片轉%s萬能）" % GameData.tier_name(tier_id)
+		_text(_fit_text(htxt, 472.0, 10), 564.0, 586.0, 10, Color("#8a97b3"))
+
+	_style_button(_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
+	if can_pay:
+		_style_button(_confirm_ok_rect(), "確認升星（Enter）", COL_CONFIRM_OK_BG, COL_CONFIRM_OK_BORDER, COL_CONFIRM_OK_TEXT, COL_CONFIRM_OK_HOVER, COL_CONFIRM_OK_PRESSED, true, 14)
+	else:
+		_style_button(_confirm_ok_rect(), "確認升星（Enter）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
+
+
+func _draw_collection_rules() -> void:
+	var panel: Rect2 = _rules_panel_rect()
+	var px: float = panel.position.x
+	var py: float = panel.position.y
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.015, 0.025, 0.06, 0.8))
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(6.0), Color(0.0, 0.0, 0.0, 0.18))
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(px, py, panel.size.x, 4.0), Color("#4c8fd6"))
+	_text_center("收藏規則／寶箱機率", 800.0, 152.0, 24, GameData.COL_GOLD)
+	_button(_rules_close_rect(), "×", Color("#3a4358"), true, 16)
+
+	var sections: Array = [
+		["開箱", ["完成對戰送寶箱 ×1；每箱抽 3 份碎片（每抽 +1）。卡池永遠係全部 32 張卡（未解鎖、已解鎖、5★ 都會抽到）。"]],
+		["權重", ["塔 25；怪獸：木 45／銅 27／銀 16／金 9／鑽 3。", "每階 4 張，所以全池總權重 = 700；抽到咩卡影響你有幾快儲夠該卡碎片。", "塔五階：木 arrow｜銅 frost、watcher、venom、flame｜銀 cannon、tesla、armorBreaker｜金 sniper、vault、twin｜鑽 amplifier"]],
+		["解鎖", ["新卡預設未解鎖，只用該卡原始碎片解鎖（唔可以用萬能碎片）。", "解鎖成本按卡嘅階：木／銅 5、銀 4、金 3、鑽 2（塔按自己階）。", "儲夠可以喺收藏撳「解鎖」開確認小窗；確認先扣碎片，解鎖後 1★，多出碎片照保留。"]],
+		["升星", ["已解鎖卡用原始碎片升星，最高 5★。原始唔夠可以用同階萬能碎片補（先扣原始、後扣萬能）。每次升星都要確認。", "成本：木／銅 10／20／30／40；銀 8／16／24／32；金 6／12／18／24；鑽 4／8／12／16（2★／3★／4★／5★；塔按自己階）。"]],
+		["萬能碎片", ["5★ 後再抽到該卡碎片，1:1 轉為同階萬能碎片；升到 5★ 時剩餘原始碎片亦 1:1 轉化。萬能碎片只可補升星、唔可以解鎖、唔可以跨階用（例：木萬能只升木卡、鑽萬能只升鑽卡）。塔卡按自己階（例：箭塔 → 木；增幅塔 → 鑽）。"]],
+		["升星同局內等級", ["數值倍率：1★ ×1.00、2★ ×1.15、3★ ×1.30、4★ ×1.45、5★ ×1.60（塔：傷害與生命；怪獸：生命與護盾）。局內最高 Lv：1–2★ Lv3、3–4★ Lv4、5★ Lv5。Lv3 同 Lv5 各有特殊效果，Lv4 只加數值；局內升級費 Lv5：塔 ×4.2、怪 ×3.9。效果字句喺詳情同局內提示睇。"]],
+	]
+	var content_x: float = 490.0
+	var content_w: float = 620.0
+	var top: float = 178.0
+	var bottom: float = 734.0
+	var body_size: int = 13
+	var line_h: float = 20.0
+	var head_size: int = 15
+	var head_h: float = 26.0
+	var sec_gap: float = 8.0
+	var configs: Array = [
+		[13, 20.0, 15, 26.0, 8.0],
+		[12, 18.0, 15, 24.0, 6.0],
+		[12, 17.0, 14, 22.0, 5.0],
+		[11, 16.0, 14, 21.0, 4.0],
+	]
+	for cfg in configs:
+		var bs: int = int(cfg[0])
+		var lh: float = float(cfg[1])
+		var hs: int = int(cfg[2])
+		var hh: float = float(cfg[3])
+		var gap: float = float(cfg[4])
+		var total: float = 0.0
+		for sec in sections:
+			total += hh
+			for para in (sec[1] as Array):
+				total += float(_wrap_text(str(para), content_w, bs).size()) * lh
+			total += gap
+		if total <= bottom - top:
+			body_size = bs
+			line_h = lh
+			head_size = hs
+			head_h = hh
+			sec_gap = gap
+			break
+	var y: float = top
+	for sec in sections:
+		draw_rect(Rect2(content_x, y + 1.0, 4.0, 14.0), Color("#4c8fd6"))
+		_text(str(sec[0]), content_x + 10.0, y + head_h - 8.0, head_size, GameData.COL_GOLD)
+		y += head_h
+		for para in (sec[1] as Array):
+			var lines: Array = _wrap_text(str(para), content_w, body_size)
+			for ln in lines:
+				_text(str(ln), content_x, y + float(body_size), body_size, Color("#cfd8ea"))
+				y += line_h
+		y += sec_gap
+	_style_button(_rules_done_rect(), "閂埋（Esc）", COL_PRESET_BLUE_BG, Color("#4c8fd6"), GameData.COL_TEXT, COL_PRESET_BLUE_HOVER, COL_PRESET_BLUE_PRESSED, true, 14)
 
 
 # ---------------------------------------------------------------------------

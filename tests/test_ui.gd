@@ -109,6 +109,13 @@ func _run() -> void:
 	_check(main.motes.size() == 40, "背景光點初始化")
 	_check(main.font != null, "字型已載入")
 
+	# 頂欄排版：下次收入緊接收入；波數條喺右上角用時下面。
+	var inc_timer: Rect2 = main._income_timer_rect()
+	var wave_panel: Rect2 = main._wave_panel_rect()
+	_check(inc_timer.position.x >= 740.0 and inc_timer.end.x <= 910.0, "下次收入倒數喺收入後面、生命之前")
+	_check(wave_panel.position.x >= 1434.0 and wave_panel.end.x <= 1590.01, "波數條靠右對齊頂欄右邊")
+	_check(wave_panel.position.y >= GameData.TOP_H and wave_panel.end.y <= 90.0, "波數條喺頂欄下方右上角")
+
 	# 主選單說明
 	_click(main, _center(main._menu_help_rect()))
 	_check(main.overlay == "help", "主選單開說明")
@@ -158,6 +165,83 @@ func _run() -> void:
 	_check(main.deck_monsters.size() == 5, "移出怪獸")
 	_click(main, _center(main._deck_monster_rect(GameData.MONSTER_ORDER.find(first_mid))))
 	_check(main.deck_monsters.size() == 6, "加返怪獸")
+
+	# --- 牌組 preset：儲存／使用中／載入／覆寫確認／清除確認／鍵盤／未解鎖／損壞 ---
+	_check(main.deck_presets.size() == 3 and main.deck_presets[0] == null and main.deck_presets[1] == null and main.deck_presets[2] == null, "牌組預設初始 3 格全空")
+	_check(str(main._preset_slot_state(0)["state"]) == "empty", "空格狀態 empty")
+	_check(main._preset_save_ready(), "6+6 齊可以儲存")
+	var saved_towers: Array = main.deck_towers.duplicate()
+	var saved_monsters: Array = main.deck_monsters.duplicate()
+	_click(main, _center(main._deck_preset_save_rect(0)))
+	_check(main.meta.get_preset(0) != null and main.deck_presets[0] != null, "撳儲存寫入預設 1")
+	_check(str(main._preset_slot_state(0)["state"]) == "active", "同而家牌組一樣 → 使用中")
+	_click(main, _center(main._deck_preset_load_rect(0)))
+	_check(main.deck_towers == saved_towers and main.deck_monsters == saved_monsters and main.toast_text.contains("已經係"), "載入使用中預設只提示唔改牌組")
+	_click(main, _center(main._deck_preset_overwrite_rect(0)))
+	_check(main.overlay == "" and main.toast_text.contains("唔使覆寫"), "使用中預設唔會開覆寫確認")
+	# 改牌組 → 預設變 saved；未齊 6+6 唔可以儲存／覆寫
+	_click(main, _center(main._deck_chosen_tower_rect(0)))
+	_check(main.deck_towers.size() == 5, "移走一張塔（牌組 5 張）")
+	_check(str(main._preset_slot_state(0)["state"]) == "saved", "牌組同預設唔同 → saved")
+	_click(main, _center(main._deck_preset_save_rect(2)))
+	_check(main.meta.get_preset(2) == null and main.toast_text.contains("揀齊"), "未齊 6+6 唔可以儲存")
+	_click(main, _center(main._deck_preset_overwrite_rect(0)))
+	_check(main.overlay == "" and main.toast_text.contains("揀齊"), "未齊 6+6 唔開覆寫確認")
+	_click(main, _center(main._deck_preset_load_rect(0)))
+	_check(main.deck_towers == saved_towers and main.deck_monsters == saved_monsters, "載入預設 1 還原 6+6")
+	_check(str(main._preset_slot_state(0)["state"]) == "active", "載入後變使用中")
+	# 改次序（內容唔同）→ 覆寫：取消唔改、確定覆寫
+	var moved: String = str(main.deck_towers[0])
+	_click(main, _center(main._deck_chosen_tower_rect(0)))
+	_click(main, _center(main._deck_tower_rect(GameData.TOWER_ORDER.find(moved))))
+	_check(main.deck_towers.size() == 6 and str(main.deck_towers[5]) == moved, "改牌組次序（內容唔同）")
+	_check(str(main._preset_slot_state(0)["state"]) == "saved", "次序唔同視為唔同牌組")
+	_click(main, _center(main._deck_preset_overwrite_rect(0)))
+	_check(main.overlay == "deck_preset_confirm" and main.preset_confirm_action == "overwrite", "撳覆寫開確認小窗")
+	_click(main, _center(main._deck_preset_confirm_cancel_rect()))
+	_check(main.overlay == "" and main.preset_confirm_action == "" and main.meta.get_preset(0) != null and str(main.meta.get_preset(0)["tower_cards"][0]) == str(saved_towers[0]), "覆寫取消唔改預設")
+	_click(main, _center(main._deck_preset_overwrite_rect(0)))
+	_click(main, _center(main._deck_preset_confirm_ok_rect()))
+	_check(main.overlay == "" and main.meta.get_preset(0) != null and str(main.meta.get_preset(0)["tower_cards"][5]) == moved, "覆寫確定寫入新次序")
+	_check(str(main._preset_slot_state(0)["state"]) == "active", "覆寫後變使用中")
+	# 清除確認：Esc 取消、確定清除
+	_click(main, _center(main._deck_preset_clear_rect(0)))
+	_check(main.overlay == "deck_preset_confirm" and main.preset_confirm_action == "clear", "撳清除開確認小窗")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "" and main.preset_confirm_action == "" and main.meta.get_preset(0) != null, "Esc 取消清除")
+	_click(main, _center(main._deck_preset_clear_rect(0)))
+	_click(main, _center(main._deck_preset_confirm_ok_rect()))
+	_check(main.overlay == "" and main.meta.get_preset(0) == null and main.deck_presets[0] == null, "確定清除預設 1")
+	# 再儲存、改牌組、鍵盤 1 載入；鍵盤 2 空位提示
+	_click(main, _center(main._deck_preset_save_rect(0)))
+	_check(main.meta.get_preset(0) != null and str(main._preset_slot_state(0)["state"]) == "active", "再儲存預設 1")
+	var preset_towers: Array = main.deck_towers.duplicate()
+	var preset_monsters: Array = main.deck_monsters.duplicate()
+	_click(main, _center(main._deck_chosen_monster_rect(0)))
+	_check(main.deck_monsters.size() == 5, "移走一隻怪（牌組 6+5）")
+	_check(str(main._preset_slot_state(0)["state"]) == "saved", "6+5 同預設唔同 → saved")
+	_key(main, KEY_1)
+	_check(main.deck_towers == preset_towers and main.deck_monsters == preset_monsters, "鍵 1 載入預設 1 還原 6+6")
+	_key(main, KEY_2)
+	_check(main.toast_text.contains("空"), "鍵 2 空預設有提示")
+	# 預設 3：含未解鎖卡 → locked；殘缺 → corrupt；可清除
+	main.meta.presets["single"][2] = {
+		"tower_cards": ["sniper", "arrow", "cannon", "frost", "watcher", "tesla"],
+		"monster_cards": preset_monsters.duplicate(),
+		"saved_at": 1,
+	}
+	main.deck_presets = main.meta.get_presets("single")
+	_check(str(main._preset_slot_state(2)["state"]) == "locked", "含未解鎖卡嘅預設 state locked")
+	_click(main, _center(main._deck_preset_load_rect(2)))
+	_check(main.toast_text.contains("未解鎖") and main.deck_towers == preset_towers, "未解鎖預設唔載入")
+	main.meta.presets["single"][2] = {"tower_cards": ["arrow"], "monster_cards": [], "saved_at": 1}
+	main.deck_presets = main.meta.get_presets("single")
+	_check(str(main._preset_slot_state(2)["state"]) == "corrupt", "殘缺預設 state corrupt")
+	_click(main, _center(main._deck_preset_load_rect(2)))
+	_check(main.toast_text.contains("損壞") and main.deck_towers == preset_towers, "損壞預設唔載入")
+	_click(main, _center(main._deck_preset_clear_rect(2)))
+	_click(main, _center(main._deck_preset_confirm_ok_rect()))
+	_check(main.meta.get_preset(2) == null and main.deck_presets[2] == null, "損壞預設可以清除")
 	# Esc 返主選單
 	_key(main, KEY_ESCAPE)
 	_check(main.screen == main.SCREEN_MENU, "Esc 由牌組返主選單")
@@ -351,6 +435,13 @@ func _run() -> void:
 	human.gold = 500
 	_click(main, _center(main._monster_card_rect(0)))
 	_check(_monster_count(main.sim, "crimson") == monsters0 + mcount, "撳怪獸卡派怪")
+	# 自己派嘅怪被殺：唔再喺戰鬥紀錄通報（擊殺特效／賞金照舊）。
+	var logs_before: int = main.log_lines.size()
+	main._process_events([
+		{"event": "kill", "defender": "crimson", "owner": "crimson", "lane": 0, "monster_type": "grunt", "x": 1.0, "y": 5.0, "bounty": 0},
+		{"event": "kill", "defender": "azure", "owner": "crimson", "lane": 0, "monster_type": "brute", "x": 1.0, "y": 5.0, "bounty": 0},
+	])
+	_check(main.log_lines.size() == logs_before and not _log_has(main, "死咗"), "自己派嘅怪被殺唔加戰鬥紀錄通知")
 	# 撳塔卡揀卡
 	_click(main, _center(main._tower_card_rect(1)))
 	_check(main.selected_build == str(human.tower_cards[1]), "撳塔卡揀卡")
@@ -465,20 +556,32 @@ func _run() -> void:
 	_click(main, _center(main._pause_menu_rect()))
 	_check(main.screen == main.SCREEN_MENU and main.sim == null, "暫停撳返主選單")
 
-	# --- 卡牌收藏：開箱／升星 ---
+	# --- 卡牌收藏：開箱／篩選／快速篩選／升星確認／混合支付／萬用轉化 ---
 	_key(main, KEY_C)
 	_check(main.screen == main.SCREEN_COLLECTION, "C 入卡牌收藏")
+	_check(main.collection_filter == "all" and main.overlay == "", "入收藏預設全部 filter")
 	await process_frame
 	await process_frame
+	# 先切去「塔」filter，開箱後應重設為「全部」
+	_click(main, _center(main._collection_filter_rect(1)))
+	_check(main.collection_filter == "tower", "切去塔 filter")
 	_click(main, _center(main._collection_open_rect()))
 	_check(main.collection_reveal.size() == 3, "開箱抽 3 張")
 	_check(str(main.collection_reveal[0].get("card_id", "")) == "mossling", "寶箱第 1 張 mossling（木）")
 	_check(str(main.collection_reveal[1].get("card_id", "")) == "arrow", "寶箱第 2 張 arrow")
 	_check(str(main.collection_reveal[2].get("card_id", "")) == "grunt", "寶箱第 3 張 grunt")
-	_check(main.meta.get_copies("mossling") == 1 and main.meta.get_copies("arrow") == 1 and main.meta.get_copies("grunt") == 1, "開箱每張 +1 複製")
+	for rv in main.collection_reveal:
+		_check(str(rv.get("kind", "")) == "shard" and int(rv.get("amount", 0)) == 1 and int(rv.get("after", -1)) == 1, "開箱派 1 份原始碎片（after=1）")
+	_check(main.meta.get_shards("mossling") == 1 and main.meta.get_shards("arrow") == 1 and main.meta.get_shards("grunt") == 1, "開箱每張原始碎片 +1")
 	_check(main.meta.chests() == 0, "開箱扣寶箱")
-	_check(main.toast_text != "", "開箱有 toast")
+	_check(main.collection_filter == "all", "開箱後 filter 重設為全部")
+	_check(main.toast_text.contains("碎片"), "開箱有 toast")
 	await process_frame
+	# 揭示緊：規則掣位置被揭示列佔住 → 撳落去開詳情而唔係規則窗
+	_click(main, _center(main._collection_rules_rect()))
+	_check(main.overlay == "card_detail" and main.collection_selected == "grunt", "揭示緊撳揭示列開詳情（唔會開規則窗）")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "" and main.collection_selected == "", "閂詳情返收藏")
 	# 五階篩選
 	_click(main, _center(main._collection_filter_rect(1)))
 	_check(main.collection_filter == "tower" and main._collection_filtered_ids().size() == 12, "收藏篩選：塔 12 張")
@@ -491,25 +594,138 @@ func _run() -> void:
 	_click(main, _center(main._collection_filter_rect(0)))
 	_check(main.collection_filter == "all" and main._collection_filtered_ids().size() == 32, "收藏篩選：全部 32 張")
 	await process_frame
-	# 冇寶箱再開 → 失敗提示
+	# 冇寶箱再開 → 失敗提示、唔影響 filter
 	_click(main, _center(main._collection_open_rect()))
 	_check(main.meta.chests() == 0, "冇寶箱唔會負數")
-	# 升星：俾夠複製
+	_check(main.collection_filter == "all", "冇寶箱開箱失敗唔影響 filter")
+
+	# 快速篩選 chips：可解鎖／可升星
+	var sniper_cost: int = GameData.card_unlock_cost("sniper")
+	main.meta.card_entry("sniper")["shards"] = sniper_cost
+	main.meta.card_entry("arrow")["shards"] = GameData.star_shard_cost("arrow", 2)
+	var counts0: Dictionary = main._collection_counts()
+	_check(int(counts0["unlocked"]) == 12 and int(counts0["unlockable"]) == 1 and int(counts0["ready"]) == 1, "計數：已解鎖 12／可解鎖 1／可升星 1")
+	_click(main, _center(main._collection_unlockable_rect()))
+	_check(main.collection_filter == "unlockable" and main._collection_filtered_ids() == ["sniper"], "可解鎖 chip 篩選")
+	_click(main, _center(main._collection_unlockable_rect()))
+	_check(main.collection_filter == "all", "再撳可解鎖 chip 取消篩選")
+	_click(main, _center(main._collection_ready_rect()))
+	_check(main.collection_filter == "ready" and main._collection_filtered_ids() == ["arrow"], "可升星 chip 篩選")
+	_click(main, _center(main._collection_ready_rect()))
+	_check(main.collection_filter == "all", "再撳可升星 chip 取消篩選")
+
+	# grid 升星掣：開確認窗（取消／×／Esc／確定）
 	var cid: String = str(GameData.ALL_CARD_IDS[0])
-	main.meta.card_entry(cid)["copies"] = 10
 	var idx: int = GameData.ALL_CARD_IDS.find(cid)
+	_check(cid == "arrow" and main.meta.get_stars(cid) == 1, "arrow 仲係 1★")
+	var need2: int = GameData.star_shard_cost(cid, 2)
+	_check(need2 == 10, "木階 2★ 成本 10")
 	_click(main, _center(main._collection_star_rect(idx)))
-	_check(main.meta.get_stars(cid) == 2, "複製夠升 2★")
-	_check(main.meta.get_copies(cid) == 0, "升星扣複製")
-	_check(main.toast_text != "", "升星有 toast")
-	# 未夠複製再撳 → 唔升
+	_check(main.star_confirm_card_id == cid and main.meta.get_stars(cid) == 1 and main.meta.get_shards(cid) == 10, "撳升星開確認窗，未即刻升")
+	_click(main, _center(main._confirm_cancel_rect()))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 1 and main.meta.get_shards(cid) == 10, "取消確認唔升唔扣碎片")
 	_click(main, _center(main._collection_star_rect(idx)))
-	_check(main.meta.get_stars(cid) == 2, "複製唔夠唔會升星")
-	# 滿星
-	var cid2: String = str(GameData.ALL_CARD_IDS[GameData.ALL_CARD_IDS.size() - 1])
-	main.meta.card_entry(cid2)["stars"] = 3
-	_click(main, _center(main._collection_star_rect(GameData.ALL_CARD_IDS.find(cid2))))
-	_check(main.meta.get_stars(cid2) == 3, "已滿星撳星掣唔變")
+	_click(main, _center(main._confirm_close_rect()))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 1, "× 關閉確認窗唔升")
+	_click(main, _center(main._collection_star_rect(idx)))
+	_key(main, KEY_ESCAPE)
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 1 and main.overlay == "", "Esc 取消確認窗")
+	_click(main, _center(main._collection_star_rect(idx)))
+	_click(main, _center(main._confirm_ok_rect()))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 2 and main.meta.get_shards(cid) == 0, "確認 OK 升 2★ 並扣原始碎片")
+	_check(main.toast_text.contains("2★"), "升星有 toast")
+	# 唔夠碎片再撳 → 唔開確認窗
+	_click(main, _center(main._collection_star_rect(idx)))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 2, "碎片唔夠唔開確認窗")
+	_check(main.toast_text.contains("碎片不足"), "碎片唔夠有提示")
+
+	# 混合支付：原始先、萬用補尾（4★→5★）
+	var gidx: int = GameData.ALL_CARD_IDS.find("grunt")
+	var grunt_cost: int = GameData.star_shard_cost("grunt", 5)
+	_check(GameData.card_tier("grunt") == "wood" and grunt_cost == 40, "grunt 木階 5★ 成本 40")
+	main.meta.card_entry("grunt")["stars"] = 4
+	main.meta.card_entry("grunt")["shards"] = 35
+	main.meta.inventory["universal_shards"]["wood"] = 5
+	var pay_mix: Dictionary = main.meta.split_payment("grunt", grunt_cost)
+	_check(int(pay_mix["original"]) == 35 and int(pay_mix["universal"]) == 5 and bool(pay_mix["can_pay"]), "混合支付：原始 35＋萬用 5")
+	_click(main, _center(main._collection_star_rect(gidx)))
+	_check(main.star_confirm_card_id == "grunt" and main.meta.get_stars("grunt") == 4, "4★→5★ 開確認窗")
+	_click(main, _center(main._confirm_ok_rect()))
+	_check(main.meta.get_stars("grunt") == 5 and main.meta.get_shards("grunt") == 0 and main.meta.get_universal("wood") == 0, "5★ 扣原始＋萬用")
+	_check(main.toast_text.contains("5★") and main.toast_text.contains("Lv5"), "5★ toast 提 Lv5")
+	_click(main, _center(main._collection_star_rect(gidx)))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars("grunt") == 5, "已滿星唔再升")
+	_check(main.toast_text.contains("滿星"), "已滿星有提示")
+
+	# 5★ 多出碎片轉同階萬用（1:1）
+	var midx: int = GameData.ALL_CARD_IDS.find("mossling")
+	main.meta.card_entry("mossling")["stars"] = 4
+	main.meta.card_entry("mossling")["shards"] = 45
+	main.meta.inventory["universal_shards"]["wood"] = 0
+	_click(main, _center(main._collection_star_rect(midx)))
+	_click(main, _center(main._confirm_ok_rect()))
+	_check(main.meta.get_stars("mossling") == 5 and main.meta.get_shards("mossling") == 0 and main.meta.get_universal("wood") == 5, "5★ 多出 5 碎片轉木萬用")
+	_check(main.toast_text.contains("萬能"), "5★ 轉化有 toast")
+
+	# 揭示列清除＋規則窗
+	_check(not main.collection_reveal.is_empty(), "揭示列仲喺度")
+	_click(main, _center(main._collection_reveal_clear_rect()))
+	_check(main.collection_reveal.is_empty(), "撳清除收埋揭示列")
+	_click(main, _center(main._collection_rules_rect()))
+	_check(main.overlay == "collection_rules", "撳規則開規則窗")
+	await process_frame
+	_click(main, _center(main._rules_panel_rect()))
+	_check(main.overlay == "collection_rules", "撳規則窗空白位唔會閂")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "", "Esc 閂規則窗")
+	_click(main, _center(main._collection_rules_rect()))
+	_click(main, _center(main._rules_close_rect()))
+	_check(main.overlay == "", "規則窗 × 閂")
+	_click(main, _center(main._collection_rules_rect()))
+	_click(main, _center(main._rules_done_rect()))
+	_check(main.overlay == "", "規則窗「明白」閂")
+	_click(main, _center(main._collection_rules_rect()))
+	_click(main, Vector2(80.0, 400.0))
+	_check(main.overlay == "", "撳規則窗外背景閂")
+
+	# 未解鎖詳情＋解鎖確認窗
+	var sidx: int = GameData.ALL_CARD_IDS.find("sniper")
+	_check(main.collection_filter == "all", "而家 filter 全部")
+	_click(main, _center(main._collection_card_rect(sidx)))
+	_check(main.overlay == "card_detail" and main.collection_selected == "sniper", "撳未解鎖卡開詳情")
+	_check(not main.meta.is_unlocked("sniper") and main.meta.get_stars("sniper") == 1, "未解鎖詳情顯示當 1★")
+	_click(main, _center(main._card_detail_unlock_rect()))
+	_check(main.unlock_confirm_card_id == "sniper" and not main.meta.is_unlocked("sniper"), "撳解鎖開確認窗")
+	await process_frame
+	_key(main, KEY_ESCAPE)
+	_check(main.unlock_confirm_card_id == "" and main.overlay == "card_detail" and not main.meta.is_unlocked("sniper"), "Esc 取消解鎖確認，返詳情")
+	_click(main, _center(main._card_detail_unlock_rect()))
+	_click(main, _center(main._confirm_cancel_rect()))
+	_check(main.unlock_confirm_card_id == "" and main.overlay == "card_detail" and not main.meta.is_unlocked("sniper"), "取消掣唔解鎖")
+	_click(main, _center(main._card_detail_unlock_rect()))
+	_click(main, _center(main._confirm_ok_rect()))
+	_check(main.meta.is_unlocked("sniper") and main.meta.get_stars("sniper") == 1 and main.meta.get_shards("sniper") == 0, "確認解鎖：1★、扣原始碎片")
+	_check(main.overlay == "card_detail" and main.collection_selected == "sniper", "解鎖後返詳情")
+	_check(main.toast_text.contains("解鎖"), "解鎖有 toast")
+	# 解鎖後碎片不足：詳情升星掣唔開確認
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars("sniper") == 1, "解鎖後碎片不足唔開升星確認")
+	# 金階 2★ 成本 6；詳情內確認升星（Enter）
+	_check(GameData.star_shard_cost("sniper", 2) == 6, "金階 2★ 成本 6")
+	main.meta.card_entry("sniper")["shards"] = 6
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.star_confirm_card_id == "sniper" and main.meta.get_stars("sniper") == 1, "詳情內撳升星開確認窗")
+	_key(main, KEY_ENTER)
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars("sniper") == 2 and main.overlay == "card_detail", "Enter 確認升星返詳情")
+	_click(main, _center(main._card_detail_close_rect()))
+	_check(main.overlay == "" and main.collection_selected == "", "詳情關閉掣閂窗")
+	# 完全未夠碎片嘅未解鎖卡：撳詳情解鎖掣只提示
+	_click(main, _center(main._collection_card_rect(GameData.ALL_CARD_IDS.find("titan"))))
+	_check(main.overlay == "card_detail" and main.collection_selected == "titan", "開 titan 未解鎖詳情")
+	_click(main, _center(main._card_detail_unlock_rect()))
+	_check(main.unlock_confirm_card_id == "" and main.toast_text.contains("仲差") and not main.meta.is_unlocked("titan"), "碎片唔夠唔開解鎖確認")
+	_click(main, _center(main._card_detail_close_rect()))
+	_check(main.overlay == "", "閂 titan 詳情")
 	await process_frame
 	# --- 卡牌詳情彈窗 ---
 	# 所有卡牌資料輔助齊全
@@ -538,7 +754,7 @@ func _run() -> void:
 	var detail_r: Rect2 = main._collection_detail_rect()
 	_check(detail_r.size.x <= 470.0 and detail_r.size.y <= 640.0, "詳情彈窗已收細 (%dx%d)" % [int(detail_r.size.x), int(detail_r.size.y)])
 	_check(detail_r.position.x > 0.0 and detail_r.position.y > 0.0 and detail_r.end.x < float(GameData.CANVAS_W) and detail_r.end.y < float(GameData.CANVAS_H), "詳情彈窗置中喺畫面內")
-	# 撳卡片本體開詳情（cid 係塔、2★、複製 0）
+	# 撳卡片本體開詳情（cid 係塔、2★、碎片 0）
 	var cidx: int = GameData.ALL_CARD_IDS.find(cid)
 	_click(main, _center(main._collection_card_rect(cidx)))
 	_check(main.overlay == "card_detail" and main.collection_selected == cid, "撳卡片開詳情彈窗")
@@ -547,31 +763,45 @@ func _run() -> void:
 	# 視窗內非按鈕位置唔會閂
 	_click(main, Vector2(main._collection_detail_rect().position.x + 30.0, main._collection_detail_rect().position.y + 300.0))
 	_check(main.overlay == "card_detail", "撳視窗空白位唔會閂")
-	# 複製不足：撳升星掣唔升
-	main.meta.card_entry(cid)["copies"] = 0
+	# 碎片不足：撳升星掣唔開確認、唔升
+	main.meta.card_entry(cid)["shards"] = 0
 	_click(main, _center(main._card_detail_star_rect()))
-	_check(main.meta.get_stars(cid) == 2 and main.overlay == "card_detail", "詳情內複製不足唔會升星")
-	# 複製夠：視窗內升星掣升到 3★
-	var need3: int = main.meta.next_star_cost(cid)
-	_check(need3 > 0, "2★→3★ 有消耗")
-	main.meta.card_entry(cid)["copies"] = need3
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 2 and main.overlay == "card_detail", "詳情內碎片不足唔會開升星確認")
+	# 碎片夠：視窗內升星掣開確認 → 確定升 3★（局內 Lv4）
+	var need3: int = GameData.star_shard_cost(cid, 3)
+	_check(need3 == 20, "木階 2★→3★ 成本 20")
+	main.meta.card_entry(cid)["shards"] = need3
 	_click(main, _center(main._card_detail_star_rect()))
-	_check(main.meta.get_stars(cid) == 3 and main.meta.get_copies(cid) == 0, "詳情內升星掣升 3★ 並扣複製")
-	# 已滿星再撳唔變
+	_check(main.star_confirm_card_id == cid and main.meta.get_stars(cid) == 2, "詳情內撳升星開確認窗")
+	_click(main, _center(main._confirm_ok_rect()))
+	_check(main.meta.get_stars(cid) == 3 and main.meta.get_shards(cid) == 0 and main.overlay == "card_detail", "詳情內確認升 3★ 並扣碎片")
+	_check(main.toast_text.contains("Lv4"), "3★ toast 提局內 Lv4")
+	# 3★ 但碎片唔夠再撳：唔升唔開確認
 	_click(main, _center(main._card_detail_star_rect()))
-	_check(main.meta.get_stars(cid) == 3, "詳情內已滿星唔再升")
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 3, "詳情內碎片不足唔再升")
+	# 5★ 滿星：撳升星掣唔會再開確認
+	main.meta.card_entry(cid)["stars"] = 5
+	_click(main, _center(main._card_detail_star_rect()))
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 5, "詳情內已滿星唔再升")
+	main.meta.card_entry(cid)["stars"] = 3
 	# 關閉掣
 	_click(main, _center(main._card_detail_close_rect()))
 	_check(main.overlay == "" and main.collection_selected == "", "詳情關閉掣閂窗")
-	# 鍵盤：U 升星、←／→ 切換、Esc 閂
+	# 鍵盤：U 開升星確認、Esc 先取消確認、Enter 確定、←／→ 切換、Esc 閂詳情
 	var kid: String = str(GameData.ALL_CARD_IDS[1])
 	var kidx: int = GameData.ALL_CARD_IDS.find(kid)
+	_check(kid == "cannon", "第二張卡 cannon")
 	main.meta.card_entry(kid)["stars"] = 1
-	main.meta.card_entry(kid)["copies"] = main.meta.next_star_cost(kid)
+	main.meta.card_entry(kid)["shards"] = GameData.star_shard_cost(kid, 2)
 	_click(main, _center(main._collection_card_rect(kidx)))
 	_check(main.overlay == "card_detail" and main.collection_selected == kid, "第二張卡開詳情")
 	_key(main, KEY_U)
-	_check(main.meta.get_stars(kid) == 2, "詳情按 U 升星")
+	_check(main.star_confirm_card_id == kid and main.meta.get_stars(kid) == 1, "詳情按 U 開升星確認")
+	_key(main, KEY_ESCAPE)
+	_check(main.star_confirm_card_id == "" and main.overlay == "card_detail" and main.meta.get_stars(kid) == 1, "Esc 先取消確認保留詳情")
+	_key(main, KEY_U)
+	_key(main, KEY_ENTER)
+	_check(main.star_confirm_card_id == "" and main.meta.get_stars(kid) == 2 and main.meta.get_shards(kid) == 0, "詳情 U 確認後升 2★")
 	var sel_before: String = main.collection_selected
 	_key(main, KEY_RIGHT)
 	_check(main.collection_selected != sel_before and main.overlay == "card_detail", "詳情按 → 切換下一張")
@@ -584,8 +814,27 @@ func _run() -> void:
 	_check(main.overlay == "card_detail", "再開詳情")
 	_click(main, Vector2(80.0, 400.0))
 	_check(main.overlay == "" and main.collection_selected == "", "撳背景閂詳情")
+	# 空篩選狀態＋一撳重設
+	_check(int(main._collection_counts()["ready"]) == 0 and int(main._collection_counts()["unlockable"]) == 0, "而家冇可升星／可解鎖卡")
+	_click(main, _center(main._collection_ready_rect()))
+	_check(main.collection_filter == "all", "可升星 0 種：撳 chip 唔會切 filter")
+	main.collection_filter = "ready"
+	_check(main._collection_filtered_ids().is_empty(), "可升星 filter 空")
+	_click(main, _center(main._collection_empty_cta_rect()))
+	_check(main.collection_filter == "all", "空狀態 CTA 重設返全部")
+	# Space 開箱（揭示後 filter 重設全部）
+	main.meta.add_chests(1)
+	_click(main, _center(main._collection_filter_rect(2)))
+	_check(main.collection_filter == "wood", "切去木 filter")
+	_key(main, KEY_SPACE)
+	_check(main.collection_reveal.size() == 3 and main.meta.chests() == 0, "Space 開箱抽 3 張")
+	_check(main.collection_filter == "all", "Space 開箱後 filter 重設全部")
+	await process_frame
+	_click(main, _center(main._collection_reveal_clear_rect()))
+	_check(main.collection_reveal.is_empty(), "清除揭示列")
 	# 還原 cid 星數，等後面持久化檢查維持 2★
 	main.meta.card_entry(cid)["stars"] = 2
+	main.meta.card_entry(cid)["shards"] = 0
 	await process_frame
 	# 返回主選單（Esc）＋ 主選單 C 再入
 	_key(main, KEY_ESCAPE)
@@ -606,8 +855,14 @@ func _run() -> void:
 	_check(main2.meta.get_stars(cid) == 2, "重開保留星數")
 	_check(main2.meta.chests() == 2, "重開保留寶箱")
 	_check(main2.meta.get_deck().get("tower_cards", []).size() == 6, "重開保留牌組")
-	# 第二次實例開波冇教學 banner
+	_check(main2.meta.is_unlocked("sniper") and main2.meta.get_stars("sniper") == 2, "重開保留解鎖／升星")
+	_check(main2.meta.get_stars("grunt") == 5 and main2.meta.get_universal("wood") == 5, "重開保留 5★／萬用碎片")
+	# 第二次實例開波冇教學 banner；牌組預設亦持久化
 	_click(main2, _center(main2._menu_play_rect()))
+	_check(main2.deck_presets.size() == 3 and main2.deck_presets[0] != null and main2.deck_presets[1] == null and main2.deck_presets[2] == null, "重開保留預設 1、其他格空")
+	_check(str(main2._preset_slot_state(0)["state"]) == "saved", "重開後預設 1 同而家牌組唔同 → saved")
+	_click(main2, _center(main2._deck_preset_load_rect(0)))
+	_check(main2.deck_towers == preset_towers and main2.deck_monsters == preset_monsters, "重開後載入預設 1 還原 6+6")
 	_click(main2, _center(main2._deck_confirm_rect()))
 	_check(main2.screen == main2.SCREEN_BATTLE and main2.tutorial_active == false, "已睇教學唔再彈 banner")
 	# 撳說明掣／靜音掣（對戰中）
