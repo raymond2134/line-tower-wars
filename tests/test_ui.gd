@@ -135,6 +135,44 @@ func _run() -> void:
 	_key(main, KEY_M)
 	_check(main.meta.muted == false, "再按 M 開聲")
 
+	# --- 屬性表 ---
+	_check(main._menu_table_rect().position.y > main._menu_mute_rect().end.y, "屬性表掣喺音效掣下面")
+	_click(main, _center(main._menu_table_rect()))
+	_check(main.screen == main.SCREEN_TABLE and main.overlay == "", "主選單撳屬性表開啟")
+	_check(main.table_tab == 0 and main.table_sel_tower == 0, "屬性表預設塔分頁、第一行")
+	main.queue_redraw()
+	await process_frame
+	_click(main, _center(main._table_tab_rect(1)))
+	_check(main.table_tab == 1, "撳怪獸 tab 切換")
+	_click(main, _center(main._table_row_rect(1, 3)))
+	_check(main.table_sel_monster == 3, "撳怪獸第 4 行選取")
+	_key(main, KEY_UP)
+	_check(main.table_sel_monster == 2, "↑ 上移一行")
+	_key(main, KEY_DOWN)
+	_key(main, KEY_DOWN)
+	_check(main.table_sel_monster == 4, "↓ 下移一行")
+	main.queue_redraw()
+	await process_frame
+	_key(main, KEY_1)
+	_check(main.table_tab == 0, "數字 1 切返防禦塔")
+	_click(main, _center(main._table_row_rect(0, 5)))
+	_check(main.table_sel_tower == 5, "撳塔第 6 行選取")
+	main.table_sel_tower = 0
+	_key(main, KEY_UP)
+	_check(main.table_sel_tower == GameData.TOWER_ORDER.size() - 1, "↑ 由第一行循環去最後一行")
+	_key(main, KEY_TAB)
+	_check(main.table_tab == 1, "Tab 切去怪獸")
+	_key(main, KEY_TAB)
+	_check(main.table_tab == 0, "Tab 再切返塔")
+	main.queue_redraw()
+	await process_frame
+	_click(main, _center(main._table_back_rect()))
+	_check(main.screen == main.SCREEN_MENU, "屬性表撳返回主選單")
+	_key(main, KEY_T)
+	_check(main.screen == main.SCREEN_TABLE, "主選單按 T 開屬性表")
+	_key(main, KEY_ESCAPE)
+	_check(main.screen == main.SCREEN_MENU, "屬性表按 Esc 返主選單")
+
 	# --- 揀選牌組 ---
 	_click(main, _center(main._menu_play_rect()))
 	_check(main.screen == main.SCREEN_DECK, "開始對戰 → 揀選牌組畫面")
@@ -344,14 +382,56 @@ func _run() -> void:
 				_check(int(human.gold) > g_before, "賣塔有退金")
 				_check(main.selected_tower_id == -1, "賣完清選取")
 				_check(_log_has(main, "賣咗"), "戰報有賣塔")
-		# 撳升級掣（滑鼠）
+		# 撳塔上「升級」圓圈（滑鼠）
 		_click(main, _cell_pos(main, cell0.x, cell0.y))
 		human.gold = 500
+		var acts: Array = main._tower_action_buttons()
+		_check(acts.size() == 2, "揀自己座塔彈出兩個選項圓圈（%d）" % acts.size())
+		var up_act: Dictionary = {}
+		var sell_act: Dictionary = {}
+		for a in acts:
+			if str(a["kind"]) == "upgrade":
+				up_act = a
+			elif str(a["kind"]) == "sell":
+				sell_act = a
+		_check(not up_act.is_empty() and not sell_act.is_empty(), "有升級同拆除兩個選項")
+		if not up_act.is_empty() and not sell_act.is_empty():
+			_check(Vector2(up_act["center"]).x < Vector2(sell_act["center"]).x, "左邊升級、右邊拆除")
+			_check(Vector2(up_act["center"]).distance_to(_cell_pos(main, cell0.x, cell0.y)) < 70.0, "圓圈貼近座塔")
 		var lv_before: int = tw.level
-		_click(main, _center(main._upgrade_rect()))
-		_check(tw.level == lv_before + 1, "撳升級掣升級")
-		# 選對手塔（如果 AI 起到）唔可以升級
+		if not up_act.is_empty():
+			_click(main, Vector2(up_act["center"]))
+		_check(tw.level == lv_before + 1, "撳升級圓圈升級")
+		# Lv3 滿級（1★）：兩個圓圈都變灰
+		acts = main._tower_action_buttons()
+		var all_disabled := acts.size() == 2
+		for a in acts:
+			if bool(a["enabled"]):
+				all_disabled = false
+		_check(all_disabled, "滿級／已升級：圓圈選項變灰")
+		# 撳拆除圓圈賣 Lv1 塔
+		_key(main, KEY_Q)
+		var cell2: Vector2i = _find_cell(main.sim, 0, "crimson", cell1.x + 1 if cell1.x >= 0 else cell0.x + 1)
+		human.gold = 500
+		if cell2.x >= 0:
+			_click(main, _cell_pos(main, cell2.x, cell2.y))
+			var tw2 = main._tower_at(0, cell2.x, cell2.y)
+			if tw2 != null:
+				_click(main, _cell_pos(main, cell2.x, cell2.y))
+				var g_b2: int = int(human.gold)
+				var sell_btn: Dictionary = {}
+				for a in main._tower_action_buttons():
+					if str(a["kind"]) == "sell":
+						sell_btn = a
+				_check(not sell_btn.is_empty() and bool(sell_btn["enabled"]), "Lv1 塔拆除圓圈可用")
+				if not sell_btn.is_empty():
+					_click(main, Vector2(sell_btn["center"]))
+				_check(main._tower_at(0, cell2.x, cell2.y) == null, "撳拆除圓圈賣走 Lv1 塔")
+				_check(int(human.gold) > g_b2, "拆除有退金")
+				_check(main.selected_tower_id == -1, "拆除後清選取")
 		# 取消選取：Esc 一次清選取（唔會暫停）
+		_click(main, _cell_pos(main, cell0.x, cell0.y))
+		_check(main.selected_tower_id == tw.id, "再撳塔重新揀返")
 		_key(main, KEY_ESCAPE)
 		_check(main.selected_tower_id == -1 and main.overlay == "", "Esc 清選取但唔暫停")
 
@@ -442,6 +522,69 @@ func _run() -> void:
 		{"event": "kill", "defender": "azure", "owner": "crimson", "lane": 0, "monster_type": "brute", "x": 1.0, "y": 5.0, "bounty": 0},
 	])
 	_check(main.log_lines.size() == logs_before and not _log_has(main, "死咗"), "自己派嘅怪被殺唔加戰鬥紀錄通知")
+	# 撳場上怪獸 → 打開屬性面板（唔再靠滑鼠停留）
+	_click(main, _center(main._faction_rect(target_lane)))
+	_check(main.active_lane == target_lane, "切去有怪嗰條賽道")
+	main.camera_x = 0.0
+	main.sim.state.t = float(GameData.SUMMON_LOCK) + 30.0
+	main.sim.state.next_income_at = main.sim.state.t + 9999.0
+	main.sim.state.next_base_wave_at = 9999.0
+	var pick_m = null
+	for m in main.sim.state.monsters:
+		if not m.alive or m.lane != target_lane or m.spawn_delay > 0.0:
+			continue
+		if not main.sim.is_visible_to(m, main._human_id()):
+			continue
+		var sx: float = main.battle_view.lane_px(m.x, m.y).x - main.camera_x
+		if sx >= 0.0 and sx <= float(GameData.VIEW_W):
+			pick_m = m
+			break
+	_check(pick_m != null, "賽道上有可撳嘅怪")
+	if pick_m != null:
+		var mp: Vector2 = main.battle_view.lane_px(pick_m.x, pick_m.y) - Vector2(main.camera_x, 0.0)
+		_motion(main, mp)
+		_check(main._selected_monster() == null, "單純滑鼠停留唔會開場上怪獸面板")
+		_click(main, mp)
+		_check(main.selected_monster_id == int(pick_m.id), "撳場上怪獸會揀中佢")
+		_check(main._selected_monster() == pick_m, "揀中嘅怪可以攞嚟開屬性面板")
+		_check(main._monster_panel_lines(pick_m, 320.0).size() >= 5, "怪獸屬性面板有內容（HP／護甲／速度／賞金／特性）")
+		_click(main, mp)
+		_check(main._selected_monster() == null and main.selected_monster_id == -1, "再撳同一隻怪會收返面板")
+		_click(main, mp)
+		_key(main, KEY_ESCAPE)
+		_check(main.selected_monster_id == -1, "Esc 收起怪獸面板但唔暫停")
+		_check(main.overlay == "", "Esc 收面板唔會開暫停")
+	# 對手嘅隱形怪：撳唔到（唔喺場上顯示）
+	var shade = main.sim.spawn_monster_at("azure", target_lane, "shade", 20.0, 2.0)
+	shade.spawn_delay = 0.0
+	var sh_pos: Vector2 = main.battle_view.lane_px(shade.x, shade.y) - Vector2(main.camera_x, 0.0)
+	_check(main._monster_at(sh_pos) == null, "對手隱形怪喺場上撳唔到")
+	shade.marked_until = float(main.sim.state.t) + 5.0
+	_check(main._monster_at(sh_pos) == shade, "被標記嘅隱形怪就撳得到")
+	shade.marked_until = 0.0
+	shade.alive = false
+	# 滑鼠停留右下角放怪卡 → 完整屬性面板資料
+	_motion(main, _center(main._monster_card_rect(0)))
+	var hc: Dictionary = main._hover_card_info()
+	_check(str(hc.get("kind", "")) == "monster", "滑鼠停留怪獸卡認到係怪獸卡")
+	if str(hc.get("kind", "")) == "monster":
+		var cid0: String = str(hc["id"])
+		var lv0c: int = int(human.monster_levels.get(cid0, 1))
+		var clines: Array = main._monster_card_panel_lines(cid0, lv0c, main.meta.get_stars(cid0), 320.0)
+		var has_lv: bool = false
+		var has_trait: bool = (GameData.MONSTERS[cid0].get("traits", []) as Array).is_empty()
+		for ln in clines:
+			var txt: String = str(ln.get("t", ""))
+			if txt.find("Lv3：") >= 0 or txt.find("Lv5") >= 0:
+				has_lv = true
+			for tr in GameData.MONSTERS[cid0].get("traits", []):
+				if GameData.TRAIT_TEXT.has(tr) and txt.find(str(GameData.TRAIT_TEXT[tr])) >= 0:
+					has_trait = true
+		_check(has_lv, "怪獸卡面板有 Lv3／Lv5 效果")
+		_check(has_trait, "怪獸卡面板有特性說明")
+		_check(clines.size() >= 5, "怪獸卡面板有完整屬性")
+	_motion(main, Vector2(800.0, 60.0))
+	_check(main._hover_card_info().is_empty(), "滑鼠離開怪獸卡就冇卡片面板")
 	# 撳塔卡揀卡
 	_click(main, _center(main._tower_card_rect(1)))
 	_check(main.selected_build == str(human.tower_cards[1]), "撳塔卡揀卡")
@@ -476,6 +619,8 @@ func _run() -> void:
 	await process_frame
 
 	# --- 教學自動推進（起塔／派怪） ---
+	_click(main, _center(main._faction_rect(0)))
+	_check(main.active_lane == 0, "切返自己賽道 0")
 	main.tutorial_active = true
 	main.tutorial_step = 0
 	human.gold = 500
@@ -879,6 +1024,20 @@ func _run() -> void:
 	_click(main2, _center(main2._restart_btn_rect()))
 	_check(main2.screen == main2.SCREEN_BATTLE and main2.overlay == "", "對戰撳重開掣重開")
 	_check(float(main2.sim.state.t) < t_old + 0.5, "重開 sim 時間歸零")
+	# 攻擊特效：飛行＋命中段有時長；擊殺有衝擊環＋更多粒子
+	main2.effects.clear()
+	main2.particles.clear()
+	main2._add_shot(0, "cannon", Vector2(100, 100), Vector2(220, 140))
+	_check(main2.effects.size() == 1 and float(main2.effects[0]["dur"]) >= 0.45, "砲彈特效有時長")
+	main2.effects.clear()
+	main2.particles.clear()
+	main2._ev_kill({"defender": main2._human_id(), "lane": 0, "monster_type": "grunt", "x": 10.0, "y": 5.0, "bounty": 3})
+	var has_kill_ring: bool = false
+	for ef in main2.effects:
+		if str(ef.get("kind", "")) == "ring":
+			has_kill_ring = true
+	_check(has_kill_ring, "擊殺有衝擊環")
+	_check(main2.particles.size() >= 12, "擊殺有更多粒子")
 	main2.queue_free()
 	await process_frame
 

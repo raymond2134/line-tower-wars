@@ -6,18 +6,21 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.7.1"
+const VERSION := "v0.8.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
 const SCREEN_BATTLE := 2
 const SCREEN_COLLECTION := 3
+const SCREEN_TABLE := 4
 
 const HUMAN_INDEX := 0
 const MAX_LOG_LINES := 6
 
 const CAMERA_SPEED := 900.0
 const CAMERA_EDGE_SPEED := 620.0
+const TOWER_ACTION_OFFSET := 48.0
+const TOWER_ACTION_RADIUS := 21.0
 const CAMERA_DRAG_THRESHOLD := 6.0
 const CAMERA_PAN_MARGIN := 90.0
 
@@ -75,10 +78,10 @@ const HELP_TEXTS := [
 	"場地同鏡頭：賽道係 26×10 大格。右鍵或中鍵拖曳可以左右移動鏡頭；滑鼠移到畫面左右邊緣會自動捲動；A／D 或 ←／→ 移動（按住 Shift 快啲）；撳小地圖可以切換賽道同跳去該位置。",
 	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
-	"升級／賣塔：左鍵揀自己座塔。U 升級（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5），X 賣塔（只可賣未升級塔，退一半金）。",
-	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（每 0.18 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
-	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
-	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去下一個生存營地入口，保留血量、護盾、等級、星級等狀態。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去下一個生存營地。只剩一個營生還即刻完場。",
+	"升級／拆除：左鍵揀自己座塔，塔左右會彈出兩個圓圈——左邊「升級」（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5）、右邊「拆除」（賣塔，只可賣未升級塔，退一半金）。亦可以用 U 升級、X 拆除。撳場上怪獸（要睇得見）打開屬性面板；滑鼠停留右下角放怪卡都會彈出完整屬性面板。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
+	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
+	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
 	"卡牌收藏：每場完結送寶箱 ×1，每箱抽 3 份碎片（全 32 張：怪獸按階權重 45／27／16／9／3，塔每張 25）。每張卡用自己嘅原始碎片解鎖（木／銅 5、銀 4、金 3、鑽 2），解鎖後用碎片升星（最高 5★；升星成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1））。5★ 後再抽到會 1:1 轉同階萬用碎片（只可補升星、唔可解鎖、唔跨階）。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
 	"對手：藍 普通、綠 困難、橙 簡單，座位固定（同 line-td 一樣）。",
@@ -99,6 +102,9 @@ var sfx = null
 var screen: int = SCREEN_MENU
 var overlay: String = ""
 var help_from_pause: bool = false
+var table_tab: int = 0
+var table_sel_tower: int = 0
+var table_sel_monster: int = 0
 
 # 對戰狀態
 var sim: Simulation = null
@@ -106,6 +112,7 @@ var active_lane: int = 0
 var my_lane: int = HUMAN_INDEX
 var selected_build: String = ""
 var selected_tower_id: int = -1
+var selected_monster_id: int = -1
 var hover_pos: Vector2 = Vector2(-999, -999)
 var hover_cell: Vector3i = Vector3i(-1, -1, -1)
 var show_heat: bool = false
@@ -475,6 +482,14 @@ func _open_collection() -> void:
 	unlock_confirm_card_id = ""
 
 
+func _open_table() -> void:
+	screen = SCREEN_TABLE
+	overlay = ""
+	table_tab = 0
+	table_sel_tower = clampi(table_sel_tower, 0, GameData.TOWER_ORDER.size() - 1)
+	table_sel_monster = clampi(table_sel_monster, 0, GameData.MONSTER_ORDER.size() - 1)
+
+
 func _back_to_menu() -> void:
 	screen = SCREEN_MENU
 	overlay = ""
@@ -484,6 +499,7 @@ func _back_to_menu() -> void:
 	help_from_pause = false
 	selected_build = ""
 	selected_tower_id = -1
+	selected_monster_id = -1
 	show_heat = false
 	show_grid = false
 	camera_x = 0.0
@@ -882,6 +898,7 @@ func _start_match() -> void:
 	active_lane = my_lane
 	selected_build = ""
 	selected_tower_id = -1
+	selected_monster_id = -1
 	hover_cell = Vector3i(-1, -1, -1)
 	show_heat = false
 	show_grid = false
@@ -989,6 +1006,7 @@ func _watch_match() -> void:
 	overlay = ""
 	selected_build = ""
 	selected_tower_id = -1
+	selected_monster_id = -1
 	_add_log("觀戰中：睇住其他三營決戰…", GameData.COL_MUTED)
 
 
@@ -1129,6 +1147,7 @@ func _show_result(ended: bool) -> void:
 	overlay = "result"
 	selected_build = ""
 	selected_tower_id = -1
+	selected_monster_id = -1
 	tutorial_active = false
 	if won:
 		sfx.play("victory")
@@ -1159,12 +1178,14 @@ func _select_build(tower_type: String) -> void:
 	else:
 		selected_build = tower_type
 		selected_tower_id = -1
+		selected_monster_id = -1
 	sfx.play("click")
 
 
 func _select_tower(tower_id: int) -> void:
 	selected_build = ""
 	selected_tower_id = tower_id
+	selected_monster_id = -1
 	# 如果座塔喺畫面外，將鏡頭捲過去
 	var tw = _sim_tower_by_id(tower_id)
 	if tw != null and tw.lane == active_lane:
@@ -1242,6 +1263,7 @@ func _sell_selected() -> void:
 	_sell_pending = {}
 	if ok:
 		selected_tower_id = -1
+		selected_monster_id = -1
 
 
 func _summon(monster_type: String) -> void:
@@ -1268,6 +1290,7 @@ func _set_active_lane(index: int, keep_camera: bool = false) -> void:
 	var changed: bool = index != active_lane
 	active_lane = index
 	selected_tower_id = -1
+	selected_monster_id = -1
 	if not keep_camera and changed:
 		camera_x = 0.0
 	hover_cell = _cell_at(hover_pos)
@@ -1316,8 +1339,8 @@ func _add_ring(lane: int, pos: Vector2, color: Color, radius: float = 26.0, dur:
 
 func _add_shot(lane: int, tower_type: String, from: Vector2, to: Vector2) -> void:
 	var durs := {
-		"arrow": 0.16, "cannon": 0.3, "frost": 0.2, "watcher": 0.22, "tesla": 0.2,
-		"sniper": 0.18, "flame": 0.3, "venom": 0.32, "twin": 0.16,
+		"arrow": 0.28, "cannon": 0.5, "frost": 0.34, "watcher": 0.36, "tesla": 0.4,
+		"sniper": 0.28, "flame": 0.46, "venom": 0.5, "twin": 0.28,
 	}
 	var cols := {
 		"arrow": "#ffd166", "cannon": "#f6a04d", "frost": "#a5f3fc", "watcher": "#c4b5fd",
@@ -1618,7 +1641,9 @@ func _ev_kill(ev: Dictionary) -> void:
 	var bounty: int = int(ev.get("bounty", 0))
 	if bounty > 0:
 		_add_floater(lane, pos + Vector2(0, -14), "+%d" % bounty, GameData.COL_GOLD, 12)
-	_add_particles(lane, pos, mcol, 5, 65.0)
+	_add_ring(lane, pos, mcol.lightened(0.35), 20.0, 0.34, 2.4)
+	_add_particles(lane, pos, mcol, 9, 105.0)
+	_add_particles(lane, pos, Color("#fff2cc"), 4, 135.0)
 	if defender == _human_id():
 		sfx.play("kill")
 	# 自己派嘅怪被殺唔再洗版通知（擊殺特效／賞金照舊）。
@@ -1788,6 +1813,8 @@ func _handle_key(key: int, _echo: bool = false) -> void:
 			_handle_battle_key(key)
 		SCREEN_COLLECTION:
 			_handle_collection_key(key)
+		SCREEN_TABLE:
+			_handle_table_key(key)
 
 
 func _handle_overlay_key(key: int) -> void:
@@ -1842,6 +1869,9 @@ func _handle_menu_key(key: int) -> void:
 	elif key == KEY_H:
 		sfx.play("click")
 		_open_help(false)
+	elif key == KEY_T:
+		sfx.play("click")
+		_open_table()
 
 
 func _handle_deck_key(key: int) -> void:
@@ -1864,6 +1894,48 @@ func _handle_collection_key(key: int) -> void:
 	elif key == KEY_ESCAPE:
 		sfx.play("click")
 		_back_to_menu()
+
+
+func _table_row_count(tab: int) -> int:
+	return GameData.TOWER_ORDER.size() if tab == 0 else GameData.MONSTER_ORDER.size()
+
+
+func _table_selected_index(tab: int) -> int:
+	return table_sel_tower if tab == 0 else table_sel_monster
+
+
+func _set_table_selected(tab: int, idx: int) -> void:
+	var n: int = _table_row_count(tab)
+	if n <= 0:
+		return
+	var v: int = clampi(idx, 0, n - 1)
+	if tab == 0:
+		table_sel_tower = v
+	else:
+		table_sel_monster = v
+
+
+func _handle_table_key(key: int) -> void:
+	if key == KEY_ESCAPE:
+		sfx.play("click")
+		_back_to_menu()
+	elif key == KEY_TAB or key == KEY_T or key == KEY_LEFT or key == KEY_RIGHT or key == KEY_A or key == KEY_D:
+		sfx.play("click")
+		table_tab = 1 - clampi(table_tab, 0, 1)
+	elif key == KEY_1 or key == KEY_KP_1:
+		sfx.play("click")
+		table_tab = 0
+	elif key == KEY_2 or key == KEY_KP_2:
+		sfx.play("click")
+		table_tab = 1
+	elif key == KEY_UP or key == KEY_W or key == KEY_DOWN or key == KEY_S:
+		var step: int = -1 if (key == KEY_UP or key == KEY_W) else 1
+		var tab: int = clampi(table_tab, 0, 1)
+		var n: int = _table_row_count(tab)
+		if n > 0:
+			var cur: int = _table_selected_index(tab)
+			_set_table_selected(tab, (cur + step + n) % n)
+			sfx.play("click")
 
 
 func _handle_battle_key(key: int) -> void:
@@ -1906,9 +1978,10 @@ func _handle_battle_key(key: int) -> void:
 		overlay = "pause"
 		return
 	if key == KEY_ESCAPE:
-		if selected_build != "" or selected_tower_id >= 0:
+		if selected_build != "" or selected_tower_id >= 0 or selected_monster_id >= 0:
 			selected_build = ""
 			selected_tower_id = -1
+			selected_monster_id = -1
 			sfx.play("click")
 		else:
 			sfx.play("click")
@@ -1945,13 +2018,16 @@ func _on_click(pos: Vector2) -> void:
 			_click_battle(pos)
 		SCREEN_COLLECTION:
 			_click_collection(pos)
+		SCREEN_TABLE:
+			_click_table(pos)
 
 
 func _on_right_click(_pos: Vector2) -> void:
 	if screen == SCREEN_BATTLE and overlay == "" and sim != null:
-		if selected_build != "" or selected_tower_id >= 0:
+		if selected_build != "" or selected_tower_id >= 0 or selected_monster_id >= 0:
 			selected_build = ""
 			selected_tower_id = -1
+			selected_monster_id = -1
 			sfx.play("click")
 
 
@@ -2015,6 +2091,29 @@ func _click_menu(pos: Vector2) -> void:
 		_open_help(false)
 	elif _menu_mute_rect().has_point(pos):
 		_toggle_mute()
+	elif _menu_table_rect().has_point(pos):
+		sfx.play("click")
+		_open_table()
+
+
+func _click_table(pos: Vector2) -> void:
+	if _table_back_rect().has_point(pos):
+		sfx.play("click")
+		_back_to_menu()
+		return
+	for k in range(2):
+		if _table_tab_rect(k).has_point(pos):
+			if table_tab != k:
+				sfx.play("click")
+				table_tab = k
+			return
+	var tab: int = clampi(table_tab, 0, 1)
+	for i in range(_table_row_count(tab)):
+		if _table_row_rect(tab, i).has_point(pos):
+			if _table_selected_index(tab) != i:
+				sfx.play("click")
+				_set_table_selected(tab, i)
+			return
 
 
 func _click_deck(pos: Vector2) -> void:
@@ -2228,12 +2327,13 @@ func _click_battle(pos: Vector2) -> void:
 			if _monster_card_rect(i).has_point(pos):
 				_summon(str(p.monster_cards[i]))
 				return
-	if _upgrade_rect().has_point(pos):
-		_upgrade_selected()
-		return
-	if _sell_rect().has_point(pos):
-		_sell_selected()
-		return
+	for act in _tower_action_buttons():
+		if Vector2(act["center"]).distance_to(pos) <= float(act["radius"]) + 4.0:
+			if str(act["kind"]) == "upgrade":
+				_upgrade_selected()
+			else:
+				_sell_selected()
+			return
 	if _help_btn_rect().has_point(pos):
 		sfx.play("click")
 		_open_help(false)
@@ -2253,6 +2353,16 @@ func _click_battle(pos: Vector2) -> void:
 			_set_active_lane(i, true)
 			camera_x = _clamp_camera(fx * float(GameData.LANE_W) - float(GameData.VIEW_W) * 0.5)
 			hover_cell = _cell_at(hover_pos)
+			return
+	if selected_build == "":
+		var hit = _monster_at(pos)
+		if hit != null:
+			if selected_monster_id == int(hit.id):
+				selected_monster_id = -1
+			else:
+				selected_monster_id = int(hit.id)
+				selected_tower_id = -1
+			sfx.play("click")
 			return
 	var cell: Vector3i = _cell_at(pos)
 	if cell.x >= 0:
@@ -2274,6 +2384,7 @@ func _click_battle(pos: Vector2) -> void:
 			_select_tower(int(tw.id))
 		else:
 			selected_tower_id = -1
+			selected_monster_id = -1
 
 
 # ---------------------------------------------------------------------------
@@ -2297,6 +2408,24 @@ func _menu_help_rect() -> Rect2:
 
 func _menu_mute_rect() -> Rect2:
 	return Rect2(640, 602, 320, 52)
+
+
+func _menu_table_rect() -> Rect2:
+	return Rect2(640, 666, 320, 52)
+
+
+func _table_tab_rect(k: int) -> Rect2:
+	return Rect2(420.0 + float(k) * 176.0, 28.0, 160.0, 44.0)
+
+
+func _table_back_rect() -> Rect2:
+	return Rect2(1380, 30, 170, 46)
+
+
+func _table_row_rect(tab: int, i: int) -> Rect2:
+	if tab == 0:
+		return Rect2(40.0, 148.0 + float(i) * 44.0, 994.0, 42.0)
+	return Rect2(40.0, 148.0 + float(i) * 31.0, 994.0, 29.0)
 
 
 func _deck_tower_rect(i: int) -> Rect2:
@@ -2340,12 +2469,62 @@ func _monster_plus_rect(i: int) -> Rect2:
 	return Rect2(r.position.x + 42.0, r.position.y + 100.0, 26.0, 22.0)
 
 
-func _upgrade_rect() -> Rect2:
-	return Rect2(590, 830, 188, 23)
-
-
-func _sell_rect() -> Rect2:
-	return Rect2(590, 856, 92, 23)
+func _tower_action_buttons() -> Array:
+	# 選中自己座塔時，塔左右各彈一個圓形選項：左＝升級、右＝拆除（賣塔）。
+	var out: Array = []
+	if sim == null or selected_tower_id < 0:
+		return out
+	var tw = _selected_tower()
+	if tw == null or tw.lane != active_lane:
+		return out
+	var human = _human()
+	if human == null or tw.owner != _human_id():
+		return out
+	var def: Dictionary = GameData.TOWERS.get(tw.type, {})
+	if def.is_empty():
+		return out
+	var center: Vector2 = battle_view.cell_px(tw.col, tw.row) - Vector2(camera_x, 0.0)
+	if center.x < -40.0 or center.x > float(GameData.VIEW_W) + 40.0:
+		return out
+	var cy: float = clampf(center.y, float(GameData.LANE_Y) + 26.0, float(GameData.LANE_Y + GameData.LANE_H) - 62.0)
+	var up_center := Vector2(clampf(center.x - TOWER_ACTION_OFFSET, TOWER_ACTION_RADIUS + 6.0, float(GameData.VIEW_W) - TOWER_ACTION_RADIUS - 6.0), cy)
+	var sell_center := Vector2(clampf(center.x + TOWER_ACTION_OFFSET, TOWER_ACTION_RADIUS + 6.0, float(GameData.VIEW_W) - TOWER_ACTION_RADIUS - 6.0), cy)
+	# 升級
+	var up_title: String = "升級"
+	var up_sub: String = ""
+	var up_enabled: bool = false
+	if tw.level >= GameData.player_max_level(human, "tower", tw.type):
+		up_title = "滿級"
+		up_sub = "Lv.%d" % int(tw.level)
+	elif not human.alive:
+		up_sub = "已淘汰"
+	else:
+		var uc: int = GameData.tower_upgrade_cost(def, tw.level + 1)
+		up_enabled = human.gold >= uc
+		up_sub = "%d 金" % uc if up_enabled else "%d 金（唔夠）" % uc
+	out.append({
+		"kind": "upgrade", "center": up_center, "radius": TOWER_ACTION_RADIUS,
+		"enabled": up_enabled, "title": up_title, "sub": up_sub,
+		"color": Color("#2f7d4f"), "icon": "up",
+	})
+	# 拆除（賣塔：只限未升級塔，退一半金）
+	var sell_title: String = "拆除"
+	var sell_sub: String = ""
+	var sell_enabled: bool = false
+	if tw.level > 1:
+		sell_sub = "已升級"
+	elif not human.alive:
+		sell_sub = "已淘汰"
+	else:
+		var refund: int = int(floor(float(def.get("cost", 0)) * GameData.SELL_REFUND))
+		sell_sub = "+%d 金" % refund
+		sell_enabled = true
+	out.append({
+		"kind": "sell", "center": sell_center, "radius": TOWER_ACTION_RADIUS,
+		"enabled": sell_enabled, "title": sell_title, "sub": sell_sub,
+		"color": Color("#8c3542"), "icon": "x",
+	})
+	return out
 
 
 func _help_btn_rect() -> Rect2:
@@ -2619,6 +2798,8 @@ func _draw() -> void:
 			_draw_battle()
 		SCREEN_COLLECTION:
 			_draw_collection()
+		SCREEN_TABLE:
+			_draw_table()
 	if overlay == "help":
 		_draw_help_overlay()
 	elif overlay == "pause":
@@ -2686,8 +2867,244 @@ func _draw_menu() -> void:
 	_button(_menu_help_rect(), "玩法說明", Color("#3a4358"), true, 18)
 	var mute_lab: String = "開" if not meta.muted else "關"
 	_button(_menu_mute_rect(), "音效：%s" % mute_lab, Color("#3a4358"), true, 18)
+	_button(_menu_table_rect(), "屬性表（T）", Color("#2d4a7a"), true, 18)
 	_text_center_at("%s · line-td 玩法 · 1600×900" % VERSION, 800, 880, 13, GameData.COL_MUTED)
-	_text("Enter／Space 開始　C 收藏　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
+	_text("Enter／Space 開始　C 收藏　T 屬性表　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
+
+
+# ---------------------------------------------------------------------------
+# 屬性表（數值直接讀 GameData，改數／加減卡牌改 scripts/game_data.gd）
+# ---------------------------------------------------------------------------
+func _trait_short(trait_id: String) -> String:
+	var txt: String = str(GameData.TRAIT_TEXT.get(trait_id, trait_id))
+	var idx: int = txt.find("：")
+	if idx > 0:
+		return txt.substr(0, idx)
+	return txt
+
+
+func _table_detail_line(lines: Array, y_ref: Array, text: String, color: Color, size: int = 13) -> void:
+	for ln in _wrap_text(text, 458.0, size):
+		lines.append([str(ln), color, size])
+		y_ref[0] = float(y_ref[0]) + float(size) + 6.0
+
+
+func _draw_table() -> void:
+	var tab: int = clampi(table_tab, 0, 1)
+	var tcol: Color = GameData.COL_TEXT
+	_text("屬性表", 36, 56, 30, tcol)
+	_text("防禦塔 %d 種 · 怪獸 %d 種　｜　數值即時讀自 scripts/game_data.gd（改數／加減卡牌改呢個檔）" % [GameData.TOWER_ORDER.size(), GameData.MONSTER_ORDER.size()], 36, 92, 13, GameData.COL_MUTED)
+	for k in range(2):
+		var tr: Rect2 = _table_tab_rect(k)
+		var on: bool = tab == k
+		var lab: String = "防禦塔（%d）" % GameData.TOWER_ORDER.size() if k == 0 else "怪獸（%d）" % GameData.MONSTER_ORDER.size()
+		var fill: Color = Color("#2d4a7a") if on else Color("#1b2538")
+		if not on and tr.has_point(hover_pos):
+			fill = Color("#26344f")
+		_panel(tr, fill, Color("#5b8fd6") if on else GameData.COL_BORDER, 2.0 if on else 1.2)
+		_text_center_in(lab, tr, tr.position.y + tr.size.y * 0.5 + 6.0, 16, GameData.COL_TEXT if on else GameData.COL_MUTED)
+	_button(_table_back_rect(), "返主選單（Esc）", Color("#5a2f3a"), true, 15)
+
+	var list_rect := Rect2(32, 104, 1010, 672)
+	_panel(list_rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_line(Vector2(44, 146), Vector2(1030, 146), GameData.COL_BORDER, 1.0)
+
+	var sel: int = _table_selected_index(tab)
+	var rows: Array = GameData.TOWER_ORDER if tab == 0 else GameData.MONSTER_ORDER
+	if tab == 0:
+		_text("塔", 52, 140, 11, GameData.COL_MUTED)
+		_text("階", 186, 140, 11, GameData.COL_MUTED)
+		_text_right("費用", 268, 140, 11, GameData.COL_MUTED)
+		_text_right("生命", 350, 140, 11, GameData.COL_MUTED)
+		_text_right("傷害", 432, 140, 11, GameData.COL_MUTED)
+		_text_right("間隔", 510, 140, 11, GameData.COL_MUTED)
+		_text_right("射程", 584, 140, 11, GameData.COL_MUTED)
+		_text("對空", 604, 140, 11, GameData.COL_MUTED)
+		_text("特性", 660, 140, 11, GameData.COL_MUTED)
+	else:
+		_text("怪獸", 52, 140, 11, GameData.COL_MUTED)
+		_text("階", 150, 140, 11, GameData.COL_MUTED)
+		_text("每次派出（N 隻 × 單價 = 總價）", 196, 140, 11, GameData.COL_MUTED)
+		_text_right("收入", 446, 140, 11, GameData.COL_MUTED)
+		_text_right("生命", 522, 140, 11, GameData.COL_MUTED)
+		_text_right("護甲", 590, 140, 11, GameData.COL_MUTED)
+		_text_right("速度", 658, 140, 11, GameData.COL_MUTED)
+		_text_right("漏怪", 710, 140, 11, GameData.COL_MUTED)
+		_text_right("賞金", 766, 140, 11, GameData.COL_MUTED)
+		_text("特性", 786, 140, 11, GameData.COL_MUTED)
+
+	for i in range(rows.size()):
+		var cid: String = str(rows[i])
+		var row: Rect2 = _table_row_rect(tab, i)
+		var is_sel: bool = i == sel
+		var hov: bool = row.has_point(hover_pos)
+		var fill: Color = Color("#1c2942") if i % 2 == 0 else Color("#172238")
+		if hov and not is_sel:
+			fill = Color("#223252")
+		if is_sel:
+			fill = Color("#283c63")
+		draw_rect(row, fill)
+		if is_sel:
+			draw_rect(row, Color("#7dd3fc"), false, 1.6)
+		if tab == 0:
+			var def: Dictionary = GameData.TOWERS[cid]
+			var by: float = row.position.y + row.size.y * 0.5 + 5.0
+			var name_col: Color = def.get("color", tcol).lightened(0.25)
+			_text(_fit_text(str(def["name"]), 128.0, 14), 52, by, 14, name_col)
+			var tier: String = str(def.get("tier", "wood"))
+			_text(GameData.tier_name(tier), 186, by, 12, GameData.tier_color(tier))
+			_text_right("%d" % int(def["cost"]), 268, by, 13, GameData.COL_GOLD)
+			_text_right(GameData._num(float(def.get("hp", 0.0))), 350, by, 13, GameData.COL_TEXT)
+			var dmg: float = float(def.get("damage", 0.0))
+			_text_right(GameData._num(dmg) if dmg > 0.0 else "—", 432, by, 13, GameData.COL_TEXT)
+			_text_right(("%ss" % GameData._num(float(def.get("interval", 0.0)))) if dmg > 0.0 else "—", 510, by, 13, GameData.COL_TEXT)
+			_text_right(("%s 格" % GameData._num(float(def.get("range", 0.0)))) if dmg > 0.0 else "—", 584, by, 13, GameData.COL_TEXT)
+			var aa_txt: String = "可"
+			var aa_col: Color = Color("#7dd3fc")
+			if dmg <= 0.0:
+				aa_txt = "—"
+				aa_col = GameData.COL_MUTED
+			elif not bool(def.get("anti_air", false)):
+				aa_txt = "地"
+				aa_col = Color("#f6a04d")
+			_text(aa_txt, 604, by, 13, aa_col)
+			var traits_txt: String = " · ".join(GameData.tower_trait_lines(cid))
+			_text(_fit_text(traits_txt, 358.0, 12), 660, by, 12, GameData.COL_MUTED)
+		else:
+			var mdef: Dictionary = GameData.MONSTERS[cid]
+			var mby: float = row.position.y + row.size.y * 0.5 + 5.0
+			var tier2: String = GameData.monster_tier(cid)
+			_text(_fit_text(str(mdef["name"]), 92.0, 13), 52, mby, 13, GameData.tier_color(tier2).lightened(0.25))
+			_text(GameData.tier_name(tier2), 150, mby, 12, GameData.tier_color(tier2))
+			var unit_cost: int = int(mdef["unit_cost"])
+			var count: int = GameData.monster_count(cid)
+			_text("%d 隻 × %d = %d 金" % [count, unit_cost, unit_cost * count], 196, mby, 12, GameData.COL_GOLD)
+			_text_right("+%d" % int(mdef["income_gain"]), 446, mby, 12, GameData.COL_GOOD)
+			_text_right(GameData._num(float(mdef["hp"])), 522, mby, 12, GameData.COL_TEXT)
+			_text_right(GameData._num(float(mdef["armor"])), 590, mby, 12, GameData.COL_TEXT)
+			_text_right(GameData._num(float(mdef["speed"])), 658, mby, 12, GameData.COL_TEXT)
+			_text_right("-%d" % int(mdef["leak_damage"]), 710, mby, 12, GameData.COL_HP)
+			_text_right("%d" % int(mdef["bounty"]), 766, mby, 12, GameData.COL_TEXT)
+			var tags: Array = []
+			for tid in mdef.get("traits", []):
+				tags.append(_trait_short(str(tid)))
+			_text(_fit_text(" · ".join(tags), 236.0, 12), 786, mby, 12, Color("#b8a6ff"))
+
+	var detail_rect := Rect2(1058, 104, 510, 672)
+	_panel(detail_rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	_draw_table_detail(tab, str(rows[clampi(sel, 0, rows.size() - 1)]) if rows.size() > 0 else "", detail_rect)
+
+	# 底部公式
+	_text_center_at("升級倍率（Lv2–Lv5）", 800, 796, 12, GameData.COL_MUTED)
+	if tab == 0:
+		_text_center_at("塔升級：費用 ×1.8／2.6／3.4／4.2　｜　傷害 ×1.6／2.3／3.0／3.7　｜　HP ×1.5／2.0／2.5／3.0　｜　射程 +0.3／0.6／0.9／1.2", 800, 818, 13, GameData.COL_TEXT)
+	else:
+		_text_center_at("怪獸升級（每次派出總價）：費用 ×1.5／2.2／3.0／3.9　｜　每隻 HP ×1.35／1.75／2.2／2.7　｜　護甲 +1／+2／+3／+4　｜　速度 ×1.05／1.10／1.15／1.20", 800, 818, 13, GameData.COL_TEXT)
+	_text_center_at("卡牌星數：每星 HP／傷害 ×1.15／1.3／1.45／1.6；3★ 解鎖局內 Lv4、5★ 解鎖 Lv5。Lv3／Lv5 有特殊效果，Lv4 只加數值。", 800, 842, 12, GameData.COL_MUTED)
+	_text("Tab／←→ 切換分頁　↑↓ 揀行　Esc 返主選單", 24, 884, 12, GameData.COL_MUTED)
+	_text_right("加卡／刪卡／改數：scripts/game_data.gd", 1576, 884, 12, GameData.COL_MUTED)
+
+
+func _draw_table_detail(tab: int, card_id: String, rect: Rect2) -> void:
+	var x: float = rect.position.x + 26.0
+	var y: float = rect.position.y + 46.0
+	var draw_lines: Array = []
+	if card_id == "":
+		return
+	if tab == 0:
+		var def: Dictionary = GameData.TOWERS[card_id]
+		var tier: String = str(def.get("tier", "wood"))
+		_text(str(def["name"]), x, y, 26, GameData.COL_TEXT)
+		_text_right(GameData.tier_name(tier) + "階", rect.position.x + rect.size.x - 26.0, y, 15, GameData.tier_color(tier))
+		y += 24.0
+		_text("費用 %d 金 · 生命 %s" % [int(def["cost"]), GameData._num(float(def.get("hp", 0.0)))], x, y, 13, GameData.COL_MUTED)
+		y += 16.0
+		draw_line(Vector2(x, y), Vector2(rect.position.x + rect.size.x - 26.0, y), GameData.COL_BORDER, 1.0)
+		y += 24.0
+		var lines: Array = []
+		draw_lines = lines
+		var yr: Array = [0.0]
+		_table_detail_line(lines, yr, str(def.get("desc", "")), Color("#cfd8ea"), 14)
+		lines.append(["", GameData.COL_MUTED, 8])
+		var dmg: float = float(def.get("damage", 0.0))
+		if dmg > 0.0:
+			_table_detail_line(lines, yr, "傷害 %s ／ 間隔 %ss ／ 射程 %s 格" % [GameData._num(dmg), GameData._num(float(def["interval"])), GameData._num(float(def["range"]))], GameData.COL_TEXT, 14)
+			if bool(def.get("anti_air", false)):
+				_table_detail_line(lines, yr, "對空：可對空（打得到飛行怪）", Color("#7dd3fc"), 13)
+			else:
+				_table_detail_line(lines, yr, "對空：只打地面（打唔到飛行怪）", Color("#f6a04d"), 13)
+		else:
+			_table_detail_line(lines, yr, "不攻擊（支援塔）", GameData.COL_TEXT, 14)
+			if bool(def.get("ground_only", false)):
+				_table_detail_line(lines, yr, "只影響地面怪（唔影響飛行怪）", Color("#f6a04d"), 13)
+		_table_detail_line(lines, yr, "特性：" + " · ".join(GameData.tower_trait_lines(card_id)), GameData.COL_MUTED, 13)
+		lines.append(["", GameData.COL_MUTED, 8])
+		var lv3: Dictionary = GameData.level_effect(card_id, 3)
+		if not lv3.is_empty():
+			_table_detail_line(lines, yr, "Lv3 效果：%s" % str(lv3.get("text", "")), Color("#ffd166"), 13)
+			var lv5e: Dictionary = GameData.level_effect(card_id, 5)
+			if lv5e.is_empty():
+				_table_detail_line(lines, yr, "Lv5 強化：數值 ×1.2", Color("#ffd166"), 13)
+			else:
+				_table_detail_line(lines, yr, "Lv5（5★）效果：%s" % str(lv5e.get("text", "")), Color("#ffd166"), 13)
+	else:
+		var mdef: Dictionary = GameData.MONSTERS[card_id]
+		var mtier: String = GameData.monster_tier(card_id)
+		_text(str(mdef["name"]), x, y, 26, GameData.COL_TEXT)
+		_text_right(GameData.tier_name(mtier) + "階", rect.position.x + rect.size.x - 26.0, y, 15, GameData.tier_color(mtier))
+		y += 24.0
+		var unit_cost: int = int(mdef["unit_cost"])
+		var count: int = GameData.monster_count(card_id)
+		_text("每次派出 %d 隻 × %d 金 ＝ %d 金 · 收入 +%d" % [count, unit_cost, unit_cost * count, int(mdef["income_gain"])], x, y, 13, GameData.COL_MUTED)
+		y += 16.0
+		draw_line(Vector2(x, y), Vector2(rect.position.x + rect.size.x - 26.0, y), GameData.COL_BORDER, 1.0)
+		y += 24.0
+		var lines2: Array = []
+		draw_lines = lines2
+		var yr2: Array = [0.0]
+		_table_detail_line(lines2, yr2, str(mdef.get("desc", "")), Color("#cfd8ea"), 14)
+		lines2.append(["", GameData.COL_MUTED, 8])
+		_table_detail_line(lines2, yr2, "每隻：HP %s · 護甲 %s · 速度 %s 格／s · 漏怪 −%d 生命 · 賞金 %d" % [
+			GameData._num(float(mdef["hp"])), GameData._num(float(mdef["armor"])),
+			GameData._num(float(mdef["speed"])), int(mdef["leak_damage"]), int(mdef["bounty"]),
+		], GameData.COL_TEXT, 14)
+		for tid in mdef.get("traits", []):
+			var tt: String = str(GameData.TRAIT_TEXT.get(str(tid), str(tid)))
+			# 描述已經講咗同一個特性就唔重覆（例：飛蝠、古龍）。
+			if str(mdef.get("desc", "")).contains(tt):
+				continue
+			_table_detail_line(lines2, yr2, "· " + tt, Color("#b8a6ff"), 13)
+		lines2.append(["", GameData.COL_MUTED, 8])
+		var lv3m: Dictionary = GameData.level_effect(card_id, 3)
+		if not lv3m.is_empty():
+			_table_detail_line(lines2, yr2, "Lv3 效果：%s" % str(lv3m.get("text", "")), Color("#ffd166"), 13)
+			var lv5m: Dictionary = GameData.level_effect(card_id, 5)
+			if lv5m.is_empty():
+				_table_detail_line(lines2, yr2, "Lv5 強化：數值 ×1.2", Color("#ffd166"), 13)
+			else:
+				_table_detail_line(lines2, yr2, "Lv5（5★）效果：%s" % str(lv5m.get("text", "")), Color("#ffd166"), 13)
+
+	var max_y: float = rect.position.y + rect.size.y - 96.0
+	for entry in draw_lines:
+		var h: float = float(entry[2]) + 6.0
+		if y + h > max_y:
+			break
+		if str(entry[0]) != "":
+			_text(str(entry[0]), x, y + float(entry[2]), int(entry[2]), entry[1])
+		y += h
+
+	# 底部：升級公式
+	var fy: float = rect.position.y + rect.size.y - 84.0
+	draw_line(Vector2(x, fy - 14.0), Vector2(rect.position.x + rect.size.x - 26.0, fy - 14.0), GameData.COL_BORDER, 1.0)
+	_text("升級公式", x, fy + 4.0, 12, GameData.COL_GOLD)
+	if tab == 0:
+		_text("費用 ×1.8／2.6／3.4／4.2（Lv2–Lv5）", x, fy + 24.0, 12, GameData.COL_MUTED)
+		_text("傷害 ×1.6／2.3／3.0／3.7　HP ×1.5／2.0／2.5／3.0", x, fy + 42.0, 12, GameData.COL_MUTED)
+		_text("射程 +0.3／0.6／0.9／1.2　｜　每星 ×1.15／1.3／1.45／1.6", x, fy + 60.0, 12, GameData.COL_MUTED)
+	else:
+		_text("總價 ×1.5／2.2／3.0／3.9（Lv2–Lv5）", x, fy + 24.0, 12, GameData.COL_MUTED)
+		_text("HP ×1.35／1.75／2.2／2.7　護甲 +1／+2／+3／+4", x, fy + 42.0, 12, GameData.COL_MUTED)
+		_text("速度 ×1.05／1.10／1.15／1.20　｜　每星 ×1.15／1.3／1.45／1.6", x, fy + 60.0, 12, GameData.COL_MUTED)
 
 
 # ---------------------------------------------------------------------------
@@ -2956,6 +3373,7 @@ func _draw_battle() -> void:
 		"my_lane": my_lane,
 		"selected_tower_id": selected_tower_id,
 		"selected_build": selected_build,
+		"viewer_id": _human_id(),
 		"hover_cell": hover_cell,
 		"show_heat": show_heat,
 		"show_grid": show_grid,
@@ -2965,10 +3383,271 @@ func _draw_battle() -> void:
 		"floaters": _fx_for_lane(floaters, lane),
 	}
 	battle_view.draw_world(self, sim, anim_time, st)
+	_draw_tower_actions()
 	_draw_topbar()
 	_draw_bottom_bar()
+	_draw_monster_tooltip()
 	if tutorial_active:
 		_draw_tutorial()
+
+
+func _draw_tower_actions() -> void:
+	for act in _tower_action_buttons():
+		var c: Vector2 = act["center"]
+		var r: float = float(act["radius"])
+		var enabled: bool = bool(act["enabled"])
+		var hovered: bool = enabled and Vector2(hover_pos).distance_to(c) <= r + 4.0
+		var col: Color = act["color"] if enabled else Color("#3a4358")
+		if hovered:
+			r += 1.5
+		# 陰影＋圓底
+		draw_circle(c + Vector2(0, 2.0), r + 1.0, Color(0, 0, 0, 0.35))
+		draw_circle(c, r, Color("#101827"))
+		draw_circle(c, r, col.darkened(0.15) if enabled else Color("#1a2133"))
+		draw_arc(c, r, 0.0, TAU, 32, col.lightened(0.25) if hovered else col, 2.4, true)
+		var icon_col: Color = GameData.COL_TEXT if enabled else Color("#6b7891")
+		if str(act["icon"]) == "up":
+			# 上箭嘴
+			var tip: Vector2 = c + Vector2(0, -9.0)
+			draw_polyline(PackedVector2Array([tip + Vector2(-8, 7), tip, tip + Vector2(8, 7)]), icon_col, 3.0, true)
+			draw_line(c + Vector2(0, -8), c + Vector2(0, 9), icon_col, 3.0, true)
+		else:
+			# X
+			draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), icon_col, 3.0, true)
+			draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), icon_col, 3.0, true)
+		# 文字標籤（標題＋價錢／狀態）
+		var title: String = str(act["title"])
+		var sub: String = str(act["sub"])
+		var pw: float = maxf(_text_w(title, 11), _text_w(sub, 10)) + 14.0
+		var ph: float = 31.0 if sub != "" else 18.0
+		var px: float = clampf(c.x - pw * 0.5, 4.0, float(GameData.VIEW_W) - pw - 4.0)
+		var pill := Rect2(px, c.y + r + 5.0, pw, ph)
+		_panel(pill, Color(0.04, 0.06, 0.11, 0.94), col, 1.0)
+		_text_center_in(title, pill, pill.position.y + 13.0, 11, GameData.COL_TEXT if enabled else GameData.COL_MUTED)
+		if sub != "":
+			_text_center_in(sub, pill, pill.position.y + 26.0, 10, GameData.COL_GOLD if enabled else GameData.COL_MUTED)
+
+
+func _monster_at(pos: Vector2):
+	if sim == null or screen != SCREEN_BATTLE or overlay != "" or tutorial_active:
+		return null
+	if pos.x < 0.0 or pos.x > float(GameData.VIEW_W):
+		return null
+	if pos.y < float(GameData.LANE_Y) or pos.y > float(GameData.LANE_Y + GameData.LANE_H):
+		return null
+	var viewer: String = _human_id()
+	var best = null
+	var best_d: float = INF
+	for m in sim.state.monsters:
+		if not m.alive or m.lane != active_lane or m.spawn_delay > 0.0:
+			continue
+		if not sim.is_visible_to(m, viewer):
+			continue
+		var def: Dictionary = GameData.MONSTERS.get(m.type, {})
+		if def.is_empty():
+			continue
+		var p: Vector2 = battle_view.lane_px(m.x, m.y) - Vector2(camera_x, 0.0)
+		var r: float = float(GameData.MONSTER_RADIUS.get(m.type, 12.0))
+		var cy: float = p.y
+		if (def.get("traits", []) as Array).has("flying"):
+			cy -= r * 1.25
+		var d: float = Vector2(pos.x - p.x, pos.y - cy).length()
+		if d <= r + 8.0 and d < best_d:
+			best_d = d
+			best = m
+	return best
+
+
+func _selected_monster():
+	if sim == null or screen != SCREEN_BATTLE or selected_monster_id < 0:
+		return null
+	for m in sim.state.monsters:
+		if int(m.id) != selected_monster_id:
+			continue
+		if not m.alive or m.lane != active_lane or m.spawn_delay > 0.0:
+			return null
+		if not sim.is_visible_to(m, _human_id()):
+			return null
+		return m
+	return null
+
+
+func _monster_panel_lines(m, inner_w: float) -> Array:
+	var def: Dictionary = GameData.MONSTERS.get(m.type, {})
+	var traits: Array = def.get("traits", [])
+	var team: Color = GameData.faction_color(m.owner)
+	var owner_txt: String = "你" if m.owner == _human_id() else GameData.faction_name(m.owner)
+	var now: float = float(sim.state.t)
+	var lines: Array = []
+	# 標題
+	lines.append({"t": "%s · Lv.%d · %s" % [str(def.get("name", m.type)), int(m.level), GameData.stars_text(int(m.star))], "c": team.lightened(0.28), "sz": 13, "gap": 3.0})
+	lines.append({"t": "陣營：%s" % owner_txt, "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
+	# 屬性
+	var hp_txt: String = "HP %d／%d" % [int(ceil(m.hp)), int(ceil(m.max_hp))]
+	if m.max_shield > 0.0:
+		hp_txt += " · 護盾 %d／%d" % [int(ceil(m.shield)), int(ceil(m.max_shield))]
+	lines.append({"t": hp_txt, "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
+	var armor_now: float = sim._effective_armor(m)
+	var armor_base: float = float(GameData.monster_armor_of(m.type, m.level)) + float(m.armor_bonus)
+	var armor_txt: String = "護甲 %s" % _fmt_num(armor_now)
+	if absf(armor_now - armor_base) > 0.01:
+		armor_txt += "（基礎 %s）" % _fmt_num(armor_base)
+	lines.append({"t": armor_txt, "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
+	var speed_now: float = GameData.monster_speed_of(m.type, m.level) * float(m.speed_mult)
+	var speed_txt: String = "速度 %s 格／s" % _fmt_num(speed_now)
+	if now < m.slow_until and not traits.has("unslowable"):
+		speed_txt += " · 緩速 −%d%%" % int(round(clampf(m.slow_pct, 0.0, 1.0) * 100.0))
+	lines.append({"t": speed_txt, "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
+	var bounty: int = int(round(float(def["bounty"]) * float(m.bounty_scale)))
+	var leak: int = int(def["leak_damage"]) + int(m.leak_bonus)
+	lines.append({"t": "賞金 %d · 漏怪 −%d 生命" % [bounty, leak], "c": GameData.COL_GOLD, "sz": 11, "gap": 4.0})
+	# 狀態
+	var status: Array = []
+	if now < m.stun_until:
+		status.append("暈眩 %.1fs" % (m.stun_until - now))
+	if now < m.poison_until and m.poison_dps > 0.0:
+		status.append("中毒 %d／s（%.1fs）" % [int(round(m.poison_dps)), m.poison_until - now])
+	if now < m.marked_until and m.marked_vuln > 0.0:
+		status.append("標記 易傷 +%d%%" % int(round(m.marked_vuln * 100.0)))
+	if now < m.shred_until and m.shred_flat > 0.0:
+		status.append("破甲 −%s" % _fmt_num(m.shred_flat))
+	if now < m.invuln_until:
+		status.append("無敵")
+	if def.has("berserk") and m.max_hp > 0.0 and m.hp <= m.max_hp * float(def["berserk"]["hp_pct"]):
+		status.append("狂暴 移速 +%d%%" % int(round(float(def["berserk"]["speed_pct"]) * 100.0)))
+	if traits.has("siege") and int(m.target_tower_id) >= 0:
+		status.append("拆塔中")
+	if not status.is_empty():
+		lines.append({"t": "狀態：" + "、".join(PackedStringArray(status)), "c": GameData.COL_WARN, "sz": 11, "gap": 4.0})
+	# 特性
+	for trait_id in traits:
+		if GameData.TRAIT_TEXT.has(trait_id):
+			for wl in _wrap_text(str(GameData.TRAIT_TEXT[trait_id]), inner_w, 10):
+				lines.append({"t": str(wl), "c": Color("#a9b6cf"), "sz": 10, "gap": 1.0})
+	# Lv3／Lv5 效果（已生效高亮，未到等級灰色預覽）
+	var lv3: Dictionary = GameData.level_effect(m.type, 3)
+	if not lv3.is_empty():
+		var l3_txt: String = "Lv3：%s" % str(lv3.get("text", ""))
+		var l3_col: Color = GameData.COL_GOOD if int(m.level) >= 3 else GameData.COL_MUTED
+		for wl in _wrap_text(l3_txt, inner_w, 10):
+			lines.append({"t": str(wl), "c": l3_col, "sz": 10, "gap": 1.0})
+	var lv5: Dictionary = GameData.level_effect(m.type, 5)
+	if not lv5.is_empty():
+		var l5_txt: String = "Lv5（5★）：%s" % str(lv5.get("text", ""))
+		var l5_col: Color = GameData.COL_GOOD if int(m.level) >= 5 else GameData.COL_MUTED
+		for wl in _wrap_text(l5_txt, inner_w, 10):
+			lines.append({"t": str(wl), "c": l5_col, "sz": 10, "gap": 1.0})
+	return lines
+
+
+func _monster_card_panel_lines(cid: String, lv: int, star: int, inner_w: float) -> Array:
+	var def: Dictionary = GameData.MONSTERS.get(cid, {})
+	var human = _human()
+	var traits: Array = def.get("traits", [])
+	var tier_id: String = GameData.monster_tier(cid)
+	var tcol: Color = GameData.tier_color(tier_id)
+	var max_lv: int = GameData.player_max_level(human, "monster", cid) if human != null else 5
+	var cnt: int = GameData.monster_count(cid)
+	var unit: int = GameData.monster_unit_cost(cid)
+	var total: int = GameData.monster_total_cost(cid)
+	var lines: Array = []
+	lines.append({"t": "%s · %s階 · Lv.%d · %s" % [str(def.get("name", cid)), GameData.tier_name(tier_id), lv, GameData.stars_text(star)], "c": tcol.lightened(0.32), "sz": 13, "gap": 3.0})
+	lines.append({"t": "每次派出：%d 隻 × %d 金 ＝ %d 金 · 收入 +%d" % [cnt, unit, total, int(def.get("income_gain", 0))], "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
+	var hp: float = GameData.monster_max_hp_of(human, cid, lv) if human != null else float(def.get("hp", 0.0))
+	lines.append({"t": "每隻 HP %d · 護甲 %s · 速度 %s 格／s" % [int(ceil(hp)), _fmt_num(GameData.monster_armor_of(cid, lv)), _fmt_num(GameData.monster_speed_of(cid, lv))], "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
+	lines.append({"t": "擊殺賞金 %d · 漏怪 −%d 生命" % [int(def.get("bounty", 0)), int(def.get("leak_damage", 0))], "c": GameData.COL_GOLD, "sz": 11, "gap": 4.0})
+	for trait_id in traits:
+		if GameData.TRAIT_TEXT.has(trait_id):
+			for wl in _wrap_text(str(GameData.TRAIT_TEXT[trait_id]), inner_w, 10):
+				lines.append({"t": str(wl), "c": Color("#a9b6cf"), "sz": 10, "gap": 1.0})
+	var lv3: Dictionary = GameData.level_effect(cid, 3)
+	if not lv3.is_empty():
+		var l3_txt: String = "Lv3：%s" % str(lv3.get("text", ""))
+		var l3_col: Color = GameData.COL_GOOD if lv >= 3 else GameData.COL_MUTED
+		for wl in _wrap_text(l3_txt, inner_w, 10):
+			lines.append({"t": str(wl), "c": l3_col, "sz": 10, "gap": 1.0})
+	var lv5: Dictionary = GameData.level_effect(cid, 5)
+	if not lv5.is_empty():
+		var l5_txt: String = "Lv5（5★）：%s" % str(lv5.get("text", ""))
+		var l5_col: Color = GameData.COL_GOOD if lv >= 5 else GameData.COL_MUTED
+		for wl in _wrap_text(l5_txt, inner_w, 10):
+			lines.append({"t": str(wl), "c": l5_col, "sz": 10, "gap": 1.0})
+	if lv < max_lv:
+		var up_cost: int = GameData.monster_upgrade_cost(cid, lv + 1)
+		lines.append({"t": "撳卡牌「＋」升級：Lv.%d → Lv.%d（%d 金）" % [lv, lv + 1, up_cost], "c": GameData.COL_TEXT, "sz": 10, "gap": 1.0})
+	else:
+		lines.append({"t": "已達最高等級 Lv.%d" % lv, "c": GameData.COL_MUTED, "sz": 10, "gap": 1.0})
+	return lines
+
+
+func _info_lines_height(lines: Array, pad: float) -> float:
+	var h: float = pad * 2.0
+	for ln in lines:
+		h += float(ln["sz"]) + 4.0 + float(ln["gap"])
+	return h
+
+
+func _draw_info_lines(lines: Array, px: float, py: float, W: float, border_col: Color) -> void:
+	var pad: float = 10.0
+	var h: float = _info_lines_height(lines, pad)
+	_panel(Rect2(px, py, W, h), Color(0.035, 0.055, 0.1, 0.96), border_col, 1.6)
+	var y: float = py + pad
+	for ln in lines:
+		var sz: int = int(ln["sz"])
+		y += float(sz)
+		_text(str(ln["t"]), px + pad, y, sz, ln["c"])
+		y += 4.0 + float(ln["gap"])
+
+
+func _draw_monster_tooltip() -> void:
+	if sim == null or screen != SCREEN_BATTLE or overlay != "" or tutorial_active:
+		return
+	var W: float = 340.0
+	var pad: float = 10.0
+	var inner_w: float = W - pad * 2.0
+	var min_y: float = float(GameData.LANE_Y) + 4.0
+	var max_y: float = float(GameData.LANE_Y + GameData.LANE_H) - 4.0
+	var max_x: float = float(GameData.VIEW_W) - W - 6.0
+	# 1) 放怪面板（右下角怪獸卡）滑鼠停留 → 完整屬性面板，錨定卡牌上方
+	var hc: Dictionary = _hover_card_info()
+	if str(hc.get("kind", "")) == "monster":
+		var p = _human()
+		if p != null:
+			var cid: String = str(hc["id"])
+			var idx: int = p.monster_cards.find(cid)
+			if idx >= 0:
+				var card_rect: Rect2 = _monster_card_rect(idx)
+				var lv: int = int(p.monster_levels.get(cid, 1))
+				var star: int = meta.get_stars(cid)
+				var lines: Array = _monster_card_panel_lines(cid, lv, star, inner_w)
+				var h: float = _info_lines_height(lines, pad)
+				var px: float = clampf(card_rect.position.x + card_rect.size.x * 0.5 - W * 0.5, 6.0, max_x)
+				var py: float = clampf(card_rect.position.y - h - 8.0, min_y, maxf(min_y, max_y - h))
+				_draw_info_lines(lines, px, py, W, GameData.tier_color(GameData.monster_tier(cid)).lightened(0.2))
+				return
+	# 2) 場上點擊揀中嘅怪獸 → 錨定怪獸位置
+	var m = _selected_monster()
+	if m == null:
+		return
+	var def: Dictionary = GameData.MONSTERS.get(m.type, {})
+	var traits: Array = def.get("traits", [])
+	var team: Color = GameData.faction_color(m.owner)
+	var mp: Vector2 = battle_view.lane_px(m.x, m.y) - Vector2(camera_x, 0.0)
+	var r: float = float(GameData.MONSTER_RADIUS.get(m.type, 12.0))
+	var cy: float = mp.y
+	if traits.has("flying"):
+		cy -= r * 1.25
+	# 選中圈（金色脈動）
+	var pulse: float = 0.5 + 0.5 * sin(anim_time * 4.0)
+	draw_arc(Vector2(mp.x, cy), r + 7.0, 0.0, TAU, 32, Color(GameData.COL_GOLD, 0.55 + 0.35 * pulse), 2.4, true)
+	var lines: Array = _monster_panel_lines(m, inner_w)
+	var h: float = _info_lines_height(lines, pad)
+	var px: float = mp.x + r + 26.0
+	if px + W > float(GameData.VIEW_W) - 6.0:
+		px = mp.x - r - 26.0 - W
+	px = clampf(px, 6.0, max_x)
+	var py: float = clampf(cy - h * 0.5, min_y, maxf(min_y, max_y - h))
+	_draw_info_lines(lines, px, py, W, team.darkened(0.05).lightened(0.22))
 
 
 func _income_timer_rect() -> Rect2:
@@ -3112,7 +3791,7 @@ func _draw_minimap_panel() -> void:
 	var rect := Rect2(328, 770, 250, 124)
 	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER)
 	_text("戰場（撳切換／跳位）", rect.position.x + 8, rect.position.y + 15, 11, GameData.COL_MUTED)
-	battle_view.draw_minimap(self, sim, _minimap_rect(), active_lane, anim_time, camera_x)
+	battle_view.draw_minimap(self, sim, _minimap_rect(), active_lane, anim_time, camera_x, _human_id())
 
 
 func _hover_card_info() -> Dictionary:
@@ -3173,49 +3852,12 @@ func _draw_inspect_panel() -> void:
 				for j in range(1, mlines.size()):
 					lines.append(str(mlines[j]))
 	_text(_fit_text(title, 184.0, 12), rect.position.x + 8, rect.position.y + 27, 12, title_col)
-	for i in range(mini(2, lines.size())):
-		_text(_fit_text(str(lines[i]), 184.0, 10), rect.position.x + 8, rect.position.y + 39 + i * 11, 10, GameData.COL_MUTED)
-	# 升級掣
-	var up_rect: Rect2 = _upgrade_rect()
-	var up_label: String = "升級（U）"
-	var up_col: Color = Color("#2f7d4f")
-	var up_enabled: bool = false
-	if tw != null and tw.owner == _human_id() and human != null:
-		var max_lv: int = GameData.player_max_level(human, "tower", tw.type)
-		if tw.level >= max_lv:
-			up_label = "已達最高等級 Lv.%d" % tw.level
-			up_col = Color("#3a4358")
-		else:
-			var uc: int = GameData.tower_upgrade_cost(GameData.TOWERS[tw.type], tw.level + 1)
-			up_enabled = human.alive and human.gold >= uc
-			up_label = "升級 Lv.%d（%d 金）" % [tw.level + 1, uc]
-			if not up_enabled:
-				up_col = Color("#3a4358")
+	for i in range(mini(4, lines.size())):
+		_text(_fit_text(str(lines[i]), 184.0, 10), rect.position.x + 8, rect.position.y + 40 + i * 12, 10, GameData.COL_MUTED)
+	if tw != null and tw.owner == _human_id():
+		_text("撳塔左右圓圈：升級／拆除", rect.position.x + 8, rect.position.y + 101, 10, GameData.COL_MUTED)
 	elif tw != null:
-		up_label = "對手嘅塔"
-		up_col = Color("#3a4358")
-	else:
-		up_col = Color("#3a4358")
-	_button(up_rect, up_label, up_col, up_enabled, 11)
-	# 賣塔掣
-	var sell_rect: Rect2 = _sell_rect()
-	var sell_label: String = "賣塔（X）"
-	var sell_col: Color = Color("#5a2f3a")
-	var sell_enabled: bool = false
-	if tw != null and tw.owner == _human_id() and human != null:
-		if tw.level > 1:
-			sell_label = "升級過唔賣得"
-			sell_col = Color("#3a4358")
-		else:
-			sell_enabled = human.alive
-			var refund: int = int(floor(float(GameData.TOWERS[tw.type]["cost"]) * GameData.SELL_REFUND))
-			sell_label = "賣 +%d" % refund
-	elif tw != null:
-		sell_label = "對手嘅塔"
-		sell_col = Color("#3a4358")
-	else:
-		sell_col = Color("#3a4358")
-	_button(sell_rect, sell_label, sell_col, sell_enabled, 10)
+		_text("對手嘅塔（你嘅塔先有選項）", rect.position.x + 8, rect.position.y + 101, 10, GameData.COL_MUTED)
 	_button(_help_btn_rect(), "說明", Color("#3a4358"), true, 10)
 	var mute_lab: String = "靜音" if not meta.muted else "開聲"
 	_button(_mute_btn_rect(), mute_lab, Color("#3a4358"), true, 10)
@@ -3325,7 +3967,7 @@ func _draw_tutorial() -> void:
 	var texts := [
 		"教學 1／3：撳 Q–Y 揀一張塔卡，再喺你條紅色賽道嘅空格左鍵起塔。A／D、拖曳或者掂邊緣可以左右移動鏡頭。",
 		"教學 2／3：開局 50 秒後撳 1–6 派怪（每次出卡牌寫明嘅隻數），佢哋會行去順時針下一個營地，同時增加收入。",
-		"教學 3／3：左鍵揀塔可以用 U 升級、X 賣塔；F3 熱圖，Space 暫停。準備好就撳「開始」！",
+		"教學 3／3：左鍵揀塔，塔左右會彈出升級／拆除圓圈（亦可用 U／X）；撳場上怪獸打開屬性面板，滑鼠停留右下角怪獸卡睇完整屬性。F3 熱圖，Space 暫停。準備好就撳「開始」！",
 	]
 	var idx: int = clampi(tutorial_step, 0, 2)
 	var rect: Rect2 = _tutorial_banner_rect()

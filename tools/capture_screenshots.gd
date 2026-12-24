@@ -438,6 +438,18 @@ func _run() -> void:
 	await _frames(1)
 	print("deck preset cancel overlay=", main.overlay)
 
+	# 27/28 屬性表（塔／怪獸）
+	main._open_table()
+	await _frames(2)
+	print("table screen=", main.screen, " tab=", main.table_tab)
+	await _capture(shot_dir + "27_table_towers.png")
+	_click(main, _center(main._table_tab_rect(1)))
+	await _frames(2)
+	print("table tab=", main.table_tab)
+	await _capture(shot_dir + "28_table_monsters.png")
+	main._back_to_menu()
+	await _frames(1)
+
 	main.queue_free()
 	await process_frame
 	_remove_profile()

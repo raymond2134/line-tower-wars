@@ -22,6 +22,7 @@ var _font: Font = null
 var _tex_cache: Dictionary = {}
 var _base_xform: Transform2D = Transform2D.IDENTITY
 var _cur_xform: Transform2D = Transform2D.IDENTITY
+var _viewer_id: String = ""
 
 
 ## 喺目前 transform 之上再套一層 local transform（例如塔／基地美術放大）。
@@ -42,6 +43,7 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_canvas = canvas
 	_sim = sim
 	_anim = anim_time
+	_viewer_id = str(st.get("viewer_id", ""))
 	var cam: float = clampf(float(st.get("camera_x", 0.0)), 0.0, float(GameData.SCROLL_MAX))
 	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(-cam, 0.0))
 	_cur_xform = _base_xform
@@ -75,6 +77,7 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_cur_xform = Transform2D.IDENTITY
 	_canvas = null
 	_sim = null
+	_viewer_id = ""
 
 
 ## 卡牌 icon：kind = "tower" / "monster"。
@@ -117,10 +120,11 @@ func minimap_cell_rect(rect: Rect2, index: int) -> Rect2:
 	return Rect2(rect.position.x + float(index % 2) * (w + gap), rect.position.y + float(index / 2) * (h + gap), w, h)
 
 
-func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane: int, anim_time: float = 0.0, camera_x: float = 0.0) -> void:
+func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane: int, anim_time: float = 0.0, camera_x: float = 0.0, viewer_id: String = "") -> void:
 	_canvas = canvas
 	_sim = sim
 	_anim = anim_time
+	_viewer_id = viewer_id
 	_base_xform = Transform2D.IDENTITY
 	if _font == null:
 		_font = _load_font()
@@ -154,6 +158,8 @@ func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane:
 		for m in sim.state.monsters:
 			if not m.alive or m.lane != i:
 				continue
+			if not sim.is_visible_to(m, viewer_id):
+				continue
 			var mp2 := Vector2(inner.position.x + m.x * cw, inner.position.y + m.y * ch)
 			canvas.draw_circle(mp2, 1.7, GameData.faction_color(m.owner).lightened(0.2))
 		var bp := Vector2(inner.position.x + (float(GameData.EXIT.x) + 0.5) * cw, inner.position.y + (float(GameData.EXIT.y) + 0.5) * ch)
@@ -174,6 +180,7 @@ func draw_minimap(canvas: CanvasItem, sim: Simulation, rect: Rect2, active_lane:
 			canvas.draw_rect(cr, GameData.COL_BORDER, false, 1.0)
 	_canvas = null
 	_sim = null
+	_viewer_id = ""
 
 
 # ---------------------------------------------------------------------------
@@ -708,7 +715,7 @@ func _draw_items(lane_i: int, st: Dictionary) -> void:
 		if tw.lane == lane_i:
 			items.append({"y": cell_px(tw.col, tw.row).y, "kind": "tower", "ref": tw})
 	for m in _sim.state.monsters:
-		if m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0:
+		if m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0 and _sim.is_visible_to(m, _viewer_id):
 			items.append({"y": lane_px(m.x, m.y).y, "kind": "monster", "ref": m})
 	items.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
 	for it in items:
@@ -725,6 +732,8 @@ func _tower_aim_angle(tw) -> float:
 	var found: bool = false
 	for m in _sim.state.monsters:
 		if not m.alive or m.lane != tw.lane:
+			continue
+		if not _sim.is_visible_to(m, _viewer_id):
 			continue
 		var p := lane_px(m.x, m.y) + Vector2(0, -12)
 		var d: float = pivot.distance_squared_to(p)
@@ -1111,9 +1120,10 @@ func _draw_creep(lane_i: int, m) -> void:
 	var dir: Vector2 = _creep_dir(m)
 	var now: float = _sim.state.t
 	var flying: bool = traits.has("flying")
+	var hit_left: float = clampf((float(m.hit_until) - now) / 0.10, 0.0, 1.0)
 	var bob: float = (sin(_anim * 3.4 + float(m.id) * 0.9) * s * 0.22) if flying else 0.0
 	var lift: float = (s * 1.25) if flying else 0.0
-	var bp: Vector2 = p + Vector2(0, -lift + bob)
+	var bp: Vector2 = p + Vector2(0, -lift + bob) + dir * 4.0 * hit_left
 	_fill_ellipse(p + Vector2(0, s * 0.78), s * (0.82 if flying else 0.95), s * 0.36, Color(0.04, 0.06, 0.1, 0.35 if not flying else 0.24))
 	if float(m.bounty_scale) < 0.999:
 		_ring(p + Vector2(0, s * 0.78), s * 1.06, Color(1.0, 0.82, 0.4, 0.78), 2.0)
@@ -1152,10 +1162,15 @@ func _draw_creep(lane_i: int, m) -> void:
 	if traits.has("heal"):
 		var rd: float = float(def["heal"]["radius"]) * float(GameData.TILE)
 		_ring(p + Vector2(0, s * 0.6), rd, _a(Color("#fef08a"), 0.16 + 0.10 * sin(_anim * 2.0)), 1.8)
-	if _is_hidden(m):
+	if _is_hidden(m) and m.owner != _viewer_id:
+		# 正常應該已經被 is_visible_to 過濾走；呢度只係保險。
 		_draw_hidden_shimmer(bp, s, m)
 	else:
 		_draw_creep_body(m.type, s, col, team, int(m.id), dir, bp, true)
+		if hit_left > 0.0:
+			# 受擊閃白＋一圈衝擊光，等玩家清楚見到邊隻怪食緊傷害。
+			_fill_ellipse(bp, s * 0.94, s * 0.94, Color(1.0, 1.0, 1.0, 0.42 * hit_left))
+			_ring(bp, s * (1.0 + 0.4 * (1.0 - hit_left)), _a(Color("#ffffff"), 0.85 * hit_left), 2.4)
 	_draw_creep_bars(m, bp, s)
 
 
@@ -1870,61 +1885,201 @@ func _draw_shot_effect(e: Dictionary, t: float) -> void:
 	var to: Vector2 = e.get("to", Vector2.ZERO)
 	var ttype: String = str(e.get("tower_type", "arrow"))
 	var col: Color = e.get("color", COL_GOLD)
-	var fade: float = 1.0 - t
+	var seed_i: int = int(e.get("seed", 1))
+	var d: Vector2 = to - from
+	var dist: float = maxf(1.0, d.length())
+	var dir: Vector2 = d / dist
+	var side: Vector2 = Vector2(-dir.y, dir.x)
+
+	# 飛行段（0..travel_frac）同命中段（travel_frac..1）分開，等特效有「飛埋去→打中」兩拍。
+	var travel_frac: float = 0.56
 	match ttype:
-		"arrow":
-			var p: Vector2 = from.lerp(to, t)
-			var d: Vector2 = (to - from).normalized()
-			_line(p - d * 10.0, p, _a(col, fade), 2.4)
-			_diamond(p, 3.0, _a(COL_TEXT, fade), _a(COL_OUTLINE, fade))
-		"cannon":
-			var p2: Vector2 = from.lerp(to, t)
-			_fill_ellipse(p2, 5.0 + t * 3.0, 5.0 + t * 3.0, _a(Color("#2b2f3a"), fade))
-			_fill_ellipse(p2 + Vector2(-1, -1), 2.4, 2.4, _a(Color("#f6a04d"), fade))
-			if t > 0.6:
-				_ring(to, 8.0 + (t - 0.6) * 40.0, _a(col, (1.0 - t) / 0.4 * 0.5), 2.0)
-		"frost":
-			var p3: Vector2 = from.lerp(to, t)
-			_fill_ellipse(p3, 4.0, 4.0, _a(Color("#a5f3fc"), fade))
-			_diamond(p3 + Vector2(-3, -2), 2.2, _a(Color("#e0f2fe"), fade), Color(0, 0, 0, 0))
-			_diamond(p3 + Vector2(3, 2), 2.0, _a(Color("#67e8f9"), fade), Color(0, 0, 0, 0))
-		"watcher":
-			var p4: Vector2 = from.lerp(to, t)
-			_ring(p4, 6.0 + t * 8.0, _a(Color("#d8b4fe"), fade * 0.8), 1.8)
-			_line(from, p4, _a(Color("#c4b5fd"), fade * 0.5), 1.4)
 		"tesla":
-			_draw_bolt(from, to, _a(Color("#ffe066"), fade), 2.2, 4, int(e.get("seed", 1)))
-			_draw_bolt(from, to, _a(Color("#fffbe6"), fade * 0.9), 1.0, 4, int(e.get("seed", 1)))
-		"sniper":
-			var p5: Vector2 = from.lerp(to, minf(1.0, t * 2.5))
-			_line(from, p5, _a(Color("#ffb4a8"), fade * 0.85), 2.4)
-			_line(from, p5, _a(Color("#fff1f0"), fade), 1.0)
-			_fill_ellipse(to, 4.0 * fade + 1.0, 4.0 * fade + 1.0, _a(Color("#ff8a80"), fade * 0.6))
+			travel_frac = 0.34
 		"flame":
-			for i in range(3):
-				var tt: float = clampf(t + float(i) * 0.12, 0.0, 1.0)
-				var p6: Vector2 = from.lerp(to, tt)
-				var r: float = 6.0 + tt * 12.0
-				_fill_ellipse(p6 + Vector2(0, -4.0 * tt), r, r * 0.8, _a(Color("#ff7a45"), (1.0 - tt) * 0.55 * fade))
-				_fill_ellipse(p6 + Vector2(0, -6.0 * tt), r * 0.5, r * 0.45, _a(Color("#ffe066"), (1.0 - tt) * 0.7 * fade))
-		"venom":
-			var p7: Vector2 = from.lerp(to, t)
-			p7.y -= sin(t * PI) * 14.0
-			_fill_ellipse(p7, 5.0, 5.0, _a(Color("#86efac"), fade))
-			_fill_ellipse(p7 + Vector2(-1.5, -1.5), 2.0, 2.0, _a(Color("#eaffef"), fade))
-			if t > 0.75:
-				_ring(to, 10.0 + (t - 0.75) * 30.0, _a(Color("#86efac"), fade * 0.6), 2.0)
-		"twin":
-			var dir: Vector2 = (to - from).normalized()
-			var side: Vector2 = Vector2(-dir.y, dir.x) * 3.4
+			travel_frac = 0.62
+		"sniper":
+			travel_frac = 0.44
+		"cannon":
+			travel_frac = 0.52
+	var u: float = clampf(t / travel_frac, 0.0, 1.0)
+	var k: float = clampf((t - travel_frac) / maxf(0.0001, 1.0 - travel_frac), 0.0, 1.0)
+	var fade: float = 1.0 - u
+
+	# 炮口閃光：每次射擊先喺塔口爆一下，令攻擊來源一眼睇得出。
+	if t < travel_frac * 0.6:
+		var mf: float = 1.0 - t / (travel_frac * 0.6)
+		var mcol: Color = col.lightened(0.35)
+		_fill_ellipse(from, 7.0 + 5.0 * mf, 7.0 + 5.0 * mf, _a(mcol, 0.35 * mf))
+		_fill_ellipse(from, 3.0 + 2.0 * mf, 3.0 + 2.0 * mf, _a(Color("#fff8e1"), 0.9 * mf))
+		for i in range(5):
+			var ma: float = TAU * (float(i) / 5.0 + _hash(seed_i, i + 3) * 0.25)
+			var md: Vector2 = Vector2(cos(ma), sin(ma))
+			_line(from + md * 3.0, from + md * (8.0 + 6.0 * mf), _a(mcol, 0.8 * mf), 1.8)
+
+	if ttype == "tesla":
+		# 電弧即時打到：先粗後幼閃兩下，再喺目標散射火花。
+		var flick: float = 1.0 - t
+		_draw_bolt(from + dir * 6.0, to, _a(Color("#ffe066"), flick * 0.95), 3.2 * flick + 0.6, 5, seed_i)
+		_draw_bolt(from + dir * 6.0, to, _a(Color("#fffbe6"), flick), 1.4 * flick + 0.4, 5, seed_i + 7)
+		_fill_ellipse(to, 6.0 + 4.0 * (1.0 - flick), 6.0 + 4.0 * (1.0 - flick), _a(Color("#fff3a0"), flick * 0.45))
+		if k > 0.0:
+			_draw_shot_impact(to, col, k, seed_i, ttype)
+		return
+
+	if ttype == "sniper" and u < 1.0:
+		# 狙擊：一道長曳光由塔口直插目標。
+		var head: Vector2 = from.lerp(to, minf(1.0, u * 1.6))
+		_line(from, head, _a(Color("#ff9f6e"), 0.5 * fade + 0.25), 4.0)
+		_line(from, head, _a(Color("#fff1f0"), 0.95), 1.6)
+		_fill_ellipse(head, 5.0, 5.0, _a(Color("#ff8a80"), 0.45))
+		_fill_ellipse(head, 2.6, 2.6, _a(Color("#ffffff"), 1.0))
+	if u < 1.0:
+		var p: Vector2 = from.lerp(to, u)
+		var trail_len: float = minf(dist * 0.55, 14.0 + 26.0 * u)
+		match ttype:
+			"arrow":
+				_line(p - dir * trail_len, p, _a(col, 0.35 * fade + 0.2), 4.2)
+				_line(p - dir * trail_len * 0.55, p, _a(Color("#fff3c4"), 0.85), 1.8)
+				_fill_ellipse(p, 5.0, 5.0, _a(col, 0.28))
+				_diamond(p, 3.4, _a(COL_TEXT, 1.0), _a(COL_OUTLINE, 1.0))
+			"cannon":
+				_fill_ellipse(p, 7.0, 7.0, _a(col, 0.26))
+				_fill_ellipse(p, 5.6, 5.6, _a(Color("#2b2f3a"), 1.0))
+				_fill_ellipse(p + Vector2(-1.6, -1.6), 2.2, 2.2, _a(Color("#ffd08a"), 1.0))
+				for i in range(3):
+					var sp: Vector2 = p - dir * (8.0 + float(i) * 5.0) + side * float((i % 2) * 2 - 1) * 2.0
+					_fill_ellipse(sp, 3.0 - float(i) * 0.6, 3.0 - float(i) * 0.6, _a(Color("#8b8fa3"), 0.28 * (1.0 - float(i) * 0.28)))
+			"frost":
+				_fill_ellipse(p, 7.0, 7.0, _a(Color("#a5f3fc"), 0.3))
+				_fill_ellipse(p, 4.2, 4.2, _a(Color("#e0f2fe"), 1.0))
+				_diamond(p + Vector2(-3.4, -2.4), 2.6, _a(Color("#bae6fd"), 0.95), Color(0, 0, 0, 0))
+				_diamond(p + Vector2(3.4, 2.4), 2.2, _a(Color("#67e8f9"), 0.95), Color(0, 0, 0, 0))
+				_line(p - dir * trail_len, p, _a(Color("#cffafe"), 0.45), 2.2)
+			"watcher":
+				_line(from, p, _a(Color("#c4b5fd"), 0.4), 1.6)
+				_fill_ellipse(p, 6.0, 6.0, _a(Color("#c4b5fd"), 0.32))
+				_ring(p, 5.0 + 4.0 * u, _a(Color("#e9d5ff"), 0.95), 2.0)
+				_fill_ellipse(p, 2.4, 2.4, _a(Color("#ffffff"), 0.95))
+			"sniper":
+				pass
+			"flame":
+				if t < travel_frac * 0.95:
+					for i in range(4):
+						var tt: float = clampf(u - 0.12 * float(i), 0.0, 1.0)
+						var p6: Vector2 = from.lerp(to, tt)
+						var jit: Vector2 = side * (_hash(seed_i + i, 11) - 0.5) * 10.0
+						var r: float = 5.0 + tt * 13.0 + float(i) * 1.5
+						_fill_ellipse(p6 + jit + Vector2(0, -5.0 * tt), r, r * 0.82, _a(Color("#ff7a45"), 0.5 - float(i) * 0.08))
+						_fill_ellipse(p6 + jit + Vector2(0, -7.0 * tt), r * 0.52, r * 0.46, _a(Color("#ffe066"), 0.78 - float(i) * 0.1))
+			"venom":
+				var arc: Vector2 = p + Vector2(0, -sin(u * PI) * 16.0)
+				_line(arc - dir * trail_len * 0.6, arc, _a(Color("#86efac"), 0.35 * fade + 0.15), 3.0)
+				_fill_ellipse(arc, 6.0, 6.0, _a(Color("#86efac"), 0.32))
+				_fill_ellipse(arc, 4.2, 4.2, _a(Color("#4ade80"), 1.0))
+				_fill_ellipse(arc + Vector2(-1.4, -1.4), 1.8, 1.8, _a(Color("#f0fff4"), 1.0))
+			"twin":
+				for i in range(2):
+					var off: Vector2 = side * (3.6 if i == 0 else -3.6)
+					var p8: Vector2 = from.lerp(to, u) + off
+					_line(p8 - dir * 12.0, p8, _a(col, 0.4), 3.4)
+					_line(p8 - dir * 7.0, p8, _a(Color("#e0f2fe"), 0.9), 1.6)
+					_fill_ellipse(p8, 4.0, 4.0, _a(col, 0.3))
+					_fill_ellipse(p8, 2.4, 2.4, _a(Color("#ffffff"), 0.95))
+			_:
+				_line(p - dir * trail_len, p, _a(col, 0.5), 2.6)
+				_fill_ellipse(p, 3.6, 3.6, _a(col, 1.0))
+
+	# 命中段：閃光＋衝擊環＋火花，依塔類型有唔同味道。
+	if k > 0.0:
+		if ttype == "twin":
 			for i in range(2):
-				var off: Vector2 = side if i == 0 else -side
-				var p8: Vector2 = from.lerp(to, t) + off
-				_line(p8 - dir * 9.0, p8, _a(col, fade), 2.0)
-				_fill_ellipse(p8, 2.6, 2.6, _a(Color("#e0f2fe"), fade))
+				_draw_shot_impact(to + side * (3.6 if i == 0 else -3.6), col, k, seed_i + i, ttype)
+		else:
+			_draw_shot_impact(to, col, k, seed_i, ttype)
+
+
+## 命中打擊感：中心閃白、兩層衝擊環、放射火花同各塔專屬碎片。
+func _draw_shot_impact(center: Vector2, col: Color, k: float, seed_i: int, ttype: String) -> void:
+	var fade: float = 1.0 - k
+	var r_max: float = 20.0
+	match ttype:
+		"cannon":
+			r_max = 40.0
+		"flame":
+			r_max = 30.0
+		"venom":
+			r_max = 26.0
+		"sniper":
+			r_max = 30.0
+		"tesla":
+			r_max = 24.0
+		"frost":
+			r_max = 26.0
+		"watcher":
+			r_max = 24.0
+		"twin":
+			r_max = 16.0
 		_:
-			var p9: Vector2 = from.lerp(to, t)
-			_fill_ellipse(p9, 3.5, 3.5, _a(col, fade))
+			r_max = 20.0
+	# 衝擊環（外圈擴散）
+	_ring(center, r_max * (0.25 + 0.75 * k), _a(col.lightened(0.35), fade * 0.9), maxf(1.2, 3.4 * fade + 0.6))
+	if ttype == "cannon" or ttype == "flame" or ttype == "sniper":
+		_ring(center, r_max * (0.15 + 0.6 * k), _a(Color("#fff4d6"), fade * 0.55), maxf(1.0, 2.2 * fade))
+	# 中心閃白
+	var core_r: float = (5.0 + r_max * 0.28 * fade) * (0.5 + 0.5 * fade)
+	_fill_ellipse(center, core_r, core_r, _a(Color("#fffdf5"), fade * fade * 0.9))
+	_fill_ellipse(center, core_r * 0.62, core_r * 0.62, _a(Color("#ffffff"), fade * 0.95))
+	# 放射火花（deterministic，唔會每格亂跳）
+	var spark_n: int = 9 if ttype != "twin" else 6
+	for i in range(spark_n):
+		var ha: float = _hash(seed_i * 17 + i, 5)
+		var hb: float = _hash(seed_i * 31 + i, 9)
+		var ang: float = TAU * (float(i) / float(spark_n) + (ha - 0.5) * 0.35)
+		var sd: Vector2 = Vector2(cos(ang), sin(ang))
+		var reach: float = r_max * (0.45 + 0.75 * hb) * (0.35 + 0.65 * minf(1.0, k * 1.5))
+		_line(center + sd * reach * 0.3, center + sd * reach, _a(col.lightened(0.4), fade * 0.95), maxf(1.0, 2.6 * fade))
+		_line(center + sd * reach * 0.45, center + sd * reach * 0.9, _a(Color("#ffffff"), fade * 0.7), maxf(0.8, 1.4 * fade))
+	# 專屬碎片
+	match ttype:
+		"cannon":
+			for i in range(4):
+				var ca: float = TAU * (float(i) / 4.0 + _hash(seed_i, i + 21) * 0.3)
+				var cp: Vector2 = center + Vector2(cos(ca), sin(ca)) * r_max * 0.55 * k
+				_fill_ellipse(cp, 5.5 * fade + 1.0, 5.5 * fade + 1.0, _a(Color("#4b5162"), fade * 0.55))
+			_ring(center, r_max * (0.4 + 0.8 * k), _a(Color("#ffd08a"), fade * 0.7), maxf(1.0, 2.4 * fade))
+		"frost":
+			for i in range(6):
+				var fa: float = TAU * (float(i) / 6.0 + _hash(seed_i, i + 31) * 0.3)
+				var fp: Vector2 = center + Vector2(cos(fa), sin(fa)) * r_max * (0.3 + 0.7 * k)
+				_diamond(fp, 3.6 * fade + 0.8, _a(Color("#e0f2fe"), fade), Color(0, 0, 0, 0))
+		"venom":
+			for i in range(6):
+				var va: float = TAU * (float(i) / 6.0 + _hash(seed_i, i + 41) * 0.35)
+				var vp: Vector2 = center + Vector2(cos(va), sin(va)) * r_max * (0.25 + 0.75 * k) + Vector2(0, 6.0 * k * k)
+				_fill_ellipse(vp, 3.4 * fade + 0.8, 3.4 * fade + 0.8, _a(Color("#86efac"), fade * 0.9))
+		"tesla":
+			for i in range(5):
+				var ta: float = TAU * (float(i) / 5.0 + _hash(seed_i, i + 51) * 0.4)
+				var tp: Vector2 = center + Vector2(cos(ta), sin(ta)) * r_max * (0.35 + 0.55 * k)
+				var mid: Vector2 = center.lerp(tp, 0.5) + Vector2(sin(ta * 3.0), cos(ta * 2.0)) * 4.0
+				_line(center.lerp(tp, 0.35), mid, _a(Color("#fff3a0"), fade), 1.8)
+				_line(mid, tp, _a(Color("#ffe066"), fade), 1.8)
+		"flame":
+			for i in range(5):
+				var ea: float = TAU * (float(i) / 5.0 + _hash(seed_i, i + 61) * 0.35)
+				var ep: Vector2 = center + Vector2(cos(ea), sin(ea) * 0.8) * r_max * (0.2 + 0.7 * k) + Vector2(0, -8.0 * k)
+				_fill_ellipse(ep, 4.2 * fade + 0.8, 4.6 * fade + 0.8, _a(Color("#ffb347"), fade * 0.8))
+				_fill_ellipse(ep + Vector2(0, -1.5), 2.2 * fade + 0.5, 2.4 * fade + 0.5, _a(Color("#fff3a0"), fade * 0.9))
+		"watcher":
+			for i in range(8):
+				var wa: float = TAU * (float(i) / 8.0)
+				_line(center + Vector2(cos(wa), sin(wa)) * r_max * 0.3, center + Vector2(cos(wa), sin(wa)) * r_max * (0.5 + 0.6 * k), _a(Color("#e9d5ff"), fade * 0.8), maxf(1.0, 1.8 * fade))
+		"sniper":
+			_line(center + Vector2(-1, 0) * r_max * (0.4 + 0.7 * k), center + Vector2(1, 0) * r_max * (0.4 + 0.7 * k), _a(Color("#fff1f0"), fade), maxf(1.0, 2.0 * fade))
+			_line(center + Vector2(0, -1) * r_max * (0.4 + 0.7 * k), center + Vector2(0, 1) * r_max * (0.4 + 0.7 * k), _a(Color("#fff1f0"), fade), maxf(1.0, 2.0 * fade))
+		_:
+			pass
 
 
 func _draw_particles(particles: Array) -> void:

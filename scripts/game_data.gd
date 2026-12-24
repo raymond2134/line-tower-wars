@@ -29,8 +29,8 @@ const CELL_COUNT := COLS * ROWS
 const DIRS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 
 # ---------------------------------------------------------------------------
-# 怪物體積（像素，同 BattleView 繪圖半徑一致；排隊間距用格數）
-# 碰撞半徑 = 視覺半徑 × BODY_SCALE；兩隻怪之間保持 (r1 + r2 + QUEUE_GAP) 格。
+# 怪物繪圖半徑（像素，同 BattleView 繪圖半徑一致；只影響外觀，冇碰撞體積）。
+# 出怪唔會一次過疊埋：每隻之間按視覺直徑／移速錯開出場時間。
 # ---------------------------------------------------------------------------
 const MONSTER_RADIUS := {
 	"swarm": 9.0, "grunt": 16.5, "runner": 15.0, "mossling": 15.0, "bat": 14.0,
@@ -39,8 +39,8 @@ const MONSTER_RADIUS := {
 	"colossus": 30.0, "warlord": 25.5, "assassin": 15.5, "immortal": 24.0,
 	"dragon": 27.0, "titan": 32.0,
 }
-const MONSTER_BODY_SCALE := 0.9
-const MONSTER_QUEUE_GAP := 0.02
+const MONSTER_SPAWN_GAP_MULT := 1.15
+const MONSTER_SPAWN_STAGGER_MIN := 0.18
 
 # ---------------------------------------------------------------------------
 # 對局／經濟
@@ -625,9 +625,12 @@ static func tower_upgrade_cost(def: Dictionary, target_level: int) -> int:
 	return int(round(float(def["cost"]) * float(TOWER_UPGRADE_COST_MULT[target_level])))
 
 
-## 怪物碰撞半徑（格）；0 半徑唔會出現，未定義型別用 12px。
-static func monster_body_radius(type: String) -> float:
-	return float(MONSTER_RADIUS.get(type, 12.0)) / TILE * MONSTER_BODY_SCALE
+## 同款怪連續出場嘅時間間隔（秒）：保證兩隻之間有足夠距離，外觀唔會疊埋一堆。
+## 距離 = 間隔 × 移速；取視覺直徑（2 × 半徑）再乘少少餘量，最少 0.18 秒。
+static func monster_spawn_stagger(type: String, level: int = 1) -> float:
+	var speed: float = max(0.1, monster_speed_of(type, level))
+	var diameter_tiles: float = 2.0 * float(MONSTER_RADIUS.get(type, 12.0)) / TILE
+	return max(MONSTER_SPAWN_STAGGER_MIN, diameter_tiles / speed * MONSTER_SPAWN_GAP_MULT)
 
 
 static func monster_unit_cost(type: String) -> int:

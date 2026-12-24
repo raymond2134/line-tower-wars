@@ -17,7 +17,9 @@ func _initialize() -> void:
 	_test_summon()
 	_test_summon_lock()
 	_test_movement_leak_siege()
-	_test_monster_queue()
+	_test_monster_spawn_spacing()
+	_test_leak_cycle()
+	_test_invisible_visibility()
 	_test_combat_basics()
 	_test_targeting_aoe_specials()
 	_test_monster_abilities()
@@ -539,10 +541,10 @@ func _test_summon() -> void:
 			spawn_ok = false
 		if not _approx(m.hp, 40.0) or not _approx(m.max_hp, 40.0) or not m.alive or not m.revealed:
 			spawn_ok = false
-		if not _approx(m.spawn_delay, float(i) * GameData.SUMMON_STAGGER):
+		if not _approx(m.spawn_delay, float(i) * GameData.monster_spawn_stagger("grunt", 1)):
 			stagger_ok = false
 	_check(spawn_ok, "grunt spawns on target lane entry with hp 40 and entry pos")
-	_check(stagger_ok, "grunts staggered 0.18s")
+	_check(stagger_ok, "grunts staggered by visual diameter")
 	_check(s.state.monsters[0].lane == 1 and s.state.monsters[0].owner == "crimson", "default target next clockwise (azure)")
 	var ev_s: Array = _events_named(events, "summoned")
 	_check(ev_s.size() == 1 and ev_s[0].get("victim", "") == "azure" and ev_s[0].get("monster_type", "") == "grunt" and ev_s[0].get("player", "") == "crimson" and int(ev_s[0].get("count", 0)) == 10 and int(ev_s[0].get("cost", 0)) == 50, "summoned event payload")
@@ -552,7 +554,8 @@ func _test_summon() -> void:
 	_advance(s, 0.1)
 	_check(grunts[0].x > first_x + 0.1, "first grunt starts moving immediately")
 	_check(_approx(grunts[9].x, last_x), "last grunt still waiting (delay %.2f)" % grunts[9].spawn_delay)
-	_check(grunts[9].spawn_delay > 1.5 and grunts[9].spawn_delay < 1.62, "last grunt delay counting down (%.3f)" % grunts[9].spawn_delay)
+	var expect_last: float = 9.0 * GameData.monster_spawn_stagger("grunt", 1) - 0.1
+	_check(_approx(grunts[9].spawn_delay, expect_last, 2.0 * GameData.FIXED_DT), "last grunt delay counting down (%.3f expect %.3f)" % [grunts[9].spawn_delay, expect_last])
 	# 指定目標
 	r = s.apply_action("crimson", {"kind": "summon", "monster_type": "runner", "target": "verdant"})
 	var ev2: Array = s.drain_events()
@@ -565,7 +568,7 @@ func _test_summon() -> void:
 		var m = runners[i]
 		if m.lane != 2 or m.owner != "crimson" or not _approx(m.hp, 45.0):
 			runner_ok = false
-		if not _approx(m.spawn_delay, float(i) * GameData.SUMMON_STAGGER):
+		if not _approx(m.spawn_delay, float(i) * GameData.monster_spawn_stagger("runner", 1)):
 			runner_ok = false
 	_check(runner_ok, "runners on verdant lane hp 45 staggered")
 	_check(ev2.size() > 0 and _events_named(ev2, "summoned")[0].get("victim", "") == "verdant", "explicit target event victim")
@@ -740,14 +743,14 @@ func _test_movement_leak_siege() -> void:
 	# 漏怪：扣血，怪獸唔消失，傳送去下一個未陣亡玩家入口（保留狀態）
 	var s2 := _new_sim(41)
 	s2.state.players[0].hp = 60.0
-	var leak_m = s2.spawn_monster_at("azure", 0, "grunt", 25.0, 5.5)
+	var leak_m = s2.spawn_monster_at("amber", 0, "grunt", 25.0, 5.5)
 	s2.drain_events()
 	var events: Array = _advance(s2, 0.4)
 	var leaks: Array = _events_named(events, "leak")
 	_check(_approx(s2.state.players[0].hp, 59.0), "leak -1 hp (got %.2f)" % s2.state.players[0].hp)
 	_check(leaks.size() == 1, "leak event (got %d)" % leaks.size())
 	if leaks.size() == 1:
-		_check(leaks[0].get("victim", "") == "crimson" and int(leaks[0].get("damage", 0)) == 1 and leaks[0].get("monster_type", "") == "grunt" and leaks[0].get("owner", "") == "azure" and int(leaks[0].get("lane", -1)) == 0, "leak event payload")
+		_check(leaks[0].get("victim", "") == "crimson" and int(leaks[0].get("damage", 0)) == 1 and leaks[0].get("monster_type", "") == "grunt" and leaks[0].get("owner", "") == "amber" and int(leaks[0].get("lane", -1)) == 0, "leak event payload")
 	_check(leak_m.alive, "leaked monster stays alive")
 	_check(s2.state.monsters.size() == 1, "leaked monster not removed")
 	_check(leak_m.lane == 1, "leaked monster teleported to next alive lane 1 (got %d)" % leak_m.lane)
@@ -756,11 +759,11 @@ func _test_movement_leak_siege() -> void:
 	var tps: Array = _events_named(events, "teleport")
 	_check(tps.size() == 1, "teleport event")
 	if tps.size() == 1:
-		_check(int(tps[0].get("monster_id", -1)) == leak_m.id and tps[0].get("monster_type", "") == "grunt" and tps[0].get("owner", "") == "azure" and int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 1 and int(tps[0].get("damage", -1)) == 1 and tps[0].get("victim", "") == "crimson", "teleport event payload")
+		_check(int(tps[0].get("monster_id", -1)) == leak_m.id and tps[0].get("monster_type", "") == "grunt" and tps[0].get("owner", "") == "amber" and int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 1 and int(tps[0].get("damage", -1)) == 1 and tps[0].get("victim", "") == "crimson", "teleport event payload")
 	# 重甲漏怪扣 2
 	var s3 := _new_sim(42)
 	s3.state.players[0].hp = 20.0
-	var brute_leak = s3.spawn_monster_at("azure", 0, "brute", 25.0, 5.5)
+	var brute_leak = s3.spawn_monster_at("amber", 0, "brute", 25.0, 5.5)
 	s3.drain_events()
 	_advance(s3, 0.7)
 	_check(_approx(s3.state.players[0].hp, 18.0), "brute leak -2 hp (hp=%.2f)" % s3.state.players[0].hp)
@@ -768,7 +771,7 @@ func _test_movement_leak_siege() -> void:
 	# 傳送保留 HP／護盾／等級／星級／限時效果／隱身／主人
 	var s3b := _new_sim(43)
 	s3b.state.players[0].hp = 60.0
-	var shade = s3b.spawn_monster_at("azure", 0, "shade", 25.0, 5.5, {"level": 2, "star": 2})
+	var shade = s3b.spawn_monster_at("amber", 0, "shade", 25.0, 5.5, {"level": 2, "star": 2})
 	shade.hp = 30.0
 	shade.shield = 7.0
 	shade.max_shield = 10.0
@@ -781,13 +784,13 @@ func _test_movement_leak_siege() -> void:
 	_check(_approx(shade.hp, 30.0) and _approx(shade.shield, 7.0) and _approx(shade.max_shield, 10.0), "teleport keeps hp/shield")
 	_check(int(shade.level) == 2 and int(shade.star) == 2, "teleport keeps level/star")
 	_check(_approx(shade.slow_until, 5.0) and _approx(shade.slow_pct, 0.4), "teleport keeps timed effects")
-	_check(shade.owner == "azure" and not shade.revealed, "teleport keeps owner and invisibility")
+	_check(shade.owner == "amber" and not shade.revealed, "teleport keeps owner and invisibility")
 	_check(_approx(s3b.state.players[0].hp, 59.0), "shade leak still -1 hp")
 	# 陣亡玩家賽道出口：唔扣血，照傳送去下一個生還者
 	var s3c := _new_sim(44)
 	s3c.state.players[0].alive = false
 	s3c.state.players[0].hp = 0.0
-	var dead_lane_m = s3c.spawn_monster_at("azure", 0, "grunt", 25.0, 5.5)
+	var dead_lane_m = s3c.spawn_monster_at("amber", 0, "grunt", 25.0, 5.5)
 	s3c.drain_events()
 	events = _advance(s3c, 0.4)
 	_check(_events_named(events, "leak").is_empty(), "dead lane exit emits no leak")
@@ -845,58 +848,74 @@ func _test_movement_leak_siege() -> void:
 	_check(m7.alive and absf(m7.y - 5.5) > 0.2, "grunt detours around tower (x=%.2f y=%.2f)" % [m7.x, m7.y])
 
 
-func _test_monster_queue() -> void:
-	# 體積半徑：正值、大怪大過細怪、同繪圖半徑一致。
+func _test_monster_spawn_spacing() -> void:
+	# 繪圖半徑：正值、大怪大過細怪。
 	var all_radii_ok := true
 	for type in GameData.MONSTERS.keys():
-		if GameData.monster_body_radius(type) <= 0.0:
+		if float(GameData.MONSTER_RADIUS.get(type, 0.0)) <= 0.0:
 			all_radii_ok = false
-	_check(all_radii_ok, "every monster type has a positive body radius")
-	_check(GameData.monster_body_radius("titan") > GameData.monster_body_radius("grunt"), "titan bigger than grunt")
-	_check(GameData.monster_body_radius("grunt") > GameData.monster_body_radius("swarm"), "grunt bigger than swarm")
-	_check(_approx(GameData.monster_body_radius("grunt"), 16.5 / GameData.TILE * GameData.MONSTER_BODY_SCALE, 1e-9), "body radius = pixel radius × scale / tile")
-	var need_gg: float = GameData.monster_body_radius("grunt") * 2.0 + GameData.MONSTER_QUEUE_GAP
+	_check(all_radii_ok, "every monster type has a positive draw radius")
+	_check(GameData.MONSTER_RADIUS["titan"] > GameData.MONSTER_RADIUS["grunt"], "titan bigger than grunt")
+	_check(GameData.MONSTER_RADIUS["grunt"] > GameData.MONSTER_RADIUS["swarm"], "grunt bigger than swarm")
 
-	# 重疊生怪：舊怪帶隊，另一隻退到啱啱夠位（唔重疊、保持密集）。
+	# 出怪間隔：保證同款怪之間距離 >= 視覺直徑（× 少少餘量）。
+	var stagger_all_ok := true
+	for type in GameData.MONSTERS.keys():
+		if GameData.monster_spawn_stagger(type, 1) <= 0.0:
+			stagger_all_ok = false
+	_check(stagger_all_ok, "every monster type has a positive spawn stagger")
+	var grunt_stagger: float = GameData.monster_spawn_stagger("grunt", 1)
+	var swarm_stagger: float = GameData.monster_spawn_stagger("swarm", 1)
+	_check(grunt_stagger > swarm_stagger, "bigger/slower grunt staggers more than swarm")
+	var gap_tiles: float = grunt_stagger * GameData.monster_speed_of("grunt", 1)
+	var need_tiles: float = 2.0 * float(GameData.MONSTER_RADIUS["grunt"]) / GameData.TILE
+	_check(gap_tiles >= need_tiles, "grunt spawn gap covers visual diameter (%.3f >= %.3f tiles)" % [gap_tiles, need_tiles])
+	_check(_approx(GameData.monster_spawn_stagger("grunt", 1), grunt_stagger), "stagger deterministic")
+	# 最快怪都唔會低過最短間隔。
+	var min_stagger: float = INF
+	for type in GameData.MONSTERS.keys():
+		min_stagger = minf(min_stagger, GameData.monster_spawn_stagger(type, 1))
+	_check(min_stagger >= GameData.MONSTER_SPAWN_STAGGER_MIN - 1e-9, "stagger never below min (%.3f)" % min_stagger)
+
+	# 同款怪連出：到齊之後保持唔重疊（距離 >= 直徑）。
 	var s1 := _new_sim(101)
-	var a1 = s1.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
-	var b1 = s1.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
-	s1._update_movement(GameData.FIXED_DT)
-	_check(a1.x > b1.x, "same-spot pair keeps spawn order as leader (a=%.4f b=%.4f)" % [a1.x, b1.x])
-	_check(_approx(a1.x - b1.x, need_gg, 1e-4), "overlapping pair spaced to body size (d=%.4f need=%.4f)" % [a1.x - b1.x, need_gg])
-	_check(absf(a1.y - 5.5) < 1e-4 and absf(b1.y - 5.5) < 1e-4, "queue stays on lane centerline")
+	for i in range(5):
+		var m = s1.spawn_monster_at("crimson", 0, "grunt", 0.5, 5.5)
+		m.spawn_delay = float(i) * grunt_stagger
+	for _i in range(90):
+		s1._update_movement(GameData.FIXED_DT)
+	var min_d: float = INF
+	for a in range(s1.state.monsters.size()):
+		for b in range(a + 1, s1.state.monsters.size()):
+			var pa = s1.state.monsters[a]
+			var pb = s1.state.monsters[b]
+			min_d = minf(min_d, _hypot(pa.x - pb.x, pa.y - pb.y))
+	_check(min_d >= need_tiles - 1e-3, "staggered grunts stay visually separated (min=%.3f need=%.3f)" % [min_d, need_tiles])
 
-	# 快怪追慢怪：唔超越、貼住間距排隊。
+	# 冇體積阻塞：快怪可以超越慢怪，唔會卡住。
 	var s2 := _new_sim(102)
 	var slow = s2.spawn_monster_at("crimson", 0, "brute", 3.0, 5.5)
 	var fast = s2.spawn_monster_at("crimson", 0, "runner", 2.0, 5.5)
-	var need_rb: float = GameData.monster_body_radius("brute") + GameData.monster_body_radius("runner") + GameData.MONSTER_QUEUE_GAP
-	var min_d: float = INF
 	var overtook := false
 	for _i in range(90):
 		s2._update_movement(GameData.FIXED_DT)
-		min_d = minf(min_d, _hypot(fast.x - slow.x, fast.y - slow.y))
-		if fast.x >= slow.x:
+		if fast.x > slow.x:
 			overtook = true
-	_check(not overtook, "fast runner never overtakes slow brute")
-	_check(min_d >= need_rb - 1e-3, "runner/brute never closer than body gap (min=%.4f need=%.4f)" % [min_d, need_rb])
-	_check(_approx(slow.x - fast.x, need_rb, 1e-3), "runner glued behind brute at body gap (d=%.4f)" % (slow.x - fast.x))
+	_check(overtook, "faster runner can pass slower brute (no body blocking)")
 
-	# 攻城怪停低拆塔：後面隻怪排隊，唔會穿過。
+	# 攻城怪停低拆塔：後面隻怪唔會排隊，可以照行。
 	var s3 := _new_sim(103)
 	_build(s3, 0, "arrow", 5, 4)
 	var t3 = _tower(s3, 0, 5, 4)
 	t3.hp = 100000.0
 	var ram = s3.spawn_monster_at("crimson", 0, "ram", 4.5, 5.5)
 	var follower = s3.spawn_monster_at("crimson", 0, "grunt", 3.2, 5.5)
-	var need_rg: float = GameData.monster_body_radius("ram") + GameData.monster_body_radius("grunt") + GameData.MONSTER_QUEUE_GAP
 	for _i in range(60):
 		s3._update_movement(GameData.FIXED_DT)
 	_check(_approx(ram.x, 4.5, 1e-5), "siege ram stays put while tower in reach (x=%.4f)" % ram.x)
-	_check(follower.x < ram.x, "follower never passes sieging ram")
-	_check(_approx(ram.x - follower.x, need_rg, 1e-3), "follower queues behind ram at body gap (d=%.4f need=%.4f)" % [ram.x - follower.x, need_rg])
+	_check(follower.x > 4.5, "follower walks past sieging ram (x=%.2f)" % follower.x)
 
-	# 暈眩怪停低：後面隻怪都排隊。
+	# 暈眩怪停低：後面隻怪唔會排隊。
 	var s4 := _new_sim(104)
 	var front = s4.spawn_monster_at("crimson", 0, "grunt", 3.0, 5.5)
 	front.stun_until = 5.0
@@ -904,73 +923,15 @@ func _test_monster_queue() -> void:
 	for _i in range(90):
 		s4._update_movement(GameData.FIXED_DT)
 	_check(_approx(front.x, 3.0, 1e-5), "stunned front stays put (x=%.4f)" % front.x)
-	_check(_approx(front.x - back.x, need_gg, 1e-3), "queue forms behind stunned monster (d=%.4f)" % (front.x - back.x))
+	_check(back.x > 3.5, "monster behind stunned front keeps walking (x=%.2f)" % back.x)
 
-	# 入口一次過多隻：排到入口外（x < 0），對齊路徑，間距一致。
+	# 入口一次過多隻：唔會互相推開／卡住，各自照行。
 	var s5 := _new_sim(105)
-	var entry: Array = []
-	for i in range(4):
-		entry.append(s5.spawn_monster_at("crimson", 0, "grunt", 0.5 + 0.04 * i, 5.5))
-	s5._update_movement(GameData.FIXED_DT)
-	entry.sort_custom(func(p, q): return p.x > q.x)
-	var any_neg := false
-	var entry_ok := true
-	var entry_dense := true
-	for i in range(entry.size()):
-		if entry[i].x < 0.0:
-			any_neg = true
-		if absf(entry[i].y - 5.5) > 1e-4:
-			entry_ok = false
-		if i > 0:
-			var d: float = _hypot(entry[i].x - entry[i - 1].x, entry[i].y - entry[i - 1].y)
-			if absf(d - need_gg) > 1e-3:
-				entry_dense = false
-	_check(any_neg, "entry overflow queues outside the lane (x<0)")
-	_check(entry_ok, "entry queue aligns to lane path")
-	_check(entry_dense, "entry queue dense at body gap")
-
-	# 飛行怪：同位置出發都唔重疊，沿去出口直線排。
-	var s6 := _new_sim(106)
-	var bat_a = s6.spawn_monster_at("azure", 0, "bat", 3.0, 3.0)
-	var bat_b = s6.spawn_monster_at("azure", 0, "bat", 3.0, 3.0)
-	var need_bb: float = GameData.monster_body_radius("bat") * 2.0 + GameData.MONSTER_QUEUE_GAP
-	var exit_pt := Vector2(float(GameData.EXIT.x) + 0.5, float(GameData.ENTRY.y) + 0.5)
+	var entry = s5.spawn_monster_at("crimson", 0, "grunt", 0.5, 5.5)
+	var entry2 = s5.spawn_monster_at("crimson", 0, "grunt", 0.5, 5.5)
 	for _i in range(30):
-		s6._update_movement(GameData.FIXED_DT)
-	var d_air: float = _hypot(bat_a.x - bat_b.x, bat_a.y - bat_b.y)
-	_check(d_air >= need_bb - 1e-3, "flying pair keeps body gap (d=%.4f need=%.4f)" % [d_air, need_bb])
-	var va := Vector2(bat_a.x - exit_pt.x, bat_a.y - exit_pt.y)
-	var vb := Vector2(bat_b.x - exit_pt.x, bat_b.y - exit_pt.y)
-	var cross: float = absf(va.x * vb.y - va.y * vb.x)
-	_check(cross < 1e-3, "flying pair stays on line to exit (cross=%.6f)" % cross)
-	_check(bat_a.x > 3.0 and bat_b.x > 3.0, "flying pair still advances toward exit")
-
-	# 轉角（繞塔）：全程任何一刻都唔重疊，次序唔亂。
-	var s7 := _new_sim(107)
-	_build(s7, 0, "arrow", 5, 5)
-	var geom: Dictionary = s7._lane_path_geom(0)
-	_check(not geom.is_empty(), "lane path geometry available")
-	var corner_grunts: Array = []
-	for i in range(6):
-		corner_grunts.append(s7.spawn_monster_at("crimson", 0, "grunt", 3.0 + 0.02 * i, 5.5))
-	var overlap := false
-	var order_bad := false
-	for _i in range(180):
-		s7._update_movement(GameData.FIXED_DT)
-		for a_i in range(corner_grunts.size()):
-			for b_i in range(a_i + 1, corner_grunts.size()):
-				var pa = corner_grunts[a_i]
-				var pb = corner_grunts[b_i]
-				if _hypot(pa.x - pb.x, pa.y - pb.y) < need_gg - 2e-3:
-					overlap = true
-		var prev_cs: float = -INF
-		for m in corner_grunts:
-			var cur_s: float = s7._project_on_path(Vector2(m.x, m.y), geom["pts"], geom["seg_len"], geom["cum"])
-			if cur_s < prev_cs - 1e-4:
-				order_bad = true
-			prev_cs = cur_s
-	_check(not overlap, "queue never overlaps through corner")
-	_check(not order_bad, "queue order preserved through corner")
+		s5._update_movement(GameData.FIXED_DT)
+	_check(entry.x > 0.9 and entry2.x > 0.9, "entry monsters advance freely without queueing")
 
 
 # ---------------------------------------------------------------------------
@@ -1480,13 +1441,255 @@ func _test_monster_abilities() -> void:
 	_check(_approx(bat4.x, 5.0 + 1.8, 0.01) and _approx(bat4.y, 5.5, 1e-5), "flying bat passes over blocked cell (x=%.3f)" % bat4.x)
 	# 飛行漏怪照樣扣血傳送
 	var s11c := _new_sim(96)
-	var bat5 = s11c.spawn_monster_at("azure", 0, "bat", 25.4, 5.5)
+	var bat5 = s11c.spawn_monster_at("amber", 0, "bat", 25.4, 5.5)
 	s11c.drain_events()
 	var ev11: Array = _advance(s11c, 0.5)
 	_check(_approx(s11c.state.players[0].hp, 99.0), "flying leak -1 hp (hp=%.1f)" % s11c.state.players[0].hp)
 	_check(bat5.alive and bat5.lane == 1, "flying monster teleports after leak")
 	_check(_events_named(ev11, "leak").size() == 1, "flying leak event")
 
+
+
+# ---------------------------------------------------------------------------
+func _test_leak_cycle() -> void:
+	# 漏過嘅賽道可以重複：owner amber(3) 嘅怪喺 lane 2 漏完 → 0 → 1 → 2 → 0 ……
+	# 主人條賽道依然要跳過（有其他非主人生還賽道時）。
+	# players: 0 crimson, 1 azure, 2 verdant, 3 amber
+	var s := _new_sim(300)
+	var m = s.spawn_monster_at("amber", 2, "grunt", 25.0, 5.5)
+	s.drain_events()
+	var ev: Array = _advance(s, 0.4)
+	var tps: Array = _events_named(ev, "teleport")
+	_check(tps.size() == 1, "owner-lane skip teleport (got %d)" % tps.size())
+	if tps.size() == 1:
+		_check(int(tps[0].get("from_lane", -1)) == 2 and int(tps[0].get("to_lane", -1)) == 0, "leak skips owner lane 3 and wraps to lane 0")
+	_check(m.alive and m.lane == 0, "monster alive on lane 0")
+	_check(_approx(s.state.players[2].hp, 99.0), "first leak hit verdant")
+	_check(_approx(s.state.players[3].hp, 100.0), "owner hp untouched")
+	# lane 0 → 1 → 2（重複）→ 0（重複）
+	var expect := [1, 2, 0, 1]
+	for i in range(expect.size()):
+		m.x = 25.0
+		m.y = 5.5
+		s.drain_events()
+		ev = _advance(s, 0.4)
+		tps = _events_named(ev, "teleport")
+		var got: int = int(tps[0].get("to_lane", -1)) if tps.size() == 1 else -1
+		_check(tps.size() == 1 and got == expect[i], "leak cycle step %d -> lane %d (got %d)" % [i, expect[i], got])
+		_check(m.alive and m.lane == expect[i], "monster alive on lane %d" % expect[i])
+		_check(_events_named(ev, "leakEnd").is_empty(), "no leakEnd while players alive (step %d)" % i)
+		_check(_approx(s.state.players[3].hp, 100.0), "owner never damaged in cycle (step %d)" % i)
+	_check(_approx(s.state.players[0].hp, 98.0), "crimson hit twice after full cycle")
+	_check(_approx(s.state.players[1].hp, 99.0), "azure hit once after full cycle")
+	_check(_approx(s.state.players[2].hp, 98.0), "verdant hit twice after full cycle")
+	# 下一個係主人：owner azure(1) 嘅怪喺 lane 0 漏完 → skip lane 1 → 去 lane 2
+	var s1 := _new_sim(305)
+	var m1 = s1.spawn_monster_at("azure", 0, "grunt", 25.0, 5.5)
+	s1.drain_events()
+	_advance(s1, 0.4)
+	_check(m1.alive and m1.lane == 2, "leak skips owner lane on the way (lane=%d)" % m1.lane)
+	_check(_approx(s1.state.players[1].hp, 100.0), "azure owner untouched")
+	# 二人局（0 crimson 主人 + 1 azure 生還）：漏到 azure lane 之後喺 azure lane 循環，唔返主人場
+	var s2 := _new_sim(302)
+	s2.state.players[2].alive = false
+	s2.state.players[2].hp = 0.0
+	s2.state.players[3].alive = false
+	s2.state.players[3].hp = 0.0
+	var m2 = s2.spawn_monster_at("crimson", 0, "grunt", 25.0, 5.5)
+	s2.drain_events()
+	ev = _advance(s2, 0.4)
+	_check(m2.alive and m2.lane == 1, "two-player: leak goes to other alive lane 1")
+	_check(_approx(s2.state.players[0].hp, 99.0), "two-player: owner hit on own lane")
+	m2.x = 25.0
+	m2.y = 5.5
+	s2.drain_events()
+	ev = _advance(s2, 0.4)
+	tps = _events_named(ev, "teleport")
+	_check(tps.size() == 1 and int(tps[0].get("to_lane", -1)) == 1, "two-player: leak loops on azure lane 1 (not owner)")
+	_check(m2.alive and m2.lane == 1, "two-player: monster keeps cycling lane 1")
+	_check(_approx(s2.state.players[1].hp, 99.0), "two-player: azure hit again")
+	_check(_approx(s2.state.players[0].hp, 99.0), "two-player: owner not hit again")
+	_check(_events_named(ev, "leakEnd").is_empty(), "two-player: monster never vanishes while azure lives")
+	# 紅方出怪、對手得藍(1)同綠(2)（橙 3 已死）：紅怪 0→1→2→1→2…，永遠跳過紅 0
+	var s2b := _new_sim(307)
+	s2b.state.players[3].alive = false
+	s2b.state.players[3].hp = 0.0
+	var mr = s2b.spawn_monster_at("crimson", 0, "grunt", 25.0, 5.5)
+	s2b.drain_events()
+	s2b._leave_lane(mr)
+	mr.lane = 1
+	s2b._leave_lane(mr)
+	mr.lane = 2
+	s2b._leave_lane(mr)
+	mr.lane = 1
+	s2b._leave_lane(mr)
+	var tps_r: Array = _events_named(s2b.drain_events(), "teleport")
+	var seq_r: Array = []
+	for tp in tps_r:
+		seq_r.append([int(tp.get("from_lane", -1)), int(tp.get("to_lane", -1))])
+	_check(seq_r == [[0, 1], [1, 2], [2, 1], [1, 2]], "red monster skips red: 0->1->2->1->2 (got %s)" % str(seq_r))
+	_check(mr.alive and mr.lane == 2, "red monster alive on lane 2")
+	var red_to_owner := false
+	for st in seq_r:
+		if int(st[1]) == 0:
+			red_to_owner = true
+	_check(not red_to_owner, "three-player: red monster never teleports back to red lane")
+	# 藍方嘅怪：藍(1)→綠(2)→紅(0)→綠(2)→紅(0)…（跳過藍自己）
+	var mb = s2b.spawn_monster_at("azure", 1, "grunt", 25.0, 5.5)
+	s2b.drain_events()
+	s2b._leave_lane(mb)
+	mb.lane = 2
+	s2b._leave_lane(mb)
+	mb.lane = 0
+	s2b._leave_lane(mb)
+	var tps_b: Array = _events_named(s2b.drain_events(), "teleport")
+	var seq_b: Array = []
+	for tp in tps_b:
+		seq_b.append([int(tp.get("from_lane", -1)), int(tp.get("to_lane", -1))])
+	_check(seq_b == [[1, 2], [2, 0], [0, 2]], "blue monster skips blue: 1->2->0->2 (got %s)" % str(seq_b))
+	var blue_to_owner := false
+	for st in seq_b:
+		if int(st[1]) == 1:
+			blue_to_owner = true
+	_check(not blue_to_owner, "three-player: blue monster never teleports back to blue lane")
+	# 綠死亡後剩紅(0)+藍(1)：紅怪→藍並喺藍循環；藍怪→紅並喺紅循環（各自跳過主人）
+	var s2c := _new_sim(308)
+	s2c.state.players[2].alive = false
+	s2c.state.players[2].hp = 0.0
+	s2c.state.players[3].alive = false
+	s2c.state.players[3].hp = 0.0
+	# 場上兩隻怪：紅怪喺死咗嘅綠 lane 2，藍怪都喺綠 lane 2
+	var mr2 = s2c.spawn_monster_at("crimson", 2, "grunt", 25.0, 5.5)
+	var mb2 = s2c.spawn_monster_at("azure", 2, "grunt", 25.0, 5.5)
+	s2c.drain_events()
+	s2c._leave_lane(mr2)
+	s2c._leave_lane(mb2)
+	_check(mr2.alive and mr2.lane == 1, "green dead: red monster at green lane moves to blue lane")
+	_check(mb2.alive and mb2.lane == 0, "green dead: blue monster at green lane moves to red lane")
+	var ev2c: Array = s2c.drain_events()
+	_check(_events_named(ev2c, "leakEnd").is_empty(), "green dead: both monsters survive")
+	# 再漏：紅怪喺藍漏 → 藍循環；藍怪喺紅漏 → 紅循環
+	s2c._leave_lane(mr2)
+	s2c._leave_lane(mb2)
+	var tps2c: Array = _events_named(s2c.drain_events(), "teleport")
+	_check(tps2c.size() == 2 and int(tps2c[0].get("to_lane", -1)) == 1 and int(tps2c[1].get("to_lane", -1)) == 0, "green dead: red loops blue, blue loops red")
+	_check(mr2.lane == 1 and mb2.lane == 0, "green dead: monsters stay on opponent lanes")
+	# 紅怪喺紅 lane 0 漏 → 去藍 1（唔留喺主人場）；藍怪喺藍 lane 1 漏 → 去紅 0
+	mr2.lane = 0
+	mb2.lane = 1
+	s2c._leave_lane(mr2)
+	s2c._leave_lane(mb2)
+	var tps2d: Array = _events_named(s2c.drain_events(), "teleport")
+	_check(tps2d.size() == 2 and int(tps2d[0].get("to_lane", -1)) == 1 and int(tps2d[1].get("to_lane", -1)) == 0, "green dead: owner-lane leak crosses to opponent")
+	# 只剩主人（crimson lane 0）生還：怪喺主人 lane 漏 → 主人 lane 循環；怪喺死 lane 漏 → 傳去主人 lane
+	var s3 := _new_sim(303)
+	s3.state.players[1].alive = false
+	s3.state.players[1].hp = 0.0
+	s3.state.players[2].alive = false
+	s3.state.players[2].hp = 0.0
+	s3.state.players[3].alive = false
+	s3.state.players[3].hp = 0.0
+	var m3 = s3.spawn_monster_at("crimson", 0, "grunt", 25.0, 5.5)
+	s3.drain_events()
+	s3._leave_lane(m3)
+	ev = s3.drain_events()
+	tps = _events_named(ev, "teleport")
+	_check(tps.size() == 1 and int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 0, "owner-only: monster loops on owner lane 0")
+	_check(m3.alive and m3.lane == 0 and _events_named(ev, "leakEnd").is_empty(), "owner-only: monster survives and keeps cycling")
+	_check(_approx(s3.state.players[0].hp, 99.0), "owner-only: owner took leak damage")
+	var m3b = s3.spawn_monster_at("crimson", 2, "grunt", 25.0, 5.5)
+	s3.drain_events()
+	s3._leave_lane(m3b)
+	ev = s3.drain_events()
+	tps = _events_named(ev, "teleport")
+	_check(tps.size() == 1 and int(tps[0].get("from_lane", -1)) == 2 and int(tps[0].get("to_lane", -1)) == 0, "owner-only: dead-lane leak goes to owner lane 0")
+	_check(m3b.alive and m3b.lane == 0, "owner-only: dead-lane monster alive on owner lane")
+	# 主人已死、只剩 azure lane 1：怪喺 lane 1 漏 → lane 1 循環；怪喺死 lane 0 漏 → 去 lane 1
+	var s4 := _new_sim(304)
+	s4.state.players[0].alive = false
+	s4.state.players[0].hp = 0.0
+	s4.state.players[2].alive = false
+	s4.state.players[2].hp = 0.0
+	s4.state.players[3].alive = false
+	s4.state.players[3].hp = 0.0
+	var m4 = s4.spawn_monster_at("crimson", 1, "grunt", 25.0, 5.5)
+	s4.drain_events()
+	s4._leave_lane(m4)
+	ev = s4.drain_events()
+	tps = _events_named(ev, "teleport")
+	_check(tps.size() == 1 and int(tps[0].get("to_lane", -1)) == 1 and m4.alive, "dead owner: monster loops on survivor lane 1")
+	_check(_approx(s4.state.players[1].hp, 99.0), "dead owner: azure takes the leak")
+	var m4b = s4.spawn_monster_at("crimson", 0, "grunt", 25.0, 5.5)
+	s4.drain_events()
+	s4._leave_lane(m4b)
+	ev = s4.drain_events()
+	tps = _events_named(ev, "teleport")
+	_check(tps.size() == 1 and int(tps[0].get("from_lane", -1)) == 0 and int(tps[0].get("to_lane", -1)) == 1, "dead owner: dead-lane leak joins survivor lane 1")
+	# 全部玩家都死晒 → 隻怪先會消失（leakEnd）
+	var s5 := _new_sim(306)
+	for p in s5.state.players:
+		p.alive = false
+		p.hp = 0.0
+	var m5 = s5.spawn_monster_at("crimson", 0, "grunt", 25.0, 5.5)
+	s5.drain_events()
+	s5._leave_lane(m5)
+	var ev5: Array = s5.drain_events()
+	var ends: Array = _events_named(ev5, "leakEnd")
+	_check(ends.size() == 1 and not m5.alive, "all players dead -> leakEnd and monster vanishes")
+
+
+# ---------------------------------------------------------------------------
+func _test_invisible_visibility() -> void:
+	var s := _new_sim(310)
+	var shade = s.spawn_monster_at("crimson", 0, "shade", 3.5, 5.5)
+	_check(s.is_visible_to(shade, "crimson"), "owner sees own invisible monster")
+	_check(not s.is_visible_to(shade, "azure"), "opponent without detection cannot see invisible")
+	_check(not s.is_visible_to(shade, "amber"), "second opponent cannot see invisible")
+	_check(not s.is_visible_to(shade, ""), "unknown viewer sees nothing invisible")
+	var grunt = s.spawn_monster_at("crimson", 0, "grunt", 3.5, 5.5)
+	_check(s.is_visible_to(grunt, "azure") and s.is_visible_to(grunt, ""), "normal monster visible to all")
+	shade.marked_until = s.state.t + 5.0
+	_check(s.is_visible_to(shade, "azure"), "marked invisible visible to all")
+	shade.marked_until = 0.0
+	shade.alive = false
+	_check(not s.is_visible_to(shade, "crimson"), "dead monster not visible")
+	# 對手自己嘅哨塔（lane 1）覆蓋到先見到
+	var s2 := _new_sim(311)
+	var sh2 = s2.spawn_monster_at("crimson", 1, "shade", 3.5, 5.4)
+	_check(not s2.is_visible_to(sh2, "azure"), "azure without watcher cannot see")
+	_build(s2, 1, "watcher", 3, 5)
+	_check(_tower(s2, 1, 3, 5) != null, "azure watcher built")
+	_check(s2.is_visible_to(sh2, "azure"), "viewer's own watcher detects invisible in range")
+	_check(s2.is_visible_to(sh2, "crimson"), "owner still sees own shade")
+	_check(not s2.is_visible_to(sh2, "amber"), "third party without detection cannot see")
+	sh2.x = 0.1
+	_check(not s2.is_visible_to(sh2, "azure"), "invisible outside watcher range not visible")
+	# 哨塔喺第條 lane 唔幫手反隱
+	var s3 := _new_sim(312)
+	var sh3 = s3.spawn_monster_at("crimson", 0, "shade", 3.5, 5.4)
+	_build(s3, 1, "watcher", 3, 5)
+	_check(not s3.is_visible_to(sh3, "azure"), "watcher on other lane does not detect")
+	# 敵方哨塔令 sim revealed=true 都唔等於第三方見到
+	var s4 := _new_sim(313)
+	var sh4 = s4.spawn_monster_at("crimson", 0, "shade", 3.5, 5.4)
+	_build(s4, 0, "watcher", 3, 5)
+	for _i in range(6):
+		s4.step()
+	s4.drain_events()
+	_check(sh4.revealed, "crimson watcher sets revealed flag")
+	_check(s4.is_visible_to(sh4, "crimson"), "crimson sees own shade")
+	_check(not s4.is_visible_to(sh4, "amber"), "sim revealed flag does not grant third-party visibility")
+	# 刺客 Lv3 detect_mult 0.5：哨塔半徑 3 → 1.5
+	var s5 := _new_sim(314)
+	var a1 = s5.spawn_monster_at("crimson", 1, "assassin", 1.8, 5.4)
+	_build(s5, 1, "watcher", 3, 5)
+	_check(s5.is_visible_to(a1, "azure"), "lv1 assassin detected at dist ~1.7 within radius 3")
+	var s6 := _new_sim(315)
+	var a3 = s6.spawn_monster_at("crimson", 1, "assassin", 1.8, 5.4, {"level": 3})
+	_build(s6, 1, "watcher", 3, 5)
+	_check(not s6.is_visible_to(a3, "azure"), "lv3 assassin halves detection radius (1.5) so dist ~1.7 hidden")
+	a3.x = 2.5
+	_check(s6.is_visible_to(a3, "azure"), "lv3 assassin visible within halved radius")
 
 
 # ---------------------------------------------------------------------------
@@ -1584,7 +1787,8 @@ func _test_base_wave() -> void:
 	while s.state.monsters.is_empty():
 		events.append_array(_step_once(s))
 	_check(s.state.monsters.size() == 40, "base wave at 10s: 10 grunts x 4 lanes (got %d)" % s.state.monsters.size())
-	# 錯開出場：每條 lane 10 隻，delay 0, 0.08, ..., 0.72
+	# 錯開出場：每條 lane 10 隻，按 grunt 視覺直徑錯開
+	var base_stagger: float = GameData.monster_spawn_stagger("grunt", 1)
 	var delays: Array = []
 	for m in s.state.monsters:
 		delays.append(m.spawn_delay)
@@ -1593,10 +1797,10 @@ func _test_base_wave() -> void:
 	if stagger_ok:
 		for k in range(40):
 			var idx: int = k / 4
-			var expected: float = 0.0 if idx == 0 else float(idx) * 0.08 - GameData.FIXED_DT
+			var expected: float = 0.0 if idx == 0 else float(idx) * base_stagger - GameData.FIXED_DT
 			if not _approx(float(delays[k]), expected, 1e-6):
 				stagger_ok = false
-	_check(stagger_ok, "base wave stagger 0.08s x 9 per lane, decremented same tick (got %s)" % str(delays))
+	_check(stagger_ok, "base wave stagger %.3fs x 9 per lane, decremented same tick (got %s)" % [base_stagger, str(delays)])
 	var per_lane := [0, 0, 0, 0]
 	var owners := {}
 	var types_ok := true
