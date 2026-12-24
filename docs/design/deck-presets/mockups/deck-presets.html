@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>deck-presets mockup — line-tower-wars</title>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#131b2e; --panel2:#1c2942; --hi:#26375a;
+    --border:#2c3b5e; --border-deep:#22304a; --text:#e8edf7; --muted:#8a97b3;
+    --sub:#a9b6cf; --gold:#ffd166; --good:#7ee787; --warn:#f6a04d; --bad:#ff6b6b;
+    --dock:#101828; --empty:#0f1626; --dis-bg:#1a2438; --dis-text:#8794ad;
+    --blue-bg:#2d4a7a; --blue-hov:#3a5c94; --blue-bd:#4c8fd6;
+    --neu-bg:#2a3348; --neu-hov:#3a4662; --neu-bd:#4a5878;
+    --danger-bg:#8c3542; --danger-hov:#a34252; --danger-prs:#6e2833; --danger-bd:#ff8f8f;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:#070b14;color:#e8edf7;
+    font-family:"Noto Sans TC","Noto Sans CJK TC","PingFang TC","Microsoft JhengHei",sans-serif;}
+  #toolbar{position:fixed;left:0;right:0;top:0;height:64px;background:#0d1424;
+    border-bottom:1px solid #2c3b5e;display:flex;align-items:center;gap:8px;padding:0 16px;z-index:1000;
+    font-size:13px;color:#a9b6cf;flex-wrap:wrap;}
+  #toolbar strong{color:#ffd166;font-size:14px;margin-right:8px;}
+  #toolbar button{font:inherit;font-size:12px;height:30px;padding:0 10px;background:#1c2942;
+    color:#e8edf7;border:1px solid #3a4b70;cursor:pointer;}
+  #toolbar button:hover{background:#26375a;}
+  #toolbar .sp{flex:1;}
+  #viewport{position:fixed;left:0;right:0;top:64px;bottom:0;display:flex;align-items:center;justify-content:center;
+    overflow:hidden;background:#070b14;}
+  #stage{position:relative;width:1600px;height:900px;transform-origin:center center;background:#0b1020;
+    overflow:hidden;flex:0 0 auto;}
+
+  /* ------- base ------- */
+  .abs{position:absolute;}
+  .title{left:0;top:32px;width:1600px;text-align:center;font-size:32px;line-height:40px;color:#ffd166;}
+  .subtitle{left:0;top:76px;width:1600px;text-align:center;font-size:14px;line-height:20px;color:#8a97b3;}
+  .sect{font-size:15px;line-height:20px;color:#ffd166;}
+  .legend{left:24px;top:526px;width:420px;font-size:11px;line-height:18px;color:#a9b6cf;}
+  .legend b{color:#e8edf7;font-weight:normal;}
+
+  /* ------- cards ------- */
+  .card{position:absolute;background:#131b2e;border:1px solid #2c3b5e;cursor:pointer;overflow:hidden;user-select:none;}
+  .card:hover{background:#1c2942;border-color:#4c8fd6;}
+  .card.selected{background:#1c2942;border:2px solid #ffd166;}
+  .card.selected:hover{border-color:#ffd166;}
+  .card .bar{position:absolute;left:0;right:0;top:0;height:3px;}
+  .card .tag{position:absolute;left:5px;top:6px;font-size:9px;line-height:11px;color:#8a97b3;}
+  .card .icon{position:absolute;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:600;color:#0b1020;}
+  .card .nm{position:absolute;left:0;right:0;text-align:center;font-size:12px;line-height:14px;color:#e8edf7;
+    white-space:nowrap;overflow:hidden;}
+  .card .st{position:absolute;left:0;right:0;text-align:center;font-size:10px;line-height:12px;color:#ffd166;}
+  .card .cost{position:absolute;left:0;right:0;text-align:center;font-size:11px;line-height:13px;color:#ffd166;}
+  .card.m .nm{font-size:13px;line-height:15px;}
+  .card .cnt{position:absolute;right:5px;top:5px;font-size:10px;line-height:11px;padding:1px 3px;
+    background:#0b1020;border:1px solid #2c3b5e;color:#e8edf7;}
+  .card .meta1{position:absolute;left:0;right:0;text-align:center;font-size:10px;line-height:12px;color:#7ee787;}
+  .card .meta2{position:absolute;left:0;right:0;text-align:center;font-size:10px;line-height:12px;color:#a9b6cf;}
+  .card .tier{position:absolute;left:0;right:0;text-align:center;font-size:10px;line-height:12px;}
+  .card .fly{position:absolute;left:5px;top:6px;font-size:9px;line-height:11px;color:#7dd3fc;}
+  .card .veil{position:absolute;inset:0;background:rgba(10,15,26,.62);}
+  .card .lockbar{position:absolute;left:2px;right:2px;bottom:2px;height:18px;line-height:18px;text-align:center;
+    background:rgba(11,16,32,.92);color:#f6a04d;font-size:11px;}
+
+  /* ------- chosen panel ------- */
+  .panel{position:absolute;background:#131b2e;border:1px solid #2c3b5e;}
+  .chosen-row{position:absolute;left:472px;width:252px;height:27px;background:#0f1626;border:1px solid #2c3b5e;
+    cursor:pointer;user-select:none;}
+  .chosen-row:hover{background:#1c2942;border-color:#4c8fd6;}
+  .chosen-row .k{position:absolute;left:6px;top:6px;font-size:11px;line-height:13px;color:#ffd166;}
+  .chosen-row .n{position:absolute;left:24px;top:5px;font-size:12px;line-height:15px;color:#e8edf7;}
+  .chosen-row .s{position:absolute;right:6px;top:6px;font-size:10px;line-height:13px;color:#ffd166;}
+  .chosen-empty{border-style:dashed;color:#5f6d8a;font-size:11px;line-height:25px;text-align:center;cursor:default;}
+  .chosen-empty:hover{background:#0f1626;border-color:#2c3b5e;}
+
+  /* ------- bottom buttons ------- */
+  .bottomb{position:absolute;height:48px;border:1px solid #5a6888;background:#3a4358;color:#e8edf7;
+    font:inherit;cursor:pointer;text-align:center;}
+  .bottomb:hover{filter:brightness(1.15);}
+  .bottomb.primary{background:#2f7d4f;border-color:#7ee787;font-size:17px;}
+  .bottomb.back{font-size:14px;}
+
+  /* ------- preset dock ------- */
+  #dock{position:absolute;left:24px;top:782px;width:1508px;height:102px;background:#101828;
+    border:1px solid #2c3b5e;}
+  #dock .dt{position:absolute;left:16px;top:20px;font-size:14px;line-height:18px;color:#ffd166;}
+  #dock .d1{position:absolute;left:16px;top:42px;font-size:11px;line-height:14px;color:#a9b6cf;}
+  #dock .d2{position:absolute;left:16px;top:58px;font-size:10px;line-height:13px;color:#8794ad;}
+  #dock .d3{position:absolute;left:16px;top:74px;font-size:10px;line-height:13px;color:#8a97b3;}
+  .slot{position:absolute;top:10px;width:440px;height:80px;background:#131b2e;border:1px solid #2c3b5e;user-select:none;}
+  .slot.empty{background:#0f1626;}
+  .slot:hover{background:#1c2942;border-color:#4c8fd6;}
+  .slot.in_use{border:2px solid #2f7d4f;}
+  .slot.in_use:hover{background:#1c2942;border-color:#2f7d4f;}
+  .slot .chip{position:absolute;left:10px;top:7px;width:22px;height:22px;line-height:22px;text-align:center;
+    background:#1c2942;border:1px solid #2c3b5e;color:#ffd166;font-size:12px;}
+  .slot .nm{position:absolute;left:40px;top:9px;font-size:14px;line-height:20px;color:#e8edf7;}
+  .slot .stt{position:absolute;right:10px;top:11px;font-size:11px;line-height:16px;text-align:right;}
+  .slot .pill{position:absolute;right:10px;top:8px;width:78px;height:20px;line-height:18px;text-align:center;
+    background:#12261f;border:1px solid #2f7d4f;color:#7ee787;font-size:11px;}
+  .slot .sum{position:absolute;left:10px;top:31px;width:420px;height:14px;line-height:14px;font-size:11px;
+    color:#a9b6cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .slot .sum.dim{color:#8a97b3;}
+  .slot .sum.bad{color:#ff6b6b;}
+
+  .pbtn{position:absolute;top:48px;height:26px;font:inherit;font-size:12px;line-height:24px;padding:0;
+    text-align:center;cursor:pointer;border:1px solid;white-space:nowrap;}
+  .pbtn.blue{background:#2d4a7a;border-color:#4c8fd6;color:#e8edf7;}
+  .pbtn.blue:hover{background:#3a5c94;}
+  .pbtn.neutral{background:#2a3348;border-color:#4a5878;color:#e8edf7;}
+  .pbtn.neutral:hover{background:#3a4662;}
+  .pbtn.ghost{background:transparent;border-color:#2c3b5e;color:#a9b6cf;}
+  .pbtn.ghost:hover{background:#3a1f28;border-color:#ff6b6b;color:#ffb3b3;}
+  .pbtn.dis{background:#1a2438;border-color:#2c3b5e;color:#8794ad;}
+
+  /* ------- toast ------- */
+  #toast{position:absolute;left:250px;top:18px;width:1100px;height:34px;line-height:32px;text-align:center;
+    background:#131b2e;border:1px solid #3a4b70;font-size:15px;z-index:200;}
+
+  /* ------- modal ------- */
+  #scrim{position:absolute;inset:0;background:rgba(4,6,15,.8);z-index:150;}
+  #modal{position:absolute;left:540px;top:312px;width:520px;height:276px;background:#131b2e;
+    border:2px solid #2c3b5e;z-index:160;}
+  #modal .accent{position:absolute;left:0;top:0;width:100%;height:4px;background:#ff6b6b;}
+  #modal .mtitle{position:absolute;left:0;top:30px;width:100%;text-align:center;font-size:22px;line-height:28px;color:#e8edf7;}
+  #modal .mbody{position:absolute;left:0;top:74px;width:100%;text-align:center;font-size:14px;line-height:20px;color:#cfd8ea;}
+  #modal .msum{position:absolute;left:32px;top:102px;width:456px;text-align:center;font-size:12px;line-height:16px;
+    color:#a9b6cf;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #modal .mwarn{position:absolute;left:0;top:126px;width:100%;text-align:center;font-size:12px;line-height:16px;color:#ff6b6b;}
+  #modal .mdiv{position:absolute;left:20px;top:160px;width:480px;height:1px;background:#2c3b5e;}
+  .mbtn{position:absolute;top:196px;height:44px;font:inherit;cursor:pointer;text-align:center;}
+  .mbtn.cancel{left:100px;width:140px;background:#3a4358;border:1px solid #5a6888;color:#e8edf7;font-size:14px;}
+  .mbtn.cancel:hover{background:#4a5570;}
+  .mbtn.danger{left:260px;width:160px;background:#8c3542;border:1.5px solid #ff8f8f;color:#ffffff;font-size:15px;}
+  .mbtn.danger:hover{background:#a34252;}
+  .mbtn.danger:active{background:#6e2833;}
+  #modal .mhint{position:absolute;left:0;top:252px;width:100%;text-align:center;font-size:11px;line-height:14px;color:#8a97b3;}
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <strong>deck-presets mockup</strong>
+  <span>1600×900 版面示意 · 可撳卡牌／slot 掣／鍵盤 1–3（載入）、Esc、Enter</span>
+  <span class="sp"></span>
+  <button id="bReset">重設：初次使用</button>
+  <button id="bLocked">示範：未解鎖 slot</button>
+  <button id="bCorrupt">示範：損壞 slot</button>
+  <button id="bToggleLock">模擬未解鎖卡：關</button>
+</div>
+<div id="viewport"><div id="stage"></div></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ------------------------------------------------------------------
+  // Card definitions (names/order mirror scripts/game_data.gd; values simplified for mockup)
+  // ------------------------------------------------------------------
+  const TOWER_ORDER = ["arrow","cannon","frost","watcher","tesla","venom","sniper","flame","amplifier","armorBreaker","vault","twin"];
+  const MONSTER_ORDER = ["swarm","grunt","runner","mossling","bat","shield","shade","brute","bomber","berserker","healer","ram","splitter","gargoyle","colossus","warlord","assassin","immortal","dragon","titan"];
+
+  const TOWERS = {
+    arrow:{name:"箭塔",short:"箭",cost:40,color:"#63b3ed",tag:"空"},
+    cannon:{name:"砲塔",short:"砲",cost:75,color:"#f6a04d",tag:"地"},
+    frost:{name:"冰塔",short:"冰",cost:55,color:"#67e8f9",tag:"空"},
+    watcher:{name:"哨塔",short:"哨",cost:50,color:"#b69cff",tag:"空"},
+    tesla:{name:"電塔",short:"電",cost:85,color:"#ffe066",tag:"空"},
+    venom:{name:"毒塔",short:"毒",cost:60,color:"#86efac",tag:"地"},
+    sniper:{name:"狙擊塔",short:"狙",cost:90,color:"#ff8a80",tag:"空"},
+    flame:{name:"火焰塔",short:"焰",cost:70,color:"#ff7a45",tag:"地"},
+    amplifier:{name:"增幅塔",short:"增",cost:75,color:"#c084fc",tag:"支"},
+    armorBreaker:{name:"破甲塔",short:"破",cost:70,color:"#fb923c",tag:"支"},
+    vault:{name:"金庫塔",short:"金",cost:75,color:"#ffd166",tag:"支"},
+    twin:{name:"雙管塔",short:"雙",cost:90,color:"#7dd3fc",tag:"空"}
+  };
+
+  const TIER_COLOR = {wood:"#a3b18a", bronze:"#c98b5a", silver:"#c7d2e0", gold:"#ffd166", diamond:"#8be9fd"};
+  const TIER_NAME = {wood:"木", bronze:"銅", silver:"銀", gold:"金", diamond:"鑽"};
+  const MONSTERS = {
+    swarm:{name:"蟲群",short:"蟲",tier:"wood",cost:3,cnt:12,income:1},
+    grunt:{name:"小兵",short:"兵",tier:"wood",cost:5,cnt:10,income:1},
+    runner:{name:"疾行",short:"行",tier:"wood",cost:8,cnt:6,income:2},
+    mossling:{name:"苔蘚怪",short:"苔",tier:"wood",cost:9,cnt:5,income:2},
+    bat:{name:"飛蝠",short:"蝠",tier:"bronze",cost:13,cnt:4,income:3,fly:true},
+    shield:{name:"盾衛",short:"盾",tier:"bronze",cost:14,cnt:4,income:3},
+    shade:{name:"幽影",short:"影",tier:"bronze",cost:15,cnt:4,income:3},
+    brute:{name:"重甲",short:"甲",tier:"bronze",cost:16,cnt:3,income:4},
+    bomber:{name:"自爆兵",short:"爆",tier:"silver",cost:20,cnt:4,income:5},
+    berserker:{name:"狂戰士",short:"狂",tier:"silver",cost:25,cnt:3,income:6},
+    healer:{name:"僧侶",short:"僧",tier:"silver",cost:26,cnt:3,income:6},
+    ram:{name:"破城",short:"城",tier:"silver",cost:28,cnt:3,income:7},
+    splitter:{name:"分裂體",short:"裂",tier:"gold",cost:32,cnt:3,income:8},
+    gargoyle:{name:"石像鬼",short:"鬼",tier:"gold",cost:45,cnt:2,income:10,fly:true},
+    colossus:{name:"巨像",short:"巨",tier:"gold",cost:50,cnt:2,income:11},
+    warlord:{name:"領主",short:"主",tier:"gold",cost:55,cnt:2,income:12},
+    assassin:{name:"暗影刺客",short:"刺",tier:"diamond",cost:70,cnt:2,income:15},
+    immortal:{name:"不朽者",short:"朽",tier:"diamond",cost:130,cnt:1,income:18},
+    dragon:{name:"古龍",short:"龍",tier:"diamond",cost:150,cnt:1,income:20,fly:true},
+    titan:{name:"攻城泰坦",short:"泰",tier:"diamond",cost:160,cnt:1,income:22}
+  };
+
+  const DEFAULT_TOWERS = ["arrow","cannon","frost","watcher","tesla","venom"];
+  const DEFAULT_MONSTERS = ["grunt","runner","mossling","shield","shade","ram"];
+  const ALT_TOWERS = ["sniper","flame","amplifier","armorBreaker","vault","twin"];
+  const ALT_MONSTERS = ["bat","brute","bomber","berserker","assassin","dragon"];
+  const LOCKABLE = new Set(["assassin","dragon"]);
+
+  const TKEY = ["Q","W","E","R","T","Y"];
+
+  // ------------------------------------------------------------------
+  // State
+  // ------------------------------------------------------------------
+  let deckT = [], deckM = [];
+  let presets = [null, null, null];
+  let confirm = null;          // {action:"overwrite"|"clear", index:int}
+  let toast = null;            // {text, tone, id}
+  let toastTimer = null;
+  let lockedSim = false;
+  let lockedOn = false;        // toggle button label state
+
+  const stage = document.getElementById("stage");
+
+  function cloneSlot(s){ return s ? {tower_cards:s.tower_cards.slice(), monster_cards:s.monster_cards.slice(), saved_at:s.saved_at} : null; }
+  function defaultSlot(){ return {tower_cards:DEFAULT_TOWERS.slice(), monster_cards:DEFAULT_MONSTERS.slice(), saved_at:1766500000}; }
+  function altSlot(){ return {tower_cards:ALT_TOWERS.slice(), monster_cards:ALT_MONSTERS.slice(), saved_at:1766503600}; }
+
+  function isUnlocked(id){ return !(lockedSim && LOCKABLE.has(id)); }
+  function cardName(kind,id){ return kind === "tower" ? (TOWERS[id] ? TOWERS[id].name : id) : (MONSTERS[id] ? MONSTERS[id].name : id); }
+  function allDeckIds(){ return deckT.concat(deckM); }
+  function deckReady(){
+    if(deckT.length !== 6 || deckM.length !== 6) return false;
+    return allDeckIds().every(isUnlocked);
+  }
+
+  function arrEq(a,b){ return a.length === b.length && a.every((v,i)=>v === b[i]); }
+
+  function slotState(slot){
+    if(slot === null || slot === undefined) return {state:"empty", slot:null};
+    const t = slot.tower_cards, m = slot.monster_cards;
+    const validArr = (arr, order) => Array.isArray(arr) && arr.length === 6
+      && arr.every(x => typeof x === "string" && order.indexOf(x) !== -1)
+      && new Set(arr).size === 6;
+    if(!validArr(t, TOWER_ORDER) || !validArr(m, MONSTER_ORDER)) return {state:"corrupt", slot};
+    const locked = t.concat(m).filter(id => !isUnlocked(id));
+    if(locked.length > 0) return {state:"locked", slot, locked};
+    if(arrEq(t, deckT) && arrEq(m, deckM)) return {state:"in_use", slot};
+    return {state:"saved", slot};
+  }
+
+  function summaryOf(slot){
+    if(!slot) return "（空）仲未儲存牌組";
+    const t = slot.tower_cards.map(id => TOWERS[id] ? TOWERS[id].name : id).join("・");
+    const m = slot.monster_cards.map(id => MONSTERS[id] ? MONSTERS[id].name : id).join("・");
+    return "塔 " + t + " ｜ 怪 " + m;
+  }
+  function summaryOfRawIds(towerIds, monsterIds){
+    const t = towerIds.map(id => TOWERS[id] ? TOWERS[id].name : id).join("・");
+    const m = monsterIds.map(id => MONSTERS[id] ? MONSTERS[id].name : id).join("・");
+    return "塔 " + t + " ｜ 怪 " + m;
+  }
+
+  function showToast(text, tone){
+    toast = {text, tone: tone || "muted"};
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ toast = null; render(); }, 2400);
+    render();
+  }
+
+  // ------------------------------------------------------------------
+  // Actions
+  // ------------------------------------------------------------------
+  function toggleCard(kind, id){
+    if(confirm) return;
+    if(!isUnlocked(id)){
+      showToast("「" + cardName(kind,id) + "」未解鎖，去卡牌收藏解鎖先可以放入牌組", "warn");
+      return;
+    }
+    const arr = kind === "tower" ? deckT : deckM;
+    const idx = arr.indexOf(id);
+    if(idx !== -1){ arr.splice(idx,1); }
+    else{
+      if(arr.length >= 6){ showToast("最多揀 6 張，先移除一張", "warn"); return; }
+      arr.push(id);
+    }
+    toast = null;
+    render();
+  }
+
+  function unchoose(kind, index){
+    if(confirm) return;
+    const arr = kind === "tower" ? deckT : deckM;
+    if(index >= 0 && index < arr.length){ arr.splice(index,1); toast = null; render(); }
+  }
+
+  function saveEmpty(i){
+    if(confirm) return;
+    const info = slotState(presets[i]);
+    if(info.state !== "empty") return;
+    if(!deckReady()){ showToast("要揀齊 6 座塔 + 6 隻怪獸先儲存到", "warn"); return; }
+    presets[i] = {tower_cards:deckT.slice(), monster_cards:deckM.slice(), saved_at:Math.floor(Date.now()/1000)};
+    showToast("已儲存到「預設 " + (i+1) + "」", "good");
+  }
+
+  function requestOverwrite(i){
+    if(confirm) return;
+    const info = slotState(presets[i]);
+    if(info.state === "empty") return;
+    if(!deckReady()){ showToast("要揀齊 6 座塔 + 6 隻怪獸先儲存到", "warn"); return; }
+    if(info.state === "in_use"){ showToast("呢個 preset 同而家嘅牌組一樣，唔使覆寫", "muted"); return; }
+    confirm = {action:"overwrite", index:i};
+    render();
+  }
+
+  function requestClear(i){
+    if(confirm) return;
+    if(slotState(presets[i]).state === "empty") return;
+    confirm = {action:"clear", index:i};
+    render();
+  }
+
+  function loadSlot(i){
+    if(confirm) return;
+    const info = slotState(presets[i]);
+    if(info.state === "empty"){ showToast("「預設 " + (i+1) + "」係空嘅，未儲存牌組", "muted"); return; }
+    if(info.state === "corrupt"){ showToast("「預設 " + (i+1) + "」已損壞，無法載入；可以覆寫或清除", "bad"); return; }
+    if(info.state === "locked"){
+      const names = info.locked.map(id => cardName(TOWER_ORDER.indexOf(id) !== -1 ? "tower" : "monster", id));
+      let shown = names.slice(0,3).join("、");
+      if(names.length > 3) shown += "等";
+      showToast("「預設 " + (i+1) + "」有 " + names.length + " 張卡未解鎖：" + shown + "。去卡牌收藏解鎖後再用。", "warn");
+      return;
+    }
+    if(info.state === "in_use"){ showToast("呢個 preset 已經係你而家嘅出戰牌組", "muted"); return; }
+    deckT = info.slot.tower_cards.slice();
+    deckM = info.slot.monster_cards.slice();
+    showToast("已載入「預設 " + (i+1) + "」 · 開始對戰時會寫入存檔", "good");
+  }
+
+  function confirmCancel(){
+    if(!confirm) return;
+    confirm = null;
+    render();
+  }
+
+  function confirmOk(){
+    if(!confirm) return;
+    const i = confirm.index;
+    const action = confirm.action;
+    confirm = null;
+    if(action === "overwrite"){
+      if(!deckReady()){ showToast("要揀齊 6 座塔 + 6 隻怪獸先儲存到", "warn"); return; }
+      presets[i] = {tower_cards:deckT.slice(), monster_cards:deckM.slice(), saved_at:Math.floor(Date.now()/1000)};
+      showToast("已覆寫「預設 " + (i+1) + "」", "good");
+    }else{
+      presets[i] = null;
+      showToast("已清除「預設 " + (i+1) + "」", "good");
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Render
+  // ------------------------------------------------------------------
+  function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+
+  function renderTowerCard(i, id){
+    const t = TOWERS[id];
+    const selected = deckT.indexOf(id) !== -1;
+    const locked = !isUnlocked(id);
+    const x = 24 + (i % 4) * 108, y = 152 + Math.floor(i / 4) * 122;
+    return '<div class="card' + (selected ? " selected" : "") + (locked ? " locked" : "") + '" ' +
+      'style="left:' + x + 'px;top:' + y + 'px;width:100px;height:116px" data-card="tower" data-id="' + id + '">' +
+      (selected ? '<div class="bar" style="background:#ffd166"></div>' : "") +
+      '<div class="tag">' + t.tag + '</div>' +
+      '<div class="icon" style="left:28px;top:20px;width:44px;height:34px;background:' + t.color + '">' + t.short + '</div>' +
+      '<div class="nm" style="top:60px">' + t.name + '</div>' +
+      '<div class="st" style="top:77px">★★</div>' +
+      '<div class="cost" style="top:95px">' + t.cost + ' 金</div>' +
+      (locked ? '<div class="veil"></div><div class="lockbar">未解鎖</div>' : "") +
+      '</div>';
+  }
+
+  function renderMonsterCard(i, id){
+    const m = MONSTERS[id];
+    const selected = deckM.indexOf(id) !== -1;
+    const locked = !isUnlocked(id);
+    const x = 792 + (i % 5) * 150, y = 148 + Math.floor(i / 5) * 140;
+    const tc = TIER_COLOR[m.tier];
+    return '<div class="card m' + (selected ? " selected" : "") + (locked ? " locked" : "") + '" ' +
+      'style="left:' + x + 'px;top:' + y + 'px;width:140px;height:132px" data-card="monster" data-id="' + id + '">' +
+      '<div class="bar" style="background:' + (selected ? "#ffd166" : tc) + '"></div>' +
+      (m.fly ? '<div class="fly">飛</div>' : '') +
+      '<div class="cnt">×' + m.cnt + '</div>' +
+      '<div class="nm" style="top:16px">' + m.name + '</div>' +
+      '<div class="icon" style="left:48px;top:38px;width:44px;height:32px;background:' + tc + '">' + m.short + '</div>' +
+      '<div class="meta1" style="top:78px">收入 +' + m.income + ' / 次</div>' +
+      '<div class="meta2" style="top:94px">' + m.cost + ' 金 × ' + m.cnt + '</div>' +
+      '<div class="tier" style="top:112px;color:' + tc + '">' + TIER_NAME[m.tier] + '階</div>' +
+      (locked ? '<div class="veil"></div><div class="lockbar">未解鎖</div>' : "") +
+      '</div>';
+  }
+
+  function renderChosenRow(kind, i){
+    const arr = kind === "tower" ? deckT : deckM;
+    const x = 472, y = (kind === "tower" ? 196 : 402) + i * 30;
+    if(i >= arr.length){
+      return '<div class="chosen-row chosen-empty" style="left:' + x + 'px;top:' + y + 'px">—</div>';
+    }
+    const id = arr[i];
+    const name = cardName(kind, id);
+    const key = kind === "tower" ? TKEY[i] : String(i + 1);
+    return '<div class="chosen-row" style="left:' + x + 'px;top:' + y + 'px" data-act="unchoose" data-kind="' + kind + '" data-index="' + i + '">' +
+      '<span class="k">' + key + '</span><span class="n">' + name + '</span><span class="s">★★</span></div>';
+  }
+
+  function renderDock(){
+    let html = '<div id="dock">' +
+      '<div class="dt">牌組預設</div>' +
+      '<div class="d1">單人 · 3 格</div>' +
+      '<div class="d2">雙人：未開放</div>' +
+      '<div class="d3">1–3 載入</div>';
+    for(let i = 0; i < 3; i++){
+      const slot = presets[i];
+      const info = slotState(slot);
+      const st = info.state;
+      const x = 192 + 450 * i;
+      const cls = "slot" + (st === "empty" ? " empty" : "") + (st === "in_use" ? " in_use" : "");
+      html += '<div class="' + cls + '" style="left:' + x + 'px">' +
+        '<div class="chip">' + (i + 1) + '</div>' +
+        '<div class="nm">預設 ' + (i + 1) + '</div>';
+      // status
+      if(st === "in_use") html += '<div class="pill">使用中</div>';
+      else if(st === "saved") html += '<div class="stt" style="color:#8a97b3">已存</div>';
+      else if(st === "empty") html += '<div class="stt" style="color:#8a97b3">空</div>';
+      else if(st === "locked") html += '<div class="stt" style="color:#f6a04d">未解鎖 ' + info.locked.length + ' 張</div>';
+      else if(st === "corrupt") html += '<div class="stt" style="color:#ff6b6b">損壞</div>';
+      // summary
+      if(st === "empty") html += '<div class="sum dim">（空）仲未儲存牌組</div>';
+      else if(st === "corrupt") html += '<div class="sum bad">內容無效（無法載入）</div>';
+      else html += '<div class="sum" title="' + esc(summaryOf(slot)) + '">' + esc(summaryOf(slot)) + '</div>';
+      // buttons
+      if(st === "empty"){
+        const ready = deckReady();
+        html += '<button class="pbtn ' + (ready ? "blue" : "dis") + '" style="left:10px;width:140px" data-act="save" data-i="' + i + '">儲存現時牌組</button>';
+      }else{
+        // load
+        const loadCls = st === "saved" ? "blue" : "dis";
+        html += '<button class="pbtn ' + loadCls + '" style="left:10px;width:84px" data-act="load" data-i="' + i + '">載入</button>';
+        // overwrite
+        const ovCls = deckReady() ? "neutral" : "dis";
+        html += '<button class="pbtn ' + ovCls + '" style="left:102px;width:76px" data-act="overwrite" data-i="' + i + '">覆寫</button>';
+        // clear
+        html += '<button class="pbtn ghost" style="left:186px;width:64px" data-act="clear" data-i="' + i + '">清除</button>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+    return html;
+  }
+
+  function renderModal(){
+    if(!confirm) return "";
+    const i = confirm.index;
+    const slot = presets[i];
+    const isOverwrite = confirm.action === "overwrite";
+    const title = isOverwrite ? ('覆寫「預設 ' + (i+1) + '」？') : ('清除「預設 ' + (i+1) + '」？');
+    const body = isOverwrite
+      ? "會用而家嘅 6 塔 + 6 怪覆蓋原本儲存內容。"
+      : "會刪除呢個 preset 儲存嘅 6 塔 + 6 怪。";
+    let sum;
+    if(isOverwrite){
+      const oldSum = slot ? summaryOf(slot) : "";
+      sum = "原本：" + oldSum;
+    }else{
+      sum = "而家嘅出戰牌組唔受影響。";
+    }
+    return '<div id="scrim" data-act="modal-cancel"></div>' +
+      '<div id="modal">' +
+      '<div class="accent"></div>' +
+      '<div class="mtitle">' + title + '</div>' +
+      '<div class="mbody">' + body + '</div>' +
+      '<div class="msum" title="' + esc(sum) + '">' + esc(sum) + '</div>' +
+      '<div class="mwarn">呢個動作無法復原。</div>' +
+      '<div class="mdiv"></div>' +
+      '<button class="mbtn cancel" data-act="modal-cancel">取消（Esc）</button>' +
+      '<button class="mbtn danger" data-act="modal-ok">' + (isOverwrite ? "覆寫" : "清除") + '</button>' +
+      '<div class="mhint">Esc 取消 · Enter 確認</div>' +
+      '</div>';
+  }
+
+  function renderToast(){
+    if(!toast) return "";
+    const colors = {good:"#7ee787", warn:"#f6a04d", bad:"#ff6b6b", muted:"#a9b6cf"};
+    return '<div id="toast" style="color:' + (colors[toast.tone] || "#a9b6cf") + '">' + esc(toast.text) + '</div>';
+  }
+
+  function render(){
+    let html = "";
+    html += '<div class="abs title">揀選牌組</div>';
+    html += '<div class="abs subtitle">揀 6 座塔 + 6 隻怪獸（20 隻五階怪可選）· 點卡加入／移除 · 底部可以儲存 3 個單人預設</div>';
+    html += '<div class="abs sect" style="left:24px;top:132px">塔（Q–Y · 12 張）</div>';
+    html += '<div class="abs sect" style="left:792px;top:132px">怪獸（1–6 · 20 張）</div>';
+
+    // tower pool
+    TOWER_ORDER.forEach((id, i) => { html += renderTowerCard(i, id); });
+    // legend
+    html += '<div class="legend">' +
+      '<b>空</b>＝可對空 · <b>地</b>＝只打地面 · <b>支</b>＝支援塔<br>' +
+      '箭塔／砲塔／冰塔／哨塔／電塔／毒塔係預設牌組。<br>' +
+      '揀滿 6 張先可以加入下一張；點已選列可以移除。<br>' +
+      '未解鎖卡會變暗，唔可以放入牌組。</div>';
+
+    // chosen panel
+    html += '<div class="panel" style="left:460px;top:148px;width:276px;height:558px"></div>';
+    html += '<div class="abs" style="left:460px;top:158px;width:276px;text-align:center;font-size:15px;color:#ffd166">你嘅出戰牌組</div>';
+    html += '<div class="abs" style="left:472px;top:181px;font-size:11px;color:#a9b6cf">塔（Q–Y）</div>';
+    html += '<div class="abs" style="left:472px;top:387px;font-size:11px;color:#a9b6cf">怪獸（1–6）</div>';
+    for(let i = 0; i < 6; i++){ html += renderChosenRow("tower", i); }
+    for(let i = 0; i < 6; i++){ html += renderChosenRow("monster", i); }
+    html += '<div class="abs" style="left:460px;top:596px;width:276px;text-align:center;font-size:12px;color:' +
+      ((deckT.length === 6 && deckM.length === 6) ? "#7ee787" : "#f6a04d") + '">' +
+      deckT.length + ' / 6 塔 · ' + deckM.length + ' / 6 怪</div>';
+    html += '<div class="abs" style="left:460px;top:620px;width:276px;text-align:center;font-size:10px;line-height:16px;color:#8a97b3">' +
+      '開始對戰（Enter）先會寫入存檔<br>返回（Esc）會丟棄未開始嘅改動<br>底部 preset 會即時寫入 profile</div>';
+
+    // monster pool
+    MONSTER_ORDER.forEach((id, i) => { html += renderMonsterCard(i, id); });
+
+    // bottom buttons
+    html += '<button class="bottomb back" style="left:540px;top:722px;width:130px" data-act="mock-back">返回（Esc）</button>';
+    html += '<button class="bottomb primary" style="left:690px;top:722px;width:230px" data-act="mock-start">開始對戰（Enter）</button>';
+
+    // dock
+    html += renderDock();
+
+    // modal / toast
+    html += renderModal();
+    html += renderToast();
+
+    stage.innerHTML = html;
+  }
+
+  // ------------------------------------------------------------------
+  // Events
+  // ------------------------------------------------------------------
+  stage.addEventListener("click", function(ev){
+    const card = ev.target.closest("[data-card]");
+    const actEl = ev.target.closest("[data-act]");
+    if(actEl){
+      const act = actEl.getAttribute("data-act");
+      if(act === "save"){ saveEmpty(parseInt(actEl.getAttribute("data-i"), 10)); return; }
+      if(act === "load"){ loadSlot(parseInt(actEl.getAttribute("data-i"), 10)); return; }
+      if(act === "overwrite"){ requestOverwrite(parseInt(actEl.getAttribute("data-i"), 10)); return; }
+      if(act === "clear"){ requestClear(parseInt(actEl.getAttribute("data-i"), 10)); return; }
+      if(act === "unchoose"){ unchoose(actEl.getAttribute("data-kind"), parseInt(actEl.getAttribute("data-index"), 10)); return; }
+      if(act === "modal-cancel"){ confirmCancel(); return; }
+      if(act === "modal-ok"){ confirmOk(); return; }
+      if(act === "mock-start"){ showToast("開始對戰（mockup 唔會真開局；實際會 meta.set_deck 然後 start match）", "good"); return; }
+      if(act === "mock-back"){ showToast("返回主選單（mockup）", "muted"); return; }
+      return;
+    }
+    if(card){
+      toggleCard(card.getAttribute("data-card"), card.getAttribute("data-id"));
+      return;
+    }
+  });
+
+  function onKey(ev){
+    const k = ev.key;
+    if(confirm){
+      if(k === "Enter"){ ev.preventDefault(); confirmOk(); }
+      else if(k === "Escape"){ ev.preventDefault(); confirmCancel(); }
+      return;
+    }
+    if(k === "1" || k === "2" || k === "3"){
+      ev.preventDefault();
+      loadSlot(parseInt(k, 10) - 1);
+    }else if(k === "Enter"){
+      ev.preventDefault();
+      showToast("開始對戰（mockup 唔會真開局；實際會 meta.set_deck 然後 start match）", "good");
+    }else if(k === "Escape"){
+      ev.preventDefault();
+      showToast("返回主選單（mockup）", "muted");
+    }
+  }
+  window.addEventListener("keydown", onKey);
+
+  // ------------------------------------------------------------------
+  // Scenarios / toolbar
+  // ------------------------------------------------------------------
+  function hardReset(){
+    deckT = DEFAULT_TOWERS.slice();
+    deckM = DEFAULT_MONSTERS.slice();
+    presets = [defaultSlot(), altSlot(), null];
+    confirm = null;
+    lockedSim = false;
+    lockedOn = false;
+    updateLockBtn();
+    toast = null;
+    render();
+  }
+  function scenarioLocked(){
+    hardReset();
+    lockedSim = true;
+    lockedOn = true;
+    updateLockBtn();
+    presets[0] = defaultSlot();
+    presets[1] = altSlot();   // contains assassin + dragon → locked
+    presets[2] = null;
+    render();
+    showToast("示範：預設 2 含 2 張未解鎖卡（暗影刺客、古龍）", "warn");
+  }
+  function scenarioCorrupt(){
+    hardReset();
+    presets[0] = defaultSlot();
+    presets[1] = altSlot();
+    presets[2] = {tower_cards:["arrow","cannon","frost","watcher","tesla"], monster_cards:DEFAULT_MONSTERS.slice(), saved_at:0};
+    render();
+    showToast("示範：預設 3 已損壞（只得 5 座塔）", "bad");
+  }
+  function updateLockBtn(){
+    const b = document.getElementById("bToggleLock");
+    b.textContent = "模擬未解鎖卡：" + (lockedOn ? "開（暗影刺客、古龍）" : "關");
+    if(lockedOn) b.style.borderColor = "#f6a04d"; else b.style.borderColor = "#3a4b70";
+  }
+  function toggleLock(){
+    lockedSim = !lockedSim;
+    lockedOn = lockedSim;
+    updateLockBtn();
+    if(lockedSim){
+      // sanitize current deck like _open_deck() would
+      const before = deckT.length + deckM.length;
+      const t = deckT.filter(isUnlocked), m = deckM.filter(isUnlocked);
+      const removed = before - (t.length + m.length);
+      deckT = t; deckM = m;
+      confirm = null;
+      render();
+      showToast(removed > 0 ? ("出戰牌組有 " + removed + " 張卡未解鎖，已暫時移走") : "已模擬未解鎖：暗影刺客、古龍", "warn");
+    }else{
+      render();
+      showToast("已取消模擬未解鎖（全部卡視為已解鎖）", "muted");
+    }
+  }
+
+  document.getElementById("bReset").addEventListener("click", hardReset);
+  document.getElementById("bLocked").addEventListener("click", scenarioLocked);
+  document.getElementById("bCorrupt").addEventListener("click", scenarioCorrupt);
+  document.getElementById("bToggleLock").addEventListener("click", toggleLock);
+
+  // ------------------------------------------------------------------
+  // Scale stage to viewport
+  // ------------------------------------------------------------------
+  function fit(){
+    const vp = document.getElementById("viewport");
+    const s = Math.min(vp.clientWidth / 1600, vp.clientHeight / 900);
+    stage.style.transform = "scale(" + s + ")";
+  }
+  window.addEventListener("resize", fit);
+
+  hardReset();
+  fit();
+})();
+</script>
+</body>
+</html>

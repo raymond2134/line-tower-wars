@@ -1,0 +1,21 @@
+# Design Brief — 卡牌收藏頁 UI/UX 改版（collection-redesign）
+
+- 日期：2026-12-23
+- 專案：line-tower-wars（v0.6.0）
+- 類型：UI/UX（主）＋ 遊戲設計（收藏／升星循環）＋輕美術
+- 問題／目標：卡牌收藏頁係「打完 → 開箱 → 睇收藏 → 升星 → 砌牌組」循環嘅核心，但現時 32 張卡（12 塔 + 20 怪）以 8×4 格平鋪，卡仔細、字密，開箱／升星／篩選等重要行動同「邊張可以升」「邊張未擁有」嘅狀態唔夠突出。想經研究同類卡牌收藏 UI，提出 2–3 個改版方向，再出可直接實作嘅規格。
+- 使用者／情境：單人玩家打完一局（15 分鐘／淘汰）→ 開寶箱 → 入收藏睇新卡 → 升星 → 去揀牌組。
+- 現狀（相關檔案／截圖）：
+  - `screenshots/13_collection.png`（全卡 grid）
+  - `screenshots/14_collection_chest.png`（開箱）
+  - `screenshots/17_collection_filter.png`（五級篩選）
+  - `screenshots/18_collection_detail_tower.png`、`19_collection_detail_monster.png`（詳情 popup）
+  - `scripts/main.gd`（現有 UI 實作）、`README.md`（v0.6 功能）、`docs/ART_SPEC.md`、`docs/game-design.md`（部分為舊版，以 README 為準）
+- 限制（平台、解析度、既有規則、不可改）：
+  - 1600×900，Godot 4.8，現時係 `_draw()` 自訂向量 UI + Noto Sans TC
+  - 要保留：32 張卡池（12 塔／20 怪）、五級（木銅銀金鑽）、篩選（全部／塔／五級）、開箱、手動升星、卡牌詳情 popup、牌組選擇
+  - 唔改玩法數值／卡牌平衡；唔加新 dependency；唔做卡牌插畫 production（只可建議美術方向）
+  - 原創視覺，商業作品只作風格參考
+- 成功標準（可驗收）：有 2–3 個明顯不同方向同比較、明確推薦、具體到尺寸／狀態／顏色／間距嘅實作規格、一條可截圖驗收嘅 checklist。
+- 參考／偏好（可選）：`/home/raymond/design/taste.md`
+- 範圍：In = 收藏頁版面、資訊層級、篩選／開箱／升星／詳情入口嘅 UX 同視覺狀態；Out = 新玩法、數值平衡、正式插畫製作、程式實作。

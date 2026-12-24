@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>line-tower-wars — 收藏控制台 mockup（Direction A）</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #070b15; color: #e8edf7; font-family: "Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif; }
+  body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+  .controls { width: min(1600px, calc(100vw - 20px)); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px 6px; font-size: 12px; color: #a9b6cf; }
+  .controls .c-title { font-size: 14px; font-weight: 600; color: #ffd166; margin-right: 6px; white-space: nowrap; }
+  .controls .c-note { font-size: 11px; color: #8a97b3; max-width: 720px; line-height: 1.45; }
+  .controls button { font: inherit; font-size: 12px; background: #1c2942; color: #e8edf7; border: 1px solid #2c3b5e; padding: 6px 10px; border-radius: 0; cursor: pointer; white-space: nowrap; }
+  .controls button:hover { background: #26375a; border-color: #4c8fd6; }
+  .controls button:active { background: #243d66; }
+  .controls .status { margin-left: auto; color: #a9b6cf; font-size: 11px; white-space: nowrap; }
+  #stageWrap { position: relative; margin: 2px auto 16px; flex: none; }
+  #stage { position: absolute; left: 0; top: 0; width: 1600px; height: 900px; background: #0b1020; overflow: hidden; transform-origin: top left; color: #e8edf7; font-size: 13px; user-select: none; -webkit-user-select: none; }
+  #motes { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #ui { position: absolute; inset: 0; }
+  .t { position: absolute; line-height: 1; white-space: nowrap; }
+  .ellip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scrim { position: absolute; inset: 0; background: rgba(4, 6, 13, 0.78); z-index: 40; cursor: pointer; }
+  .scrim-in { animation: scrimIn 120ms linear 1; }
+  .modal-in { animation: modalIn 140ms ease-out 1; }
+  @keyframes scrimIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modalIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: none; } }
+
+  /* Buttons */
+  .btn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 0; cursor: pointer; user-select: none; line-height: 1; font-family: inherit; white-space: nowrap; transition: background 80ms linear, border-color 80ms linear, color 80ms linear, transform 80ms linear; }
+  .b-chest { background: #8a6a25; border: 1.5px solid #ffd166; color: #fff4d6; font-size: 15px; font-weight: 500; }
+  .b-chest:hover { background: #a17f2e; }
+  .b-chest:active { background: #6f551d; }
+  .b-chest.disabled { background: #1a2438; border: 1px solid #2c3b5e; color: #8794ad; cursor: not-allowed; }
+  .b-chest.disabled:hover { background: #1a2438; }
+  .b-secondary { background: #2d4a7a; border: 1px solid #4c8fd6; color: #e8edf7; font-size: 14px; font-weight: 500; }
+  .b-secondary:hover { background: #3a5c94; border-color: #6aa3e8; }
+  .b-secondary:active { background: #243d66; }
+  .b-neutral { background: #3a4358; border: 1px solid #5a6888; color: #e8edf7; font-size: 14px; font-weight: 500; }
+  .b-neutral:hover { background: #4a5570; }
+  .b-neutral:active { background: #2f374a; }
+  .b-rule { background: #2a3348; border: 1px solid #4a5878; color: #e8edf7; font-size: 13px; font-weight: 500; }
+  .b-rule:hover { background: #3a4662; border-color: #6b7c9e; }
+  .b-rule:active { background: #222a3a; }
+  .b-clear { background: transparent; border: 1px solid transparent; color: #a9b6cf; font-size: 11px; }
+  .b-clear:hover { background: #1c2942; border-color: #4c8fd6; color: #e8edf7; }
+  .b-clear:active { background: #26375a; }
+
+  /* Chips */
+  .chip { position: absolute; display: flex; align-items: center; justify-content: center; background: #1c2942; border: 1px solid #2c3b5e; color: #a9b6cf; font-size: 13px; font-weight: 500; line-height: 1; cursor: pointer; border-radius: 0; transition: background 80ms linear, border-color 80ms linear, color 80ms linear; white-space: nowrap; }
+  .chip:hover { background: #26375a; border-color: #4c8fd6; color: #e8edf7; }
+  .chip:active { background: #243d66; }
+  .chip.active { background: #2d4a7a; border: 2px solid #ffd166; color: #e8edf7; }
+  .chip.quick { color: #ffd166; }
+  .chip.quick:hover { background: #26375a; border-color: #ffd166; color: #fff4d6; }
+  .chip.quick.on { background: #8a6a25; border: 2px solid #ffd166; color: #fff4d6; }
+  .chip.quick.on:hover { background: #a17f2e; border-color: #ffe08a; color: #fff7e3; }
+  .chip.quick.disabled { background: #131b2e; border-color: #22304a; color: #8794ad; cursor: default; }
+  .chip.quick.disabled:hover { background: #131b2e; border-color: #22304a; color: #8794ad; }
+
+  /* Cards */
+  .card { position: absolute; background: #131b2e; border: var(--bw, 1px) solid var(--bc, #2c3b5e); border-radius: 0; cursor: pointer; transition: background 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out; }
+  .card:hover { background: #1c2942; border-color: var(--hover-bc, #4c8fd6); transform: translateY(-2px); }
+  .card:active { background: #26375a; }
+  .card.pulse { animation: newPulse 600ms ease-out 1; }
+  .card.starring { animation: starRing 360ms ease-out 1; }
+  .card.fadein { animation: cardIn 140ms ease-out 1 both; }
+  @keyframes newPulse { 0% { box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.9); } 100% { box-shadow: 0 0 0 2px rgba(125, 211, 252, 0); } }
+  @keyframes starRing { 0% { box-shadow: 0 0 0 2px rgba(255, 209, 102, 0.95); } 100% { box-shadow: 0 0 0 2px rgba(255, 209, 102, 0); } }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .cicon { position: absolute; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  .newbadge { position: absolute; width: 36px; height: 16px; background: #7dd3fc; border: 2px solid #0b1020; color: #07131c; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; display: flex; align-items: center; justify-content: center; line-height: 1; z-index: 3; pointer-events: none; animation: badgeIn 120ms ease-out 1; }
+  @keyframes badgeIn { from { transform: scale(0.9); opacity: 0; } to { transform: none; opacity: 1; } }
+  .cbtn { position: absolute; display: flex; align-items: center; justify-content: center; border-radius: 0; cursor: pointer; line-height: 1; font-weight: 500; white-space: nowrap; transition: background 80ms linear, border-color 80ms linear; }
+  .cbtn.ready { background: #ffd166; border: 1px solid #fff0b8; color: #1a1406; font-size: 13px; font-weight: 600; }
+  .cbtn.ready:hover { background: #ffe08a; }
+  .cbtn.ready:active { background: #d9ad4c; }
+  .cbtn.disabled { background: #1a2438; border: 1px solid #2c3b5e; color: #8794ad; font-size: 12px; cursor: not-allowed; }
+  .cbtn.maxed { background: #12261f; border: 1px solid #2f7d4f; color: #7ee787; font-size: 12px; cursor: not-allowed; }
+
+  /* Dock + reveal tiles */
+  .dock { position: absolute; background: #101828; border: 1px solid #2c3b5e; }
+  .rtile { position: absolute; background: #1c2942; border: 1px solid var(--rt-bc, #2c3b5e); cursor: pointer; transition: background 80ms linear, border-color 80ms linear; }
+  .rtile:hover { background: #26375a; border-color: var(--accent, #4c8fd6); }
+  .rtile.enter { animation: tileIn 180ms ease-out both; }
+  @keyframes tileIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* Panels */
+  .panel { position: absolute; z-index: 50; background: #131b2e; border: 2px solid #2c3b5e; }
+  .rules-body .rhead { font-size: 15px; line-height: 20px; color: #ffd166; font-weight: 500; margin: 14px 0 6px; }
+  .rules-body .rhead:first-child { margin-top: 0; }
+  .rules-body .rp { font-size: 13px; line-height: 20px; color: #cfd8ea; margin: 0 0 4px; }
+  .rules-body .note { font-size: 11px; line-height: 16px; color: #8a97b3; margin-top: 12px; }
+  .dtile { position: absolute; background: #0e1729; border: 1px solid rgba(76, 143, 214, 0.28); overflow: hidden; }
+  .dtile.hot { border-color: rgba(76, 143, 214, 0.62); }
+  @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+  .bob { animation: bob 2.4s ease-in-out infinite; }
+
+  /* Toast */
+  .toast { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); z-index: 60; background: #1c2942; border: 1px solid #4c8fd6; padding: 10px 18px; font-size: 14px; line-height: 1.2; white-space: nowrap; max-width: 900px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <div class="c-title">Direction A「收藏控制台」互動 mockup</div>
+  <div class="c-note">1600×900 等比縮放。版面、色值、字級跟 <code>design-pack.md</code> §5；卡牌 icon 為原創 placeholder（實際用 <code>battle_view.draw_icon</code>）。操作：Space 開箱、Esc 返回／閂 overlay、詳情 ←／→、U 升星。</div>
+  <button type="button" data-ctl="reset">重設資料</button>
+  <button type="button" data-ctl="addchest">＋1 寶箱</button>
+  <button type="button" data-ctl="readyfilter">切去「可升星」</button>
+  <button type="button" data-ctl="boost">升晒全部可升星（睇空狀態）</button>
+  <span id="status" class="status"></span>
+</div>
+
+<div id="stageWrap">
+  <div id="stage">
+    <div id="motes"></div>
+    <div id="ui"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- 基本資料（同 GameData / v0.6 initial state 對齊） ----------
+  var TIERS = {
+    wood:    { name: '木', color: '#a3b18a', cost: [10, 20], weight: 45 },
+    bronze:  { name: '銅', color: '#c98b5a', cost: [10, 20], weight: 27 },
+    silver:  { name: '銀', color: '#c7d2e0', cost: [8, 16],  weight: 16 },
+    gold:    { name: '金', color: '#ffd166', cost: [6, 12],  weight: 9 },
+    diamond: { name: '鑽', color: '#8be9fd', cost: [4, 8],   weight: 3 }
+  };
+  var TIER_ORDER = ['wood', 'bronze', 'silver', 'gold', 'diamond'];
+  var TOWER_COST = [10, 20];
+  var TOWER_ACCENT = '#4c8fd6';
+  var MAX_STARS = 3;
+
+  var BASE = [
+    // 12 塔（cost = 金費；tag 依現有 anti_air / ground / 支援 規則）
+    { id: 'arrow',  name: '箭塔',   kind: 'tower', color: '#63b3ed', cost: 40, tag: '可對空',   stars: 2, copies: 13 },
+    { id: 'cannon', name: '砲塔',   kind: 'tower', color: '#f6a04d', cost: 75, tag: '只打地面', stars: 1, copies: 0 },
+    { id: 'ice',    name: '冰塔',   kind: 'tower', color: '#67e8f9', cost: 55, tag: '可對空',   stars: 3, copies: 0 },
+    { id: 'watch',  name: '哨塔',   kind: 'tower', color: '#b69cff', cost: 50, tag: '可對空',   stars: 1, copies: 10 },
+    { id: 'tesla',  name: '電塔',   kind: 'tower', color: '#ffe066', cost: 85, tag: '可對空',   stars: 1, copies: 2 },
+    { id: 'poison', name: '毒塔',   kind: 'tower', color: '#86efac', cost: 60, tag: '只打地面', stars: 1, copies: 0 },
+    { id: 'sniper', name: '狙擊塔', kind: 'tower', color: '#ff8a80', cost: 90, tag: '可對空',   stars: 1, copies: 0 },
+    { id: 'flame',  name: '火焰塔', kind: 'tower', color: '#ff7a45', cost: 70, tag: '只打地面', stars: 1, copies: 0 },
+    { id: 'amp',    name: '增幅塔', kind: 'tower', color: '#c084fc', cost: 75, tag: '支援塔',   stars: 1, copies: 0 },
+    { id: 'armor',  name: '破甲塔', kind: 'tower', color: '#fb923c', cost: 70, tag: '只打地面', stars: 1, copies: 0 },
+    { id: 'vault',  name: '金庫塔', kind: 'tower', color: '#ffd166', cost: 75, tag: '支援塔',   stars: 1, copies: 0 },
+    { id: 'twin',   name: '雙管塔', kind: 'tower', color: '#7dd3fc', cost: 90, tag: '可對空',   stars: 1, copies: 12 },
+    // 20 怪獸（木 → 銅 → 銀 → 金 → 鑽，各 4）
+    { id: 'swarm',   name: '蟲群',     kind: 'monster', tier: 'wood',    count: 12, income: 3,  flying: false, stars: 1, copies: 4 },
+    { id: 'militia', name: '小兵',     kind: 'monster', tier: 'wood',    count: 10, income: 4,  flying: false, stars: 1, copies: 8 },
+    { id: 'runner',  name: '疾行',     kind: 'monster', tier: 'wood',    count: 6,  income: 4,  flying: false, stars: 1, copies: 0 },
+    { id: 'moss',    name: '苔蘚怪',   kind: 'monster', tier: 'wood',    count: 5,  income: 4,  flying: false, stars: 1, copies: 9 },
+    { id: 'bat',     name: '飛蝠',     kind: 'monster', tier: 'bronze',  count: 4,  income: 5,  flying: true,  stars: 1, copies: 5 },
+    { id: 'shield',  name: '盾衛',     kind: 'monster', tier: 'bronze',  count: 4,  income: 5,  flying: false, stars: 1, copies: 0 },
+    { id: 'shade',   name: '幽影',     kind: 'monster', tier: 'bronze',  count: 4,  income: 5,  flying: false, stars: 1, copies: 10 },
+    { id: 'heavy',   name: '重甲',     kind: 'monster', tier: 'bronze',  count: 3,  income: 4,  flying: false, stars: 2, copies: 0 },
+    { id: 'bomber',  name: '自爆兵',   kind: 'monster', tier: 'silver',  count: 4,  income: 7,  flying: false, stars: 1, copies: 3 },
+    { id: 'berserker', name: '狂戰士', kind: 'monster', tier: 'silver',  count: 3,  income: 7,  flying: false, stars: 1, copies: 8 },
+    { id: 'monk',    name: '僧侶',     kind: 'monster', tier: 'silver',  count: 3,  income: 7,  flying: false, stars: 1, copies: 2 },
+    { id: 'ram',     name: '破城',     kind: 'monster', tier: 'silver',  count: 3,  income: 7,  flying: false, stars: 1, copies: 0 },
+    { id: 'split',   name: '分裂體',   kind: 'monster', tier: 'gold',    count: 3,  income: 9,  flying: false, stars: 1, copies: 2 },
+    { id: 'gargoyle', name: '石像鬼',  kind: 'monster', tier: 'gold',    count: 2,  income: 8,  flying: true,  stars: 1, copies: 0 },
+    { id: 'colossus', name: '巨像',    kind: 'monster', tier: 'gold',    count: 2,  income: 9,  flying: false, stars: 1, copies: 0 },
+    { id: 'lord',    name: '領主',     kind: 'monster', tier: 'gold',    count: 2,  income: 10, flying: false, stars: 2, copies: 12 },
+    { id: 'assassin', name: '暗影刺客', kind: 'monster', tier: 'diamond', count: 2,  income: 13, flying: false, stars: 1, copies: 3 },
+    { id: 'immortal', name: '不朽者',  kind: 'monster', tier: 'diamond', count: 1,  income: 12, flying: false, stars: 1, copies: 0 },
+    { id: 'dragon',  name: '古龍',     kind: 'monster', tier: 'diamond', count: 1,  income: 14, flying: true,  stars: 2, copies: 5 },
+    { id: 'titan',   name: '攻城泰坦', kind: 'monster', tier: 'diamond', count: 1,  income: 15, flying: false, stars: 3, copies: 0 }
+  ];
+
+  var FILTERS = [
+    { id: 'all', label: '全部' },
+    { id: 'tower', label: '塔' },
+    { id: 'wood', label: '木' },
+    { id: 'bronze', label: '銅' },
+    { id: 'silver', label: '銀' },
+    { id: 'gold', label: '金' },
+    { id: 'diamond', label: '鑽' }
+  ];
+
+  // 開箱示範劇本（每箱 3 張；第二次開箱示範「未夠／未夠／未夠」，第三次示範重複卡）
+  var CHEST_SCRIPTS = [
+    ['arrow', 'militia', 'moss'],
+    ['cannon', 'shield', 'colossus'],
+    ['bat', 'bat', 'runner'],
+    ['tesla', 'flame', 'shade'],
+    ['monk', 'gargoyle', 'assassin'],
+    ['vault', 'poison', 'dragon'],
+    ['swarm', 'runner', 'colossus'],
+    ['sniper', 'bat', 'lord']
+  ];
+
+  // ---------- 小工具 ----------
+  function hexToRgb(h) {
+    h = h.replace('#', '');
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+  }
+  function rgbToHex(r, g, b) {
+    function p(v) { var s = Math.max(0, Math.min(255, Math.round(v))).toString(16); return s.length < 2 ? '0' + s : s; }
+    return '#' + p(r) + p(g) + p(b);
+  }
+  function mix(h1, h2, t) {
+    var a = hexToRgb(h1), b = hexToRgb(h2);
+    return rgbToHex(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t);
+  }
+  function lighten(h, t) { return mix(h, '#ffffff', t); }
+  function darken(h, t) { return mix(h, '#000000', t); }
+  function rgba(h, a) { var c = hexToRgb(h); return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  // baseline → top（line-height:1 嘅近似，只為 mockup 排版）
+  function tb(baseline, fs) { return +(baseline - 0.88 * fs).toFixed(2); }
+
+  // ---------- State ----------
+  var cards = [];
+  var byId = {};
+  var state = {};
+  var pulseTimer = null;
+  var starTimer = null;
+  var toastTimer = null;
+
+  function rebuildIndex() {
+    byId = {};
+    cards.forEach(function (c) { byId[c.id] = c; });
+  }
+  function resetCards() {
+    cards = BASE.map(function (c) { return Object.assign({}, c); });
+    rebuildIndex();
+  }
+  function resetState() {
+    state = {
+      chests: 2,
+      filter: 'all',
+      reveal: [],
+      openCount: 0,
+      openNonce: 0,
+      pulse: false,
+      lastOpenAt: 0,
+      overlay: null,       // null | 'rules' | 'detail'
+      detailId: null,
+      toast: null,
+      filterChangedAt: 0,
+      starPulseId: null,
+      starPulseNonce: 0
+    };
+    if (pulseTimer) { clearTimeout(pulseTimer); pulseTimer = null; }
+    if (starTimer) { clearTimeout(starTimer); starTimer = null; }
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = null; }
+  }
+
+  // ---------- 規則 predicate ----------
+  function nextCostFromStars(card, stars) {
+    if (stars >= MAX_STARS) return -1;
+    if (card.kind === 'tower') return TOWER_COST[stars - 1];
+    return TIERS[card.tier].cost[stars - 1];
+  }
+  function nextCost(card) { return nextCostFromStars(card, card.stars); }
+  function isReady(c) { var cost = nextCost(c); return cost >= 0 && c.copies >= cost; }
+  function readyTotal() { return cards.filter(isReady).length; }
+  function maxedTotal() { return cards.filter(function (c) { return nextCost(c) < 0; }).length; }
+  function accentOf(c) { return c.kind === 'tower' ? TOWER_ACCENT : TIERS[c.tier].color; }
+  function iconColorOf(c) { return c.kind === 'tower' ? c.color : TIERS[c.tier].color; }
+
+  function filteredIds() {
+    var f = state.filter;
+    if (f === 'all') return cards.map(function (c) { return c.id; });
+    if (f === 'tower') return cards.filter(function (c) { return c.kind === 'tower'; }).map(function (c) { return c.id; });
+    if (f === 'ready') return cards.filter(isReady).map(function (c) { return c.id; });
+    return cards.filter(function (c) { return c.kind === 'monster' && c.tier === f; }).map(function (c) { return c.id; });
+  }
+  function filterLabel(f) {
+    if (f === 'ready') return '可升星';
+    for (var i = 0; i < FILTERS.length; i++) if (FILTERS[i].id === f) return FILTERS[i].label;
+    return f;
+  }
+
+  // ---------- 版面公式（同 design-pack §5.4.5） ----------
+  function gridLayout(n) {
+    var CARD_W = 176, CARD_H = 150, GAP = 8;
+    var GRID_X = 68, GRID_Y = 148, GRID_W = 1464, GRID_H = 624;
+    var cols = n > 16 ? 8 : (n > 8 ? 6 : Math.max(1, n));
+    var rows = Math.max(1, Math.ceil(n / cols));
+    var totalH = rows * CARD_H + (rows - 1) * GAP;
+    var reserved = n <= 4 ? (24 + 72) : 0;
+    var y0 = GRID_Y + Math.max(0, (GRID_H - (totalH + reserved)) / 2);
+    var rects = [];
+    for (var i = 0; i < n; i++) {
+      var row = Math.floor(i / cols), col = i % cols;
+      var rowCount = Math.min(cols, n - row * cols);
+      var rowW = rowCount * CARD_W + (rowCount - 1) * GAP;
+      var x0 = (1600 - rowW) / 2;
+      rects.push({ x: x0 + col * (CARD_W + GAP), y: y0 + row * (CARD_H + GAP), w: CARD_W, h: CARD_H });
+    }
+    return { rects: rects, cols: cols, rows: rows, totalH: totalH, y0: y0 };
+  }
+
+  // ---------- 原創 placeholder icon ----------
+  function iconSVG(c) {
+    var accent = iconColorOf(c);
+    var body = lighten(accent, 0.18);
+    var dark = darken(accent, 0.42);
+    var line = '#0b0f1a';
+    if (c.kind === 'tower') {
+      return '<svg viewBox="0 0 56 56" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+        '<rect x="8" y="46" width="40" height="5" fill="' + dark + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<rect x="18" y="24" width="20" height="23" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<rect x="14" y="14" width="7" height="11" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<rect x="24.5" y="14" width="7" height="11" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<rect x="35" y="14" width="7" height="11" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<circle cx="28" cy="35" r="4.5" fill="' + lighten(accent, 0.45) + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '</svg>';
+    }
+    var wings = c.flying
+      ? '<polygon points="17,28 3,20 9,34 18,36" fill="' + dark + '" stroke="' + line + '" stroke-width="1.5"/>' +
+        '<polygon points="39,28 53,20 47,34 38,36" fill="' + dark + '" stroke="' + line + '" stroke-width="1.5"/>'
+      : '';
+    var ears = '<polygon points="18,24 21,9 27,21" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+               '<polygon points="29,21 35,9 38,24" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>';
+    return '<svg viewBox="0 0 56 56" width="100%" height="100%" preserveAspectRatio="xMidYMid meet" aria-hidden="true">' +
+      wings + ears +
+      '<ellipse cx="28" cy="33" rx="15" ry="14" fill="' + body + '" stroke="' + line + '" stroke-width="1.5"/>' +
+      '<circle cx="22.5" cy="31" r="2" fill="' + line + '"/><circle cx="33.5" cy="31" r="2" fill="' + line + '"/>' +
+      '<path d="M23 39 Q28 42.5 33 39" fill="none" stroke="' + line + '" stroke-width="1.5" stroke-linecap="round"/>' +
+      '</svg>';
+  }
+  function chestSVG() {
+    return '<svg viewBox="0 0 22 22" width="22" height="22" aria-hidden="true">' +
+      '<rect x="2" y="9" width="18" height="10" fill="#8a6a25" stroke="#ffd166" stroke-width="1.4"/>' +
+      '<rect x="2" y="5" width="18" height="5" fill="#a17f2e" stroke="#ffd166" stroke-width="1.4"/>' +
+      '<rect x="9.5" y="10" width="3" height="5" fill="#ffd166" stroke="#0b1020" stroke-width="1"/>' +
+      '</svg>';
+  }
+
+  // ---------- Toast ----------
+  function showToast(text, type) {
+    if (toastTimer) clearTimeout(toastTimer);
+    state.toast = { text: text, type: type || 'info', until: Date.now() + 2400 };
+    toastTimer = setTimeout(function () {
+      toastTimer = null;
+      if (state.toast && Date.now() >= state.toast.until) {
+        state.toast = null;
+        render();
+      }
+    }, 2450);
+  }
+  function toastColor(type) {
+    if (type === 'good') return '#7ee787';
+    if (type === 'warn') return '#f6a04d';
+    if (type === 'bad') return '#ff6b6b';
+    return '#e8edf7';
+  }
+  function renderToast() {
+    if (!state.toast) return '';
+    return '<div class="toast" style="color:' + toastColor(state.toast.type) + ';">' + esc(state.toast.text) + '</div>';
+  }
+
+  // ---------- Header / Toolbar ----------
+  function renderHeader(R, M) {
+    var h = '';
+    h += '<div class="t" style="left:68px; top:' + tb(46, 28) + 'px; font-size:28px; font-weight:600; color:#ffd166;">卡牌收藏</div>';
+    var chestColor = state.chests > 0 ? '#e8edf7' : '#a9b6cf';
+    h += '<div style="position:absolute; left:864px; top:16px; width:160px; height:40px; background:#1c2942; border:1px solid #2c3b5e;">' +
+         '<div style="position:absolute; left:12px; top:8px; width:22px; height:22px;">' + chestSVG() + '</div>' +
+         '<div class="t" style="left:40px; top:' + tb(26, 16) + 'px; font-size:16px; color:' + chestColor + '; font-weight:500;">寶箱 ×' + state.chests + '</div>' +
+         '</div>';
+    var openCls = 'btn b-chest' + (state.chests > 0 ? '' : ' disabled');
+    h += '<div class="' + openCls + '" data-action="open-chest" style="left:1032px; top:12px; width:212px; height:48px;">開寶箱（Space）</div>';
+    h += '<div class="btn b-secondary" data-action="deck" style="left:1252px; top:16px; width:156px; height:40px;">去揀牌組</div>';
+    h += '<div class="btn b-neutral" data-action="back" style="left:1416px; top:16px; width:116px; height:40px;">返回（Esc）</div>';
+    return h;
+  }
+
+  function renderToolbar(n, R, M) {
+    var h = '';
+    h += '<div class="t" style="left:68px; top:' + tb(103, 12) + 'px; font-size:12px; color:#8a97b3;">篩選</div>';
+    for (var k = 0; k < FILTERS.length; k++) {
+      var f = FILTERS[k];
+      var active = state.filter === f.id;
+      h += '<div class="chip' + (active ? ' active' : '') + '" data-action="filter" data-filter="' + f.id + '" style="left:' + (112 + 80 * k) + 'px; top:82px; width:72px; height:34px;">' + f.label + '</div>';
+    }
+    var on = state.filter === 'ready';
+    var qCls = 'chip quick' + (on ? ' on' : (R === 0 ? ' disabled' : ''));
+    h += '<div class="' + qCls + '" data-action="ready-filter" style="left:1336px; top:82px; width:196px; height:34px;">★ 可升星 ' + R + '</div>';
+    h += '<div class="t" style="left:68px; top:' + tb(136, 12) + 'px; font-size:12px; color:#a9b6cf;">顯示 ' + n + '／32 張 · 可升星 ' + R + ' · 已滿星 ' + M + '</div>';
+    h += '<div class="t" style="right:68px; top:' + tb(136, 12) + 'px; font-size:12px; color:#8a97b3; text-align:right;">點卡牌睇詳情 · 撳「升星」直接升星</div>';
+    return h;
+  }
+
+  // ---------- Card ----------
+  function renderCard(c, i, n, r) {
+    var accent = accentOf(c);
+    var cost = nextCost(c);
+    var ready = cost >= 0 && c.copies >= cost;
+    var maxed = cost < 0;
+    var pct = maxed ? 1 : (cost > 0 ? Math.max(0, Math.min(1, c.copies / cost)) : 0);
+    var isNew = state.reveal.some(function (x) { return x.id === c.id; });
+    var selected = state.overlay === 'detail' && state.detailId === c.id;
+
+    var bw = 1, bc = c.kind === 'tower' ? '#2c3b5e' : darken(accent, 0.25);
+    var hoverBc = c.kind === 'tower' ? '#4c8fd6' : lighten(accent, 0.12);
+    if (isNew && !ready) { bw = 1.5; bc = '#7dd3fc'; hoverBc = '#a5e3fb'; }
+    if (ready) { bw = 2; bc = '#ffd166'; hoverBc = '#ffe08a'; }
+    if (selected) { bw = 2; bc = '#e8edf7'; }
+
+    var cls = 'card';
+    if (ready) cls += ' ready';
+    if (isNew) cls += ' isnew';
+    if (state.pulse && isNew) cls += ' pulse';
+    if (state.starPulseId === c.id) cls += ' starring';
+    if (selected) cls += ' selected';
+    if (Date.now() - state.filterChangedAt < 170) cls += ' fadein';
+
+    var h = '';
+    h += '<div class="' + cls + '" data-action="card" data-id="' + c.id + '" style="left:' + r.x + 'px; top:' + r.y + 'px; width:' + r.w + 'px; height:' + r.h + 'px; --bc:' + bc + '; --bw:' + bw + 'px; --hover-bc:' + hoverBc + ';">';
+    // accent bar + highlight
+    h += '<div style="position:absolute; left:2px; top:2px; width:172px; height:4px; background:' + accent + ';"></div>';
+    h += '<div style="position:absolute; left:2px; top:6px; width:172px; height:1px; background:' + rgba(accent, 0.35) + ';"></div>';
+    // icon
+    h += '<div class="cicon" style="left:10px; top:12px; width:56px; height:54px;">' + iconSVG(c) + '</div>';
+    // name
+    h += '<div class="t ellip" style="left:80px; top:' + tb(30, 16) + 'px; width:86px; font-size:16px; font-weight:500; color:#e8edf7;">' + esc(c.name) + '</div>';
+    // stars
+    h += '<div class="t" style="left:80px; top:' + tb(49, 13) + 'px; font-size:13px;">';
+    for (var s = 0; s < 3; s++) {
+      h += '<span style="display:inline-block; width:14px; text-align:center; color:' + (s < c.stars ? '#ffd166' : '#33415d') + ';">★</span>';
+    }
+    h += '</div>';
+    // flying tag
+    if (c.kind === 'monster' && c.flying) {
+      h += '<div class="t" style="right:10px; top:' + tb(49, 11) + 'px; font-size:11px; font-weight:500; color:#7dd3fc;">飛行</div>';
+    }
+    // subline
+    var subText, subColor;
+    if (c.kind === 'tower') {
+      subText = c.cost + ' 金 · ' + c.tag;
+      subColor = '#a9b6cf';
+    } else {
+      subText = TIERS[c.tier].name + '階 · 收入 +' + c.income;
+      subColor = TIERS[c.tier].color;
+    }
+    h += '<div class="t ellip" style="left:80px; top:' + tb(67, 11) + 'px; width:86px; font-size:11px; color:' + subColor + ';">' + esc(subText) + '</div>';
+    // divider
+    h += '<div style="position:absolute; left:10px; top:77px; width:156px; height:1px; background:#22304a;"></div>';
+    // progress labels
+    var leftText, leftColor, rightText, rightColor;
+    if (maxed) {
+      leftText = '3★ 滿星'; leftColor = '#7ee787';
+      rightText = '解鎖 Lv4'; rightColor = '#7ee787';
+    } else if (ready) {
+      leftText = '複製 ' + c.copies + '／' + cost; leftColor = '#ffd166';
+      rightText = '可升星 ↑'; rightColor = '#ffd166';
+    } else {
+      leftText = '複製 ' + c.copies + '／' + cost; leftColor = '#a9b6cf';
+      rightText = '差 ' + (cost - c.copies) + ' 張'; rightColor = '#8a97b3';
+    }
+    h += '<div class="t" style="left:10px; top:' + tb(93, 11) + 'px; font-size:11px; color:' + leftColor + ';">' + leftText + '</div>';
+    h += '<div class="t" style="right:10px; top:' + tb(93, 11) + 'px; font-size:11px; color:' + rightColor + ';">' + rightText + '</div>';
+    // progress bar
+    var fillColor = maxed ? '#7ee787' : (ready ? '#ffd166' : accent);
+    var fillW = pct <= 0 ? 0 : Math.max(4, 154 * pct);
+    h += '<div style="position:absolute; left:10px; top:99px; width:156px; height:6px; background:#0b1324; border:1px solid #2c3b5e;">';
+    if (fillW > 0) {
+      h += '<div style="position:absolute; left:0; top:0; width:' + fillW.toFixed(1) + 'px; height:100%; background:' + fillColor + '; box-shadow: inset 0 1px 0 rgba(255,255,255,0.16);"></div>';
+    }
+    h += '</div>';
+    // star-up button
+    var btnCls, btnText;
+    if (maxed) { btnCls = 'cbtn maxed'; btnText = '已滿星 · 3★'; }
+    else if (ready) { btnCls = 'cbtn ready'; btnText = '升星（' + cost + ' 複製）'; }
+    else { btnCls = 'cbtn disabled'; btnText = '仲差 ' + (cost - c.copies) + ' 張'; }
+    h += '<div class="' + btnCls + '" data-action="star" data-id="' + c.id + '" style="left:10px; top:112px; width:156px; height:30px;">' + btnText + '</div>';
+    // NEW badge
+    if (isNew) {
+      h += '<div class="newbadge" style="left:6px; top:54px;">NEW</div>';
+    }
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Summary panel (n <= 4) ----------
+  function renderSummary(ids, grid) {
+    var y = grid.y0 + grid.totalH + 24;
+    var accent, title, titleColor, line1, line2;
+    if (state.filter === 'ready') {
+      accent = '#ffd166';
+      title = '可升星卡牌 · ' + ids.length + ' 種';
+      titleColor = '#ffd166';
+      line1 = '撳卡上「升星」即可消耗複製升星（數值 ×1.15／×1.30）';
+      line2 = '升星後數值提升；3★ 解鎖局內 Lv4';
+    } else {
+      var t = state.filter;
+      var td = TIERS[t];
+      if (!td) return '';
+      accent = td.color;
+      title = td.name + '階怪獸 · ' + ids.length + ' 種';
+      titleColor = lighten(td.color, 0.15);
+      line1 = '寶箱權重 ' + td.weight + ' · 升星需要 ' + td.cost[0] + '／' + td.cost[1] + ' 複製';
+      var rc = 0, mc = 0;
+      ids.forEach(function (id) {
+        var c = byId[id];
+        if (isReady(c)) rc++;
+        if (nextCost(c) < 0) mc++;
+      });
+      line2 = '此階可升星 ' + rc + ' 種 · 已滿星 ' + mc + ' 種';
+    }
+    var h = '';
+    h += '<div style="position:absolute; left:520px; top:' + y + 'px; width:560px; height:72px; background:#101828; border:1px solid #2c3b5e;">';
+    h += '<div style="position:absolute; left:0; top:0; width:4px; height:72px; background:' + accent + ';"></div>';
+    h += '<div class="t" style="left:24px; top:' + tb(26, 14) + 'px; font-size:14px; font-weight:500; color:' + titleColor + ';">' + esc(title) + '</div>';
+    h += '<div class="t" style="left:24px; top:' + tb(45, 12) + 'px; font-size:12px; color:#a9b6cf;">' + esc(line1) + '</div>';
+    h += '<div class="t" style="left:24px; top:' + tb(63, 11) + 'px; font-size:11px; color:#8a97b3;">' + esc(line2) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Empty state ----------
+  function renderEmpty() {
+    var isReady = state.filter === 'ready';
+    var title = isReady ? '而家冇卡可以升星' : '呢個篩選暫時冇卡';
+    var sub = isReady ? '開寶箱儲多啲複製，夠數就可以升星。' : '試下切換其他篩選。';
+    var cta = isReady ? '睇全部卡' : '重設篩選';
+    var h = '';
+    h += '<div style="position:absolute; left:520px; top:378px; width:560px; height:164px; background:#101828; border:1px solid #2c3b5e;' + (Date.now() - state.filterChangedAt < 170 ? ' animation: cardIn 140ms ease-out 1 both;' : '') + '">';
+    h += '<div class="t" style="left:0; right:0; top:' + tb(26, 22) + 'px; font-size:22px; color:#ffd166; text-align:center;">★</div>';
+    h += '<div class="t" style="left:0; right:0; top:' + tb(54, 18) + 'px; font-size:18px; font-weight:500; color:#e8edf7; text-align:center;">' + esc(title) + '</div>';
+    h += '<div class="t" style="left:0; right:0; top:' + tb(78, 13) + 'px; font-size:13px; color:#a9b6cf; text-align:center;">' + esc(sub) + '</div>';
+    h += '<div class="btn b-secondary" data-action="empty-cta" style="left:180px; top:92px; width:200px; height:40px;">' + esc(cta) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Dock ----------
+  function revealTileHtml(item, j) {
+    var c = byId[item.id];
+    var accent = accentOf(c);
+    var tag = c.kind === 'tower' ? '塔' : (TIERS[c.tier].name + '階');
+    var cost = nextCostFromStars(c, item.stars);
+    var line, color;
+    if (item.stars >= MAX_STARS) {
+      line = '複製 +1 · 已滿星（3★）';
+      color = '#7ee787';
+    } else if (item.copies >= cost) {
+      line = '複製 +1 · 而家 ' + item.copies + '／' + cost + ' · 可升星！';
+      color = '#ffd166';
+    } else {
+      line = '複製 +1 · 而家 ' + item.copies + '／' + cost + ' · 差 ' + (cost - item.copies) + ' 張';
+      color = '#a9b6cf';
+    }
+    var entering = (Date.now() - state.lastOpenAt) < 450;
+    var h = '';
+    h += '<div class="rtile' + (entering ? ' enter' : '') + '" data-action="reveal-tile" data-id="' + c.id + '" style="left:' + (32 + 475 * j) + 'px; top:32px; width:465px; height:54px; --accent:' + accent + '; --rt-bc:' + darken(accent, 0.15) + ';' + (entering ? ' animation-delay:' + (j * 60) + 'ms;' : '') + '">';
+    h += '<div style="position:absolute; left:2px; top:2px; width:461px; height:3px; background:' + accent + ';"></div>';
+    h += '<div class="cicon" style="left:8px; top:7px; width:40px; height:40px;">' + iconSVG(c) + '</div>';
+    h += '<div class="t" style="left:56px; top:' + tb(21, 14) + 'px; font-size:14px; font-weight:500; color:#e8edf7;">＋' + esc(c.name) +
+         '<span style="font-size:11px; margin-left:8px; font-weight:400; color:' + lighten(accent, 0.25) + ';">' + esc(tag) + '</span></div>';
+    h += '<div class="t ellip" style="left:56px; top:' + tb(40, 11) + 'px; width:399px; font-size:11px; color:' + color + ';">' + esc(line) + '</div>';
+    h += '</div>';
+    return h;
+  }
+
+  function renderDock() {
+    var h = '<div class="dock" style="left:68px; top:788px; width:1464px; height:96px;">';
+    if (state.reveal.length === 0) {
+      h += '<div style="position:absolute; left:16px; top:16px; width:4px; height:64px; background:#4c8fd6;"></div>';
+      h += '<div class="t" style="left:32px; top:' + tb(31, 14) + 'px; font-size:14px; font-weight:500; color:#ffd166;">點樣升星？</div>';
+      h += '<div class="t" style="left:32px; top:' + tb(54, 13) + 'px; font-size:13px; color:#cfd8ea;">完成對戰送寶箱 ×1；每箱抽 3 張未滿 3★ 卡，每張 +1 複製；複製夠就升星。</div>';
+      h += '<div class="t" style="left:32px; top:' + tb(76, 12) + 'px; font-size:12px; color:#8a97b3;">升星需求：木／銅 10／20 · 銀 8／16 · 金 6／12 · 鑽 4／8 · 塔 10／20　｜　3★ 解鎖局內 Lv4</div>';
+      h += '<div class="btn b-rule" data-action="rules" style="left:1336px; top:36px; width:112px; height:36px;">規則／機率</div>';
+    } else {
+      h += '<div style="position:absolute; left:16px; top:14px; width:4px; height:68px; background:#ffd166;"></div>';
+      h += '<div class="t" style="left:32px; top:' + tb(25, 12) + 'px; font-size:12px; font-weight:500; color:#ffd166;">最新開箱 ×' + state.reveal.length + ' · 每張 +1 複製</div>';
+      h += '<div class="btn b-clear" data-action="clear" style="left:1384px; top:8px; width:64px; height:24px;">清除</div>';
+      for (var j = 0; j < state.reveal.length; j++) {
+        h += revealTileHtml(state.reveal[j], j);
+      }
+    }
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Rules modal ----------
+  function renderRules() {
+    var h = '';
+    h += '<div class="scrim scrim-in"></div>';
+    h += '<div class="panel modal-in" style="left:500px; top:160px; width:600px; height:580px; border:2px solid #2c3b5e;">';
+    h += '<div style="position:absolute; left:0; top:0; width:600px; height:4px; background:#4c8fd6;"></div>';
+    h += '<div class="t" style="left:0; right:0; top:' + tb(54, 24) + 'px; font-size:24px; font-weight:600; color:#ffd166; text-align:center;">收藏規則／寶箱機率</div>';
+    h += '<div class="btn b-neutral" data-action="rules-close" style="left:554px; top:12px; width:32px; height:32px; font-size:16px;">×</div>';
+    h += '<div class="rules-body" style="position:absolute; left:30px; top:86px; width:540px;">';
+    h += '<div class="rhead">開箱</div>';
+    h += '<div class="rp">完成對戰（被淘汰或打到最後）送寶箱 ×1；每個寶箱抽 3 張未滿 3★ 嘅卡，每張 +1 複製；如果全部卡都已 3★，會改為抽全卡池，複製照樣累積。</div>';
+    h += '<div class="rp">每張怪獸卡權重：木 45／銅 27／銀 16／金 9／鑽 3；每張塔卡 25（只抽未滿 3★ 卡）。</div>';
+    h += '<div class="rhead">升星</div>';
+    h += '<div class="rp">複製夠就可以撳「升星」升 1 星（最高 3★），會消耗所需複製：木／銅階 10／20；銀階 8／16；金階 6／12；鑽階 4／8；塔 10／20。</div>';
+    h += '<div class="rp">多次抽到同一張卡會累積複製；升星後多出嘅複製會保留。</div>';
+    h += '<div class="rhead">升星效果</div>';
+    h += '<div class="rp">數值倍率：塔（傷害與生命）／怪獸（生命）×1.15（2★）／×1.30（3★）。3★ 解鎖局內 Lv4。</div>';
+    h += '<div class="rp">以上數值同 GameData／Meta 一致；今次改版唔改任何費用、收入、權重或平衡。</div>';
+    h += '<div class="note">規則同現有 GameData 一致；Esc 或點背景閂埋</div>';
+    h += '</div>';
+    h += '<div class="btn b-secondary" data-action="rules-done" style="left:230px; top:464px; width:140px; height:40px;">閂埋（Esc）</div>';
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Detail modal（示意；結構沿用現有 464×620，只示範改動部分） ----------
+  function renderDetail() {
+    var c = byId[state.detailId];
+    if (!c) return '';
+    var accent = accentOf(c);
+    var cost = nextCost(c);
+    var ready = cost >= 0 && c.copies >= cost;
+    var maxed = cost < 0;
+    var pct = maxed ? 1 : (cost > 0 ? Math.max(0, Math.min(1, c.copies / cost)) : 0);
+    var c2 = nextCostFromStars(c, 1), c3 = nextCostFromStars(c, 2);
+    var tag = c.kind === 'tower' ? '塔' : (TIERS[c.tier].name + '階');
+
+    var h = '';
+    h += '<div class="scrim scrim-in"></div>';
+    h += '<div class="panel modal-in" style="left:568px; top:140px; width:464px; height:620px; background:#131b2e; border:1.8px solid ' + darken(accent, 0.05) + ';">';
+    // top bar + title band + divider
+    h += '<div style="position:absolute; left:0; top:0; width:464px; height:4px; background:' + accent + ';"></div>';
+    h += '<div style="position:absolute; left:2px; top:4px; width:460px; height:50px; background:' + rgba(accent, 0.075) + ';"></div>';
+    h += '<div style="position:absolute; left:0; top:54px; width:464px; height:1px; background:' + rgba(accent, 0.35) + ';"></div>';
+    // badge + name + subtitle + stars + close
+    h += '<div style="position:absolute; left:20px; top:15px; padding:2px 6px; border:1px solid ' + rgba(accent, 0.6) + '; color:' + lighten(accent, 0.3) + '; font-size:10px; line-height:1.2;">' + esc(tag) + '</div>';
+    h += '<div class="t ellip" style="left:62px; top:' + tb(30, 21) + 'px; width:290px; font-size:21px; font-weight:600; color:#e8edf7;">' + esc(c.name) + '</div>';
+    var sub = c.kind === 'tower' ? (c.cost + ' 金 · ' + c.tag) : (TIERS[c.tier].name + '階 · 收入 +' + c.income);
+    h += '<div class="t" style="left:62px; top:' + tb(46, 11) + 'px; font-size:11px; color:' + lighten(accent, 0.35) + ';">' + esc(sub) + '</div>';
+    h += '<div class="t" style="left:372px; top:' + tb(27, 14) + 'px; font-size:14px;">';
+    for (var s = 0; s < 3; s++) {
+      h += '<span style="display:inline-block; width:16px; text-align:center; color:' + (s < c.stars ? '#ffd166' : '#33415d') + ';">★</span>';
+    }
+    h += '</div>';
+    h += '<div class="btn b-neutral" data-action="detail-close" style="left:422px; top:8px; width:32px; height:32px; font-size:18px;">×</div>';
+    // art stage
+    h += '<div style="position:absolute; left:20px; top:60px; width:424px; height:150px; background:#080f1d; border:1px solid ' + rgba(accent, 0.55) + '; overflow:hidden;">';
+    h += '<div style="position:absolute; inset:0; background-image: repeating-linear-gradient(0deg, rgba(125,150,200,0.07) 0 1px, transparent 1px 20px), repeating-linear-gradient(90deg, rgba(125,150,200,0.07) 0 1px, transparent 1px 20px);"></div>';
+    h += '<div style="position:absolute; left:0; top:0; width:424px; height:16px; background:' + rgba(accent, 0.12) + ';"></div>';
+    h += '<div style="position:absolute; left:100px; top:116px; width:224px; height:20px; border-radius:50%; background:' + rgba(accent, 0.12) + '; border:1px solid ' + rgba(accent, 0.3) + ';"></div>';
+    h += '<div style="position:absolute; left:32px; top:24px; width:12px; height:12px; border-left:1px solid ' + accent + '; border-top:1px solid ' + accent + ';"></div>';
+    h += '<div style="position:absolute; right:32px; bottom:24px; width:12px; height:12px; border-right:1px solid ' + accent + '; border-bottom:1px solid ' + accent + ';"></div>';
+    if (c.kind === 'tower') {
+      h += '<div class="cicon" style="left:146px; top:-6px; width:132px; height:158px;">' + iconSVG(c) + '</div>';
+    } else {
+      h += '<div class="cicon bob" style="left:149px; top:10px; width:126px; height:126px;">' + iconSVG(c) + '</div>';
+    }
+    h += '</div>';
+    // section 屬性
+    h += '<div class="t" style="left:20px; top:' + tb(228, 12) + 'px; font-size:12px; font-weight:500; color:' + lighten(accent, 0.35) + ';">屬性</div>';
+    h += '<div style="position:absolute; right:20px; top:233px; width:120px; height:1px; background:' + rgba(accent, 0.35) + ';"></div>';
+    var tiles;
+    if (c.kind === 'tower') {
+      tiles = [
+        ['費用', c.cost + ' 金', true],
+        ['類型', c.tag, false],
+        ['目前星級', c.stars + '★', false],
+        ['下次升星', maxed ? '已滿星' : (cost + ' 複製'), false],
+        ['目前複製', String(c.copies), false],
+        ['星級上限', '3★', false]
+      ];
+    } else {
+      tiles = [
+        ['數量', c.count + ' 隻', true],
+        ['收入', '+' + c.income, false],
+        ['階級', TIERS[c.tier].name + '階', false],
+        ['飛行', c.flying ? '是' : '否', false],
+        ['下次升星', maxed ? '已滿星' : (cost + ' 複製'), false],
+        ['目前複製', String(c.copies), false]
+      ];
+    }
+    for (var ti = 0; ti < 6; ti++) {
+      var col = ti % 3, row = Math.floor(ti / 3);
+      var tx = 20 + col * 144, ty = 236 + row * 46;
+      h += '<div class="dtile' + (tiles[ti][2] ? ' hot' : '') + '" style="left:' + tx + 'px; top:' + ty + 'px; width:136px; height:38px;' + (tiles[ti][2] ? ' border-color:' + rgba(accent, 0.62) + '; background:' + rgba(accent, 0.16) + ';' : '') + '">';
+      if (tiles[ti][2]) h += '<div style="position:absolute; left:0; top:0; width:3px; height:38px; background:#f0c45a;"></div>';
+      h += '<div class="t" style="left:8px; top:5px; font-size:9px; color:' + (tiles[ti][2] ? lighten(accent, 0.45) : '#93a4c4') + ';">' + esc(tiles[ti][0]) + '</div>';
+      h += '<div class="t" style="left:8px; top:18px; font-size:14px; color:#e8edf7;">' + esc(tiles[ti][1]) + '</div>';
+      h += '</div>';
+    }
+    // section 特性（mockup 未載入 GameData 特性文字）
+    h += '<div class="t" style="left:20px; top:' + tb(340, 12) + 'px; font-size:12px; font-weight:500; color:' + lighten(accent, 0.35) + ';">特性</div>';
+    h += '<div class="t" style="left:20px; top:' + tb(360, 12) + 'px; font-size:12px; color:#d7e0f2;">特性資料沿用現有 GameData（此 mockup 未載入）。</div>';
+    h += '<div class="t ellip" style="left:20px; top:' + tb(378, 11) + 'px; width:424px; font-size:11px; color:#8fa0bf;">實際由現有特性字串／描述提供；位置同詳情 popup 不變。</div>';
+    h += '<div style="position:absolute; left:20px; top:414px; width:424px; height:1px; background:#2c3b5e;"></div>';
+    // 卡片進度與升星
+    h += '<div class="t" style="left:20px; top:' + tb(432, 12) + 'px; font-size:12px; font-weight:500; color:' + lighten(accent, 0.35) + ';">卡片進度與升星</div>';
+    // star track
+    h += '<div style="position:absolute; left:86px; top:453px; width:292px; height:3px; background:#2c3b5e;"></div>';
+    if (c.stars >= 2) h += '<div style="position:absolute; left:86px; top:453px; width:146px; height:3px; background:#ffd166;"></div>';
+    if (c.stars >= 3) h += '<div style="position:absolute; left:86px; top:453px; width:292px; height:3px; background:#ffd166;"></div>';
+    var nodeX = [86, 232, 378];
+    var labels = ['1★ 起始', '2★ 需 ' + c2 + ' 複製', '3★ 需 ' + c3 + ' 複製'];
+    for (var ni = 0; ni < 3; ni++) {
+      var achieved = c.stars >= ni + 1;
+      var isNext = !achieved && (ni + 1 === c.stars + 1);
+      var nb = achieved ? '#ffd166' : (isNext ? accent : '#2c3b5e');
+      var nbg = achieved ? '#5c461c' : '#0e182c';
+      h += '<div style="position:absolute; left:' + (nodeX[ni] - 14) + 'px; top:440px; width:28px; height:28px; border-radius:50%; background:' + nbg + '; border:2.2px solid ' + nb + '; display:flex; align-items:center; justify-content:center; font-size:13px; line-height:1; color:' + (achieved ? '#ffd166' : '#8a97b3') + ';">★</div>';
+      h += '<div class="t" style="left:' + nodeX[ni] + 'px; top:' + tb(477, 10) + 'px; transform:translateX(-50%); font-size:10px; color:#a9b6cf;">' + esc(labels[ni]) + '</div>';
+    }
+    // progress heading + right text
+    h += '<div class="t" style="left:20px; top:' + tb(500, 10) + 'px; font-size:10px; color:#8a97b3;">卡片複製進度</div>';
+    var rtxt, rcol;
+    if (maxed) { rtxt = '已滿星 3★（最高）'; rcol = '#7ee787'; }
+    else if (ready) { rtxt = '複製 ' + c.copies + '／' + cost + ' 張 · 可以升星！'; rcol = '#ffd166'; }
+    else { rtxt = '複製 ' + c.copies + '／' + cost + ' 張（仲差 ' + (cost - c.copies) + '）'; rcol = '#e8edf7'; }
+    h += '<div class="t" style="right:20px; top:' + tb(500, 10) + 'px; font-size:10px; color:' + rcol + ';">' + esc(rtxt) + '</div>';
+    // bar
+    var barFill = maxed ? '#7ee787' : (ready ? '#ffd166' : darken(accent, 0.08));
+    var barW = pct <= 0 ? 0 : Math.max(4, 422 * pct);
+    h += '<div style="position:absolute; left:20px; top:505px; width:424px; height:11px; background:#0b1324; border:1px solid ' + rgba(accent, 0.55) + ';">';
+    if (barW > 0) {
+      h += '<div style="position:absolute; left:0; top:0; width:' + barW.toFixed(1) + 'px; height:100%; background:' + barFill + '; box-shadow: inset 0 2px 0 rgba(255,255,255,0.16);"></div>';
+    }
+    h += '</div>';
+    // effective text
+    var eff = '升星加成：' + (c.kind === 'tower' ? '傷害與生命' : '生命') + ' ×1.15／×1.30 · 3★ 解鎖局內 Lv4';
+    h += '<div class="t" style="left:20px; top:' + tb(532, 10) + 'px; font-size:10px; color:#a9b6cf;">' + esc(eff) + '</div>';
+    // star-up button
+    var bCls, bLabel;
+    if (maxed) { bCls = 'cbtn maxed'; bLabel = '已滿星（最高 3★）'; }
+    else if (ready) { bCls = 'cbtn ready'; bLabel = '升星到 ' + (c.stars + 1) + '★（消耗 ' + cost + ' 複製）'; }
+    else { bCls = 'cbtn disabled'; bLabel = '複製不足（仲差 ' + (cost - c.copies) + ' 張）'; }
+    h += '<div class="' + bCls + '" data-action="star" data-id="' + c.id + '" style="left:20px; top:538px; width:424px; height:34px; font-size:14px;">' + bLabel + '</div>';
+    // hint
+    h += '<div class="t" style="left:0; right:0; top:' + tb(595, 10) + 'px; font-size:10px; color:#8a97b3; text-align:center;">←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　複製由寶箱抽到（每次對戰送 1 箱）</div>';
+    h += '</div>';
+    return h;
+  }
+
+  // ---------- Render ----------
+  function render() {
+    var ids = filteredIds();
+    var n = ids.length;
+    var R = readyTotal();
+    var M = maxedTotal();
+    var h = '';
+    h += renderHeader(R, M);
+    h += renderToolbar(n, R, M);
+    if (n === 0) {
+      h += renderEmpty();
+    } else {
+      var grid = gridLayout(n);
+      var recent = Date.now() - state.filterChangedAt < 170;
+      for (var i = 0; i < n; i++) {
+        h += renderCard(byId[ids[i]], i, n, grid.rects[i]);
+      }
+      if (n <= 4) h += renderSummary(ids, grid);
+    }
+    h += renderDock();
+    if (state.overlay === 'rules') h += renderRules();
+    if (state.overlay === 'detail') h += renderDetail();
+    if (state.toast && Date.now() < state.toast.until) h += renderToast();
+    document.getElementById('ui').innerHTML = h;
+    updateStatus(n, R, M);
+  }
+
+  function updateStatus(n, R, M) {
+    var el = document.getElementById('status');
+    if (!el) return;
+    el.textContent = '寶箱 ×' + state.chests + ' · 可升星 ' + R + ' · 已滿星 ' + M + ' · 顯示 ' + n + ' 張 · filter「' + filterLabel(state.filter) + '」';
+  }
+
+  // ---------- Actions ----------
+  function setFilter(f) {
+    if (state.filter === f) return;
+    state.filter = f;
+    state.filterChangedAt = Date.now();
+    render();
+  }
+  function toggleReadyFilter() {
+    if (state.filter === 'ready') {
+      state.filter = 'all';
+    } else {
+      if (readyTotal() === 0) return;
+      state.filter = 'ready';
+    }
+    state.filterChangedAt = Date.now();
+    render();
+  }
+  function openDetail(id) {
+    if (!byId[id]) return;
+    state.overlay = 'detail';
+    state.detailId = id;
+    render();
+  }
+  function closeOverlay() {
+    state.overlay = null;
+    state.detailId = null;
+    render();
+  }
+  function detailMove(dir) {
+    var ids = filteredIds();
+    if (ids.length === 0) return;
+    var idx = ids.indexOf(state.detailId);
+    if (idx < 0) idx = 0;
+    else idx = (idx + dir + ids.length) % ids.length;
+    state.detailId = ids[idx];
+    render();
+  }
+
+  function nextRevealIds() {
+    var script = CHEST_SCRIPTS[state.openCount % CHEST_SCRIPTS.length];
+    state.openCount += 1;
+    return script.slice();
+  }
+
+  function openChest() {
+    if (state.overlay) return;
+    if (state.chests <= 0) {
+      showToast('冇寶箱喇！去打返場就有', 'bad');
+      render();
+      return;
+    }
+    var chosen = nextRevealIds();
+    var reveals = [];
+    chosen.forEach(function (id) {
+      var c = byId[id];
+      c.copies += 1;
+      reveals.push({ id: id, copies: c.copies, stars: c.stars });
+    });
+    state.chests -= 1;
+    state.reveal = reveals;
+    state.filter = 'all';
+    state.filterChangedAt = Date.now();
+    state.openNonce += 1;
+    var nonce = state.openNonce;
+    state.pulse = true;
+    state.lastOpenAt = Date.now();
+    showToast('開咗 1 個寶箱：+3 張卡', 'good');
+    render();
+    if (pulseTimer) clearTimeout(pulseTimer);
+    pulseTimer = setTimeout(function () {
+      pulseTimer = null;
+      if (nonce === state.openNonce) {
+        state.pulse = false;
+        render();
+      }
+    }, 680);
+  }
+
+  // 回傳 'ok' | 'maxed' | 'short'
+  function starUp(id, silent) {
+    var c = byId[id];
+    if (!c) return 'short';
+    var cost = nextCost(c);
+    if (cost < 0) {
+      if (!silent) showToast(c.name + '：已經滿星', 'warn');
+      return 'maxed';
+    }
+    if (c.copies < cost) {
+      if (!silent) showToast('複製數不足：' + c.name + ' 仲差 ' + (cost - c.copies) + ' 張', 'bad');
+      return 'short';
+    }
+    c.copies -= cost;
+    c.stars += 1;
+    state.reveal.forEach(function (it) {
+      if (it.id === id) { it.copies = c.copies; it.stars = c.stars; }
+    });
+    if (!silent) {
+      var lv = c.stars >= 3 ? 4 : 3;
+      showToast(c.name + ' 升到 ' + c.stars + '★！局內最高 Lv' + lv, 'good');
+      state.starPulseId = id;
+      state.starPulseNonce += 1;
+      var sn = state.starPulseNonce;
+      if (starTimer) clearTimeout(starTimer);
+      starTimer = setTimeout(function () {
+        starTimer = null;
+        if (sn === state.starPulseNonce) {
+          state.starPulseId = null;
+          render();
+        }
+      }, 380);
+    }
+    return 'ok';
+  }
+
+  function handleStarClick(id) {
+    var before = filteredIds();
+    var res = starUp(id, false);
+    if (state.overlay === 'detail') {
+      var ids = filteredIds();
+      if (ids.indexOf(state.detailId) < 0) {
+        if (ids.length === 0) {
+          state.overlay = null;
+          state.detailId = null;
+        } else {
+          var oldIdx = before.indexOf(state.detailId);
+          if (oldIdx < 0) oldIdx = 0;
+          state.detailId = ids[Math.min(oldIdx, ids.length - 1)];
+        }
+      }
+    }
+    if (res !== 'ok') {
+      // 失敗都要 render，確保 toast 顯示
+      render();
+      return;
+    }
+    render();
+  }
+
+  function resetAll() {
+    resetCards();
+    resetState();
+    render();
+  }
+
+  function boostAll() {
+    if (state.overlay) { state.overlay = null; state.detailId = null; }
+    var guard = 0;
+    while (guard++ < 200) {
+      var cand = cards.filter(isReady)[0];
+      if (!cand) break;
+      starUp(cand.id, true);
+    }
+    state.filter = 'ready';
+    state.filterChangedAt = Date.now();
+    state.starPulseId = null;
+    showToast('示範：已升晒全部可升星卡；filter 設去「可升星」睇空狀態', 'info');
+    render();
+  }
+
+  // ---------- Events ----------
+  function onStageClick(e) {
+    if (e.target && e.target.classList && e.target.classList.contains('scrim')) {
+      if (state.overlay) closeOverlay();
+      return;
+    }
+    var el = e.target.closest ? e.target.closest('[data-action]') : null;
+    if (!el) return;
+    var action = el.dataset.action;
+
+    if (state.overlay === 'rules') {
+      if (action === 'rules-close' || action === 'rules-done') closeOverlay();
+      return;
+    }
+    if (state.overlay === 'detail') {
+      if (action === 'detail-close') closeOverlay();
+      else if (action === 'star') handleStarClick(el.dataset.id);
+      return;
+    }
+
+    if (action === 'back') { showToast('（mockup）返回主選單', 'info'); render(); }
+    else if (action === 'deck') { showToast('（mockup）去揀牌組（返回時保留狀態）', 'info'); render(); }
+    else if (action === 'open-chest') openChest();
+    else if (action === 'filter') setFilter(el.dataset.filter);
+    else if (action === 'ready-filter') toggleReadyFilter();
+    else if (action === 'rules') { state.overlay = 'rules'; render(); }
+    else if (action === 'clear') { state.reveal = []; state.pulse = false; render(); }
+    else if (action === 'reveal-tile') openDetail(el.dataset.id);
+    else if (action === 'empty-cta') setFilter('all');
+    else if (action === 'star') handleStarClick(el.dataset.id);
+    else if (action === 'card') openDetail(el.dataset.id);
+  }
+
+  function onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var key = e.key;
+    var isSpace = key === ' ' || key === 'Spacebar';
+    var isEnter = key === 'Enter';
+    if (e.target && e.target.tagName === 'BUTTON') return;
+
+    if (state.overlay === 'rules') {
+      if (key === 'Escape') { e.preventDefault(); closeOverlay(); }
+      else if (isSpace || isEnter) { e.preventDefault(); }
+      return;
+    }
+    if (state.overlay === 'detail') {
+      if (key === 'Escape' || isEnter || isSpace) { e.preventDefault(); closeOverlay(); }
+      else if (key === 'ArrowLeft' || key === 'a' || key === 'A') { e.preventDefault(); detailMove(-1); }
+      else if (key === 'ArrowRight' || key === 'd' || key === 'D') { e.preventDefault(); detailMove(1); }
+      else if (key === 'u' || key === 'U') { e.preventDefault(); handleStarClick(state.detailId); }
+      return;
+    }
+    if (isSpace || isEnter) {
+      e.preventDefault();
+      openChest();
+    } else if (key === 'Escape') {
+      e.preventDefault();
+      showToast('（mockup）返回主選單', 'info');
+      render();
+    }
+  }
+
+  // ---------- Init ----------
+  function makeMotes() {
+    var m = document.getElementById('motes');
+    var seed = 20261223;
+    function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+    var html = '';
+    for (var i = 0; i < 26; i++) {
+      var x = Math.round(rnd() * 1594), y = Math.round(rnd() * 894), s = 2 + Math.round(rnd() * 2);
+      var op = (0.05 + rnd() * 0.12).toFixed(2);
+      html += '<div style="position:absolute; left:' + x + 'px; top:' + y + 'px; width:' + s + 'px; height:' + s + 'px; background:#9db4e0; opacity:' + op + ';"></div>';
+    }
+    m.innerHTML = html;
+  }
+
+  function fitStage() {
+    var wrap = document.getElementById('stageWrap');
+    var stage = document.getElementById('stage');
+    var availW = Math.max(320, window.innerWidth - 20);
+    var availH = Math.max(240, window.innerHeight - 190);
+    var s = Math.min(1, availW / 1600, availH / 900);
+    stage.style.transform = 'scale(' + s + ')';
+    wrap.style.width = (1600 * s) + 'px';
+    wrap.style.height = (900 * s) + 'px';
+  }
+
+  function init() {
+    resetCards();
+    resetState();
+    makeMotes();
+    fitStage();
+    render();
+
+    document.getElementById('stage').addEventListener('click', onStageClick);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', fitStage);
+
+    var ctlButtons = document.querySelectorAll('[data-ctl]');
+    Array.prototype.forEach.call(ctlButtons, function (btn) {
+      btn.addEventListener('click', function () {
+        var ctl = btn.dataset.ctl;
+        if (ctl === 'reset') resetAll();
+        else if (ctl === 'addchest') { state.chests += 1; render(); }
+        else if (ctl === 'readyfilter') { state.overlay = null; state.detailId = null; setFilter('ready'); }
+        else if (ctl === 'boost') boostAll();
+        btn.blur();
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();
+</script>
+</body>
+</html>

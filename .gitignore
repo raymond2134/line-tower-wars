@@ -11,3 +11,6 @@ build/
 
 # Godot import metadata for screenshots
 screenshots/*.import
+
+# Quick dev screenshots (not part of release captures)
+screenshots/_quick/
