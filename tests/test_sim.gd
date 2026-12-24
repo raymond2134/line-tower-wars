@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_invisible_visibility()
 	_test_combat_basics()
 	_test_targeting_aoe_specials()
+	_test_shot_fx_events()
 	_test_monster_abilities()
 	_test_elimination()
 	_test_base_wave()
@@ -933,6 +934,69 @@ func _test_monster_spawn_spacing() -> void:
 		s5._update_movement(GameData.FIXED_DT)
 	_check(entry.x > 0.9 and entry2.x > 0.9, "entry monsters advance freely without queueing")
 
+	# 入口閘：三隻怪同一 tick 漏入同一條賽道 → 喺入口排隊錯開出場，唔會疊埋。
+	var s6 := _new_sim(106)
+	var grunt_gap: float = GameData.monster_spawn_stagger("grunt", 1)
+	var leakers: Array = []
+	for _i in range(3):
+		leakers.append(s6.spawn_monster_at("amber", 0, "grunt", 25.0, 5.5))
+	s6.drain_events()
+	for _i in range(12):
+		s6._update_movement(GameData.FIXED_DT)
+	var leaker_lane_ok := true
+	for m in leakers:
+		if m.lane != 1:
+			leaker_lane_ok = false
+	_check(leaker_lane_ok, "3 same-tick leakers all land on lane 1")
+	var leak_delays: Array = [leakers[0].spawn_delay, leakers[1].spawn_delay, leakers[2].spawn_delay]
+	leak_delays.sort()
+	_check(_approx(leak_delays[0], 0.0) and _approx(leak_delays[1], grunt_gap) and _approx(leak_delays[2], 2.0 * grunt_gap), "same-tick leakers queued at entry (delays %.3f %.3f %.3f)" % leak_delays)
+	var wait_x: Array = [leakers[1].x, leakers[2].x]
+	for _i in range(3):
+		s6._update_movement(GameData.FIXED_DT)
+	_check(leakers[0].x > 0.55 and _approx(leakers[1].x, wait_x[0]) and _approx(leakers[2].x, wait_x[1]), "first leaker moves out while rest wait at entry")
+
+	# 連續兩次召喚同一條賽道：第二批排喺第一批後面，入口唔會兩批疊埋。
+	var s7 := _new_sim(107)
+	s7.state.t = float(GameData.SUMMON_LOCK)
+	s7.state.next_income_at = 9999.0
+	s7.state.next_base_wave_at = 9999.0
+	s7.state.players[0].gold = 1000
+	s7.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	s7.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	var batch_delays: Array = []
+	for m in _monsters_of(s7, "grunt"):
+		batch_delays.append(m.spawn_delay)
+	batch_delays.sort()
+	var batch_min_sep: float = INF
+	for i in range(1, batch_delays.size()):
+		batch_min_sep = minf(batch_min_sep, batch_delays[i] - batch_delays[i - 1])
+	_check(batch_delays.size() == 20, "two summons spawn 20 monsters (got %d)" % batch_delays.size())
+	_check(batch_min_sep >= grunt_gap - 1e-4, "two back-to-back summons keep entry spacing (min sep %.3f >= %.3f)" % [batch_min_sep, grunt_gap])
+	_check(_approx(batch_delays[0], 0.0) and _approx(batch_delays[10], 10.0 * grunt_gap) and _approx(batch_delays[19], 19.0 * grunt_gap), "second summon starts after first batch (delays %.3f / %.3f / %.3f)" % [batch_delays[0], batch_delays[10], batch_delays[19]])
+
+	# 基礎波同召喚同時入同一條賽道：共用入口閘，唔會撞埋一齊。
+	var s8 := _new_sim(108)
+	s8.state.t = float(GameData.SUMMON_LOCK)
+	s8.state.next_income_at = 9999.0
+	s8.state.next_base_wave_at = s8.state.t
+	s8.state.players[0].gold = 1000
+	var wave_stats: Dictionary = GameData.base_wave_stats(GameData.base_wave_number(s8.state.t))
+	s8._update_base_wave()
+	s8.state.next_base_wave_at = 9999.0
+	s8.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	var lane1_delays: Array = []
+	for m in s8.state.monsters:
+		if m.owner == "crimson" and m.lane == 1 and m.type == "grunt":
+			lane1_delays.append(m.spawn_delay)
+	lane1_delays.sort()
+	var need_gap: float = minf(grunt_gap, GameData.monster_spawn_stagger("grunt", 1, float(wave_stats["speed_mult"])))
+	var wave_min_sep: float = INF
+	for i in range(1, lane1_delays.size()):
+		wave_min_sep = minf(wave_min_sep, lane1_delays[i] - lane1_delays[i - 1])
+	_check(lane1_delays.size() == 20, "base wave + summon share lane 1 (got %d)" % lane1_delays.size())
+	_check(wave_min_sep >= need_gap - 1e-4, "base wave + summon share entry gate (min sep %.3f >= %.3f)" % [wave_min_sep, need_gap])
+
 
 # ---------------------------------------------------------------------------
 func _test_combat_basics() -> void:
@@ -1233,6 +1297,141 @@ func _test_targeting_aoe_specials() -> void:
 	_check(_approx(s17._effective_armor(garg), 4.0), "armorBreaker doesn't shred flying gargoyle (got %.1f)" % s17._effective_armor(garg))
 	_check(_approx(garg.hp, 273.0), "arrow 11-4=7 vs gargoyle (hp=%.1f)" % garg.hp)
 	_check(_events_named(ev10, "shot").size() == 1, "breaker doesn't fire at gargoyle")
+
+
+# ---------------------------------------------------------------------------
+func _test_shot_fx_events() -> void:
+	# SHOT_FX 覆蓋所有會攻擊嘅塔，欄位齊全；未知塔款回落 default
+	var attack_towers: Array = []
+	for key in GameData.TOWERS.keys():
+		var def: Dictionary = GameData.TOWERS[key]
+		if float(def.get("damage", 0.0)) > 0.0 and float(def.get("interval", 0.0)) > 0.0:
+			attack_towers.append(str(key))
+			_check(GameData.SHOT_FX.has(str(key)), "SHOT_FX has %s" % str(key))
+			var fx: Dictionary = GameData.shot_fx(str(key))
+			for field in ["dur", "tf", "impact", "r_max", "muzzle", "color", "core", "muzzle_dur"]:
+				_check(fx.has(field), "%s SHOT_FX has %s" % [str(key), field])
+			_check(float(fx.get("dur", 0.0)) > 0.0 and float(fx.get("tf", 0.0)) > 0.0 and float(fx.get("tf", 0.0)) < 1.0, "%s shot tf in (0,1)" % str(key))
+			_check(float(fx.get("impact", 0.0)) > 0.0 and float(GameData.shot_hit_delay(str(key))) > 0.0, "%s impact+hit delay positive" % str(key))
+			_check(fx.has("muzzle_dur") and float(fx["muzzle_dur"]) > 0.0, "%s muzzle flash duration" % str(key))
+	_check(attack_towers.size() >= 9, "attack tower set non-trivial (%d)" % attack_towers.size())
+	_check(GameData.shot_fx("not_a_tower") == GameData.SHOT_FX["default"], "unknown tower falls back to default")
+	_check(GameData.shot_fx("amplifier") == GameData.SHOT_FX["default"], "support tower falls back to default")
+
+	# 箭塔 shot 事件帶 cast/target 欄位；hit_until 延後到投射物抵達（Q2）
+	var s := _new_sim(90)
+	_build(s, 0, "arrow", 5, 5)
+	var g = s.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	s.drain_events()
+	var ev: Array = _step_once(s)
+	var shots: Array = _events_named(ev, "shot")
+	_check(shots.size() == 1, "arrow shot emitted")
+	if shots.size() == 1:
+		var a: Dictionary = shots[0]
+		_check(int(a.get("cast_id", 0)) >= 1, "arrow cast_id assigned")
+		_check(int(a.get("order", -1)) == 0 and int(a.get("cast_size", -1)) == 1, "arrow order 0 / cast_size 1")
+		_check(int(a.get("target_id", -1)) == g.id, "arrow target_id matches monster")
+		_check(_approx(float(a.get("target_r", -1.0)), float(GameData.MONSTER_RADIUS["grunt"])), "arrow target_r grunt")
+		_check(bool(a.get("target_flying", true)) == false, "arrow target_flying false for grunt")
+		_check(_approx(g.hit_until, s.state.t + GameData.shot_hit_delay("arrow") + 0.10, 1e-4), "arrow hit_until delayed to impact (%.4f)" % g.hit_until)
+		_check(g.hit_until > s.state.t + 0.10, "arrow hit flash waits for projectile")
+	var sb := _new_sim(95)
+	_build(sb, 0, "arrow", 5, 5)
+	var bat = sb.spawn_monster_at("azure", 0, "bat", 6.5, 5.5)
+	sb.drain_events()
+	var evb: Array = _step_once(sb)
+	var bat_shots: Array = _events_named(evb, "shot")
+	_check(bat_shots.size() == 1 and bool(bat_shots[0].get("target_flying", false)), "flying target flagged")
+	if bat_shots.size() == 1:
+		_check(int(bat_shots[0].get("target_id", -1)) == bat.id, "bat target_id")
+		_check(_approx(float(bat_shots[0].get("target_r", -1.0)), float(GameData.MONSTER_RADIUS["bat"])), "bat target_r")
+
+	# 雙管：一次 volley 共用 cast_id，order 0/1，cast_size 2
+	var s2 := _new_sim(91)
+	_build(s2, 0, "twin", 5, 5)
+	var t_a = s2.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	var t_b = s2.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5)
+	s2.drain_events()
+	var ev2: Array = _step_once(s2)
+	var tw_shots: Array = _events_named(ev2, "shot")
+	_check(tw_shots.size() == 2, "twin emits 2 shots")
+	if tw_shots.size() == 2:
+		_check(int(tw_shots[0]["cast_id"]) == int(tw_shots[1]["cast_id"]) and int(tw_shots[0]["cast_id"]) >= 1, "twin shares cast_id")
+		_check(int(tw_shots[0]["order"]) == 0 and int(tw_shots[1]["order"]) == 1, "twin orders 0,1")
+		_check(int(tw_shots[0]["cast_size"]) == 2 and int(tw_shots[1]["cast_size"]) == 2, "twin cast_size 2")
+		_check(int(tw_shots[0]["target_id"]) != int(tw_shots[1]["target_id"]), "twin targets differ")
+		_check(_approx(t_a.hit_until, s2.state.t + GameData.shot_hit_delay("twin") + 0.10, 1e-4) and _approx(t_b.hit_until, t_a.hit_until, 1e-6), "twin both hit_until delayed")
+
+	# 火焰：一次脈衝共用 cast_id，order 0..N-1，cast_size N，逐目標 stagger
+	var s3 := _new_sim(92)
+	_build(s3, 0, "flame", 5, 5)
+	var f1 = s3.spawn_monster_at("azure", 0, "grunt", 6.2, 5.5)
+	var f2 = s3.spawn_monster_at("azure", 0, "grunt", 6.6, 5.5)
+	var f3 = s3.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5)
+	s3.drain_events()
+	var ev3: Array = _step_once(s3)
+	var fl_shots: Array = _events_named(ev3, "shot")
+	_check(fl_shots.size() == 3, "flame emits 3 shots")
+	if fl_shots.size() == 3:
+		var cid: int = int(fl_shots[0]["cast_id"])
+		var orders: Array = []
+		var ids: Array = []
+		var f_delay: float = GameData.shot_hit_delay("flame")
+		var f_stagger: float = float(GameData.shot_fx("flame")["stagger"])
+		var mon_by_id: Dictionary = {f1.id: f1, f2.id: f2, f3.id: f3}
+		var hit_ok: bool = true
+		for sh in fl_shots:
+			_check(int(sh["cast_id"]) == cid and cid >= 1, "flame shares cast_id")
+			_check(int(sh["cast_size"]) == 3, "flame cast_size 3")
+			orders.append(int(sh["order"]))
+			ids.append(int(sh["target_id"]))
+			var target = mon_by_id.get(int(sh["target_id"]), null)
+			var expected: float = s3.state.t + f_delay + f_stagger * float(mini(int(sh["order"]), 3)) + 0.10
+			if target == null or not _approx(target.hit_until, expected, 1e-4):
+				hit_ok = false
+		orders.sort()
+		ids.sort()
+		_check(orders == [0, 1, 2], "flame orders 0,1,2 (%s)" % str(orders))
+		_check(ids == [f1.id, f2.id, f3.id], "flame distinct target ids")
+		_check(hit_ok, "flame hit_until per-target staggered")
+
+	# 電塔連鎖：一條 cast，order = hop，逐跳 hit_until
+	var s4 := _new_sim(93)
+	_build(s4, 0, "tesla", 5, 5)
+	var e1 = s4.spawn_monster_at("azure", 0, "grunt", 6.2, 5.5)
+	var e2 = s4.spawn_monster_at("azure", 0, "grunt", 7.2, 5.5)
+	var e3 = s4.spawn_monster_at("azure", 0, "grunt", 8.2, 5.5)
+	s4.drain_events()
+	var ev4: Array = _step_once(s4)
+	var te_shots: Array = _events_named(ev4, "shot")
+	_check(te_shots.size() == 3, "tesla emits 3 shots")
+	if te_shots.size() == 3:
+		var tcid: int = int(te_shots[0]["cast_id"])
+		var hop_delay: float = GameData.shot_hit_delay("tesla")
+		var mon_by_id2: Dictionary = {e1.id: e1, e2.id: e2, e3.id: e3}
+		var hops_ok: bool = true
+		for i in range(3):
+			var sh: Dictionary = te_shots[i]
+			_check(int(sh["cast_id"]) == tcid and tcid >= 1, "tesla shares cast_id")
+			_check(int(sh["order"]) == i and int(sh["cast_size"]) == 3, "tesla hop %d order/cast_size" % i)
+			var target = mon_by_id2.get(int(sh["target_id"]), null)
+			var expected: float = s4.state.t + hop_delay * float(i + 1) + 0.10
+			if target == null or not _approx(target.hit_until, expected, 1e-4):
+				hops_ok = false
+		_check(hops_ok, "tesla hit_until increases per hop")
+		_check(int(te_shots[0]["target_id"]) == e3.id, "tesla primary is farthest (e3)")
+
+	# aim_target 跟 sim targeting 規則（箭塔揀最接近出口），無目標／無 lane 回 null
+	var s5 := _new_sim(94)
+	_build(s5, 0, "arrow", 5, 5)
+	var tw5 = _tower(s5, 0, 5, 5)
+	_check(s5.aim_target(tw5) == null, "aim_target null when no monsters")
+	var near5 = s5.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	var far5 = s5.spawn_monster_at("azure", 0, "grunt", 8.0, 5.5)
+	_check(s5.aim_target(tw5) == far5, "aim_target follows arrow farthest-along rule")
+	s5.state.players[0].alive = false
+	_check(s5.aim_target(tw5) == null, "aim_target null when lane owner dead")
+	_check(s5.aim_target(null) == null, "aim_target null for null tower")
 
 
 # ---------------------------------------------------------------------------

@@ -43,6 +43,71 @@ const MONSTER_SPAWN_GAP_MULT := 1.15
 const MONSTER_SPAWN_STAGGER_MIN := 0.18
 
 # ---------------------------------------------------------------------------
+# 投射物視覺表（方向 B）：sim／main／view 共用。純視覺；唔影響傷害時序。
+# dur＝特效總時長（秒）；tf＝飛行佔 dur 比例；impact＝命中段長（秒）；
+# muzzle＝炮口相對格中心；out＝沿瞄準方向推出距離；side＝雙管左右偏移；
+# hop_delay＝電弧每跳延遲（秒）；stagger＝火舌每目標延遲；arc＝[係數, 最小, 最大]；
+# muzzle_dur＝炮口閃光長度（秒）。
+# ---------------------------------------------------------------------------
+const SHOT_FX := {
+	"arrow": {
+		"dur": 0.24, "tf": 0.50, "impact": 0.12, "r_max": 16.0,
+		"muzzle": Vector2(0, -22), "out": 12.0, "muzzle_dur": 0.05,
+		"color": Color("#ffd43b"), "core": Color("#fff7d6"),
+	},
+	"twin": {
+		"dur": 0.22, "tf": 0.55, "impact": 0.10, "r_max": 15.0,
+		"muzzle": Vector2(0, -12), "out": 31.0, "side": 7.5, "muzzle_dur": 0.04,
+		"color": Color("#60a5fa"), "core": Color("#e0f2fe"),
+	},
+	"frost": {
+		"dur": 0.26, "tf": 0.50, "impact": 0.13, "r_max": 22.0,
+		"muzzle": Vector2(0, -30), "out": 6.0, "muzzle_dur": 0.05,
+		"color": Color("#22d3ee"), "core": Color("#e0f2fe"),
+	},
+	"watcher": {
+		"dur": 0.30, "tf": 0.48, "impact": 0.16, "r_max": 20.0,
+		"muzzle": Vector2(0, -33), "out": 10.0, "muzzle_dur": 0.05,
+		"color": Color("#a78bfa"), "core": Color("#f5f3ff"),
+	},
+	"tesla": {
+		"dur": 0.34, "tf": 0.30, "impact": 0.20, "r_max": 20.0,
+		"muzzle": Vector2(0, -37), "out": 8.0, "muzzle_dur": 0.05,
+		"hop_delay": 0.035,
+		"color": Color("#fff36b"), "core": Color("#fffbe6"),
+	},
+	"sniper": {
+		"dur": 0.28, "tf": 0.22, "impact": 0.218, "r_max": 28.0,
+		"muzzle": Vector2(0, -39), "out": 48.0, "muzzle_dur": 0.06,
+		"color": Color("#ff4f7b"), "core": Color("#fff5f5"),
+	},
+	"cannon": {
+		"dur": 0.42, "tf": 0.45, "impact": 0.231, "r_max": 36.0,
+		"muzzle": Vector2(0, -12), "out": 32.0, "muzzle_dur": 0.07,
+		"arc": [0.12, 10.0, 34.0],
+		"shell": Color("#2b3347"),
+		"color": Color("#ffa94d"), "core": Color("#ffe0a3"),
+	},
+	"venom": {
+		"dur": 0.40, "tf": 0.45, "impact": 0.22, "r_max": 22.0,
+		"muzzle": Vector2(0, -3), "out": 33.0, "muzzle_dur": 0.06,
+		"arc": [0.16, 12.0, 44.0],
+		"color": Color("#4ade80"), "core": Color("#dcfce7"),
+	},
+	"flame": {
+		"dur": 0.34, "tf": 0.40, "impact": 0.16, "r_max": 14.0,
+		"muzzle": Vector2(0, -24), "out": 12.0, "muzzle_dur": 0.05,
+		"stagger": 0.015,
+		"color": Color("#ff7a2f"), "core": Color("#ffd166"),
+	},
+	"default": {
+		"dur": 0.22, "tf": 0.50, "impact": 0.14, "r_max": 18.0,
+		"muzzle": Vector2(0, -20), "out": 12.0, "muzzle_dur": 0.05,
+		"color": Color("#ffd43b"), "core": Color("#ffffff"),
+	},
+}
+
+# ---------------------------------------------------------------------------
 # 對局／經濟
 # ---------------------------------------------------------------------------
 const TICK_RATE := 30.0
@@ -627,8 +692,9 @@ static func tower_upgrade_cost(def: Dictionary, target_level: int) -> int:
 
 ## 同款怪連續出場嘅時間間隔（秒）：保證兩隻之間有足夠距離，外觀唔會疊埋一堆。
 ## 距離 = 間隔 × 移速；取視覺直徑（2 × 半徑）再乘少少餘量，最少 0.18 秒。
-static func monster_spawn_stagger(type: String, level: int = 1) -> float:
-	var speed: float = max(0.1, monster_speed_of(type, level))
+## speed_mult：實際移速倍率（基礎波、關卡效果）；移速越快，所需間隔越短。
+static func monster_spawn_stagger(type: String, level: int = 1, speed_mult: float = 1.0) -> float:
+	var speed: float = max(0.1, monster_speed_of(type, level) * max(0.01, speed_mult))
 	var diameter_tiles: float = 2.0 * float(MONSTER_RADIUS.get(type, 12.0)) / TILE
 	return max(MONSTER_SPAWN_STAGGER_MIN, diameter_tiles / speed * MONSTER_SPAWN_GAP_MULT)
 
@@ -719,6 +785,22 @@ static func chest_weight(card_id: String) -> int:
 static func is_flying(type: String) -> bool:
 	var def: Dictionary = MONSTERS.get(type, {})
 	return (def.get("traits", []) as Array).has("flying")
+
+
+## 投射物視覺參數；未知塔款回落 default。
+static func shot_fx(tower_type: String) -> Dictionary:
+	var fx = SHOT_FX.get(tower_type, null)
+	if fx is Dictionary:
+		return fx
+	return SHOT_FX["default"]
+
+
+## 投射物飛行秒數（命中時刻）。tesla 用單跳延遲；flame 用脈衝飛行。
+static func shot_hit_delay(tower_type: String) -> float:
+	var fx: Dictionary = shot_fx(tower_type)
+	if fx.has("hop_delay"):
+		return float(fx["hop_delay"])
+	return float(fx["dur"]) * float(fx["tf"])
 
 
 static func is_anti_air(tower_type: String) -> bool:

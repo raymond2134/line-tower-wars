@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.8.0"
+const VERSION := "v0.9.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -23,6 +23,7 @@ const TOWER_ACTION_OFFSET := 48.0
 const TOWER_ACTION_RADIUS := 21.0
 const CAMERA_DRAG_THRESHOLD := 6.0
 const CAMERA_PAN_MARGIN := 90.0
+const MAX_SHOT_EFFECTS := 64
 
 const COLLECTION_FILTERS := [
 	["all", "全部"], ["tower", "塔"], ["wood", "木"], ["bronze", "銅"],
@@ -1337,20 +1338,33 @@ func _add_ring(lane: int, pos: Vector2, color: Color, radius: float = 26.0, dur:
 	effects.append({"kind": "ring", "lane": lane, "pos": pos, "color": color, "radius": radius, "dur": dur, "width": width, "t": 0.0})
 
 
-func _add_shot(lane: int, tower_type: String, from: Vector2, to: Vector2) -> void:
-	var durs := {
-		"arrow": 0.28, "cannon": 0.5, "frost": 0.34, "watcher": 0.36, "tesla": 0.4,
-		"sniper": 0.28, "flame": 0.46, "venom": 0.5, "twin": 0.28,
-	}
-	var cols := {
-		"arrow": "#ffd166", "cannon": "#f6a04d", "frost": "#a5f3fc", "watcher": "#c4b5fd",
-		"tesla": "#ffe066", "sniper": "#ff9f6e", "flame": "#ff7a3d", "venom": "#8ee36b", "twin": "#f9a8d4",
-	}
-	effects.append({
+func _shot_effect_count() -> int:
+	var n: int = 0
+	for e in effects:
+		if str(e.get("kind", "")) == "shot":
+			n += 1
+	return n
+
+
+func _add_shot(lane: int, tower_type: String, from: Vector2, to: Vector2, extra: Dictionary = {}) -> void:
+	var fx: Dictionary = GameData.shot_fx(tower_type)
+	var e: Dictionary = {
 		"kind": "shot", "lane": lane, "tower_type": tower_type, "from": from, "to": to,
-		"color": Color(str(cols.get(tower_type, "#ffd166"))),
-		"dur": float(durs.get(tower_type, 0.2)), "t": 0.0, "seed": _shot_seq,
-	})
+		"to0": to, "color": fx["color"], "core": fx["core"],
+		"dur": float(fx["dur"]), "t": 0.0, "seed": _shot_seq,
+		"cast_id": -1, "order": 0, "cast_size": 1,
+		"target_id": -1, "target_r": 15.0, "target_flying": false,
+		"missed": false, "miss_t": 0.0,
+	}
+	for k in extra:
+		e[k] = extra[k]
+	# 上限：shot 類 effects 最多 64 個，滿咗就移除最舊嗰個 shot（其他 kind 唔動）。
+	if _shot_effect_count() >= MAX_SHOT_EFFECTS:
+		for i in range(effects.size()):
+			if str(effects[i].get("kind", "")) == "shot":
+				effects.remove_at(i)
+				break
+	effects.append(e)
 	_shot_seq += 1
 
 
@@ -1377,10 +1391,51 @@ func _add_portal_fx(lane: int, pos: Vector2, color: Color) -> void:
 	_add_particles(lane, pos, color.lightened(0.25), 6, 55.0)
 
 
+func _fx_monster_center(m) -> Vector2:
+	var s: float = float(GameData.MONSTER_RADIUS.get(m.type, 12.0))
+	var p: Vector2 = battle_view.lane_px(m.x, m.y)
+	return p + Vector2(0, -s * (1.25 if GameData.is_flying(m.type) else 0.10))
+
+
+func _shot_hit_time(e: Dictionary) -> float:
+	var ttype: String = str(e.get("tower_type", "arrow"))
+	var fx: Dictionary = GameData.shot_fx(ttype)
+	var dur: float = float(fx["dur"])
+	if ttype == "tesla":
+		return float(int(e.get("order", 0)) + 1) * float(fx.get("hop_delay", 0.035))
+	if ttype == "flame":
+		return dur * float(fx["tf"]) + float(fx.get("stagger", 0.0)) * float(mini(int(e.get("order", 0)), 3))
+	return dur * float(fx["tf"])
+
+
+func _update_shot_tracking(e: Dictionary, mons: Dictionary) -> void:
+	if bool(e.get("missed", false)) or int(e.get("target_id", -1)) < 0:
+		return
+	var t_sec: float = float(e.get("t", 0.0))
+	if t_sec >= _shot_hit_time(e):
+		return
+	var m = mons.get(int(e.get("target_id", -1)), null)
+	var gone: bool = m == null or not m.alive
+	if not gone and sim != null and sim._is_hidden(m):
+		gone = true
+	if gone:
+		e["missed"] = true
+		e["miss_t"] = t_sec
+		return
+	e["to"] = _fx_monster_center(m)
+
+
 func _update_fx(delta: float) -> void:
+	var mons: Dictionary = {}
+	if sim != null and sim.state != null and _shot_effect_count() > 0:
+		for m in sim.state.monsters:
+			if m.alive:
+				mons[m.id] = m
 	var i: int = effects.size() - 1
 	while i >= 0:
 		effects[i]["t"] = float(effects[i].get("t", 0.0)) + delta
+		if str(effects[i].get("kind", "")) == "shot":
+			_update_shot_tracking(effects[i], mons)
 		if float(effects[i]["t"]) >= float(effects[i].get("dur", 0.3)):
 			effects.remove_at(i)
 		i -= 1
@@ -1652,9 +1707,31 @@ func _ev_kill(ev: Dictionary) -> void:
 func _ev_shot(ev: Dictionary) -> void:
 	var lane: int = int(ev.get("lane", 0))
 	var ttype: String = str(ev.get("tower_type", "arrow"))
-	var from: Vector2 = battle_view.cell_px(int(ev.get("col", 0)), int(ev.get("row", 0))) + Vector2(0, -20)
-	var to: Vector2 = battle_view.lane_px(float(ev.get("x", 0.0)), float(ev.get("y", 0.0))) + Vector2(0, -8)
-	_add_shot(lane, ttype, from, to)
+	var fx: Dictionary = GameData.shot_fx(ttype)
+	var c: Vector2 = battle_view.cell_px(int(ev.get("col", 0)), int(ev.get("row", 0)))
+	var target_r: float = float(ev.get("target_r", 15.0))
+	var flying: bool = bool(ev.get("target_flying", false))
+	var p: Vector2 = battle_view.lane_px(float(ev.get("x", 0.0)), float(ev.get("y", 0.0)))
+	var body: Vector2 = p + Vector2(0, -target_r * (1.25 if flying else 0.10))
+	var pivot: Vector2 = c + Vector2(0, -20)
+	var dir: Vector2 = body - pivot
+	if dir.length_squared() < 0.0001:
+		dir = Vector2.RIGHT
+	dir = dir.normalized()
+	var from: Vector2 = c + (fx["muzzle"] as Vector2) + dir * float(fx.get("out", 12.0))
+	if ttype == "twin":
+		var side: float = 1.0 if _shot_seq % 2 == 0 else -1.0
+		from += dir.orthogonal() * float(fx.get("side", 7.5)) * side
+	from.y = maxf(from.y, GameData.LANE_Y + 4.0 + 10.0)
+	_add_shot(lane, ttype, from, body, {
+		"cast_id": int(ev.get("cast_id", -1)),
+		"order": int(ev.get("order", 0)),
+		"cast_size": int(ev.get("cast_size", 1)),
+		"target_id": int(ev.get("target_id", -1)),
+		"target_r": target_r,
+		"target_flying": flying,
+		"to0": body,
+	})
 	if lane == active_lane:
 		sfx.play("shot_%s" % ttype)
 

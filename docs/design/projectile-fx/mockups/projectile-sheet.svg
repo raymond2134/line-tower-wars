@@ -1,0 +1,296 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 976" width="1280" height="976" font-family="'Noto Sans CJK TC','PingFang TC','Microsoft JhengHei',sans-serif">
+  <rect width="1280" height="976" fill="#101827"/>
+  <text x="20" y="30" fill="#e2e8f0" font-size="18" font-weight="700">Lane Tower Wars — 投射物規格對照（方向 B）</text>
+  <text x="20" y="52" fill="#94a3b8" font-size="12">2× 欄內 1 SVG unit = 1 world px（TILE 72px）；impact 以 grunt（s=16.5）尺度示範；所有元素皆由 _draw 程序向量產生，無 bitmap。</text>
+  <text x="340" y="76" fill="#94a3b8" font-size="12" text-anchor="middle">飛行 1×（格色 #23324a）</text>
+  <text x="630" y="76" fill="#94a3b8" font-size="12" text-anchor="middle">飛行 2×</text>
+  <text x="1010" y="76" fill="#94a3b8" font-size="12" text-anchor="middle">命中 2×（第一幀 k=0）</text>
+  <line x1="228" y1="64" x2="228" y2="956" stroke="#26344f"/>
+  <line x1="474" y1="64" x2="474" y2="956" stroke="#26344f"/>
+  <line x1="786" y1="64" x2="786" y2="956" stroke="#26344f"/>
+
+  <!-- row 0: arrow -->
+  <rect x="0" y="84" width="1280" height="96" fill="#1b2740"/>
+  <rect x="232" y="100" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="100" x2="304" y2="164" stroke="#2f425f"/>
+  <text x="20" y="126" fill="#e2e8f0" font-size="14" font-weight="700">箭塔 arrow</text>
+  <text x="20" y="145" fill="#94a3b8" font-size="11">箭頭 12×7＋桿 2.5</text>
+  <text x="20" y="161" fill="#ffd43b" font-size="11">#ffd43b · core #fff7d6</text>
+  <line x1="300" y1="132" x2="316" y2="132" stroke="#ffd43b" stroke-width="2" opacity="0.35"/>
+  <line x1="316" y1="132" x2="342" y2="132" stroke="#ffd43b" stroke-width="2.5"/>
+  <line x1="316" y1="132" x2="342" y2="132" stroke="#fff7d6" stroke-width="1.2"/>
+  <polygon points="341,128.5 353,132 341,135.5" fill="#ffd43b" stroke="#0b0f1a" stroke-width="1"/>
+  <line x1="316" y1="129" x2="321" y2="129" stroke="#ff922b" stroke-width="1.5"/>
+  <line x1="316" y1="135" x2="321" y2="135" stroke="#ff922b" stroke-width="1.5"/>
+  <g transform="translate(630,132) scale(2)">
+    <line x1="-36" y1="0" x2="-8" y2="0" stroke="#ffd43b" stroke-width="2" opacity="0.35"/>
+    <line x1="-14" y1="0" x2="-2" y2="0" stroke="#ffd43b" stroke-width="2.5"/>
+    <line x1="-14" y1="0" x2="-2" y2="0" stroke="#fff7d6" stroke-width="1.2"/>
+    <polygon points="-4,-3.5 8,0 -4,3.5" fill="#ffd43b" stroke="#0b0f1a" stroke-width="0.75"/>
+    <line x1="-14" y1="-3" x2="-9" y2="-3" stroke="#ff922b" stroke-width="1.5"/>
+    <line x1="-14" y1="3" x2="-9" y2="3" stroke="#ff922b" stroke-width="1.5"/>
+  </g>
+  <g transform="translate(1010,132) scale(2)">
+    <circle r="12.2" fill="none" stroke="#ffd43b" stroke-width="2.4" opacity="0.9"/>
+    <circle r="7.6" fill="none" stroke="#fff6e0" stroke-width="1.5"/>
+    <circle r="6" fill="#ffffff"/>
+    <line x1="2" y1="-2" x2="15" y2="-8" stroke="#ffd43b" stroke-width="2.2"/>
+    <line x1="2" y1="2" x2="15" y2="7" stroke="#ffd43b" stroke-width="2.2"/>
+    <line x1="3" y1="0" x2="16" y2="0" stroke="#ffd43b" stroke-width="2.2"/>
+    <line x1="2" y1="-1" x2="11" y2="-11" stroke="#ffd43b" stroke-width="2.2"/>
+    <line x1="2" y1="1" x2="11" y2="10" stroke="#ffd43b" stroke-width="2.2"/>
+    <line x1="5" y1="-2" x2="12" y2="-5" stroke="#fff3c4" stroke-width="1.2"/>
+    <line x1="5" y1="2" x2="12" y2="5" stroke="#fff3c4" stroke-width="1.2"/>
+  </g>
+
+  <!-- row 1: twin -->
+  <rect x="0" y="180" width="1280" height="96" fill="#1e2c47"/>
+  <rect x="232" y="196" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="196" x2="304" y2="260" stroke="#2f425f"/>
+  <text x="20" y="222" fill="#e2e8f0" font-size="14" font-weight="700">雙管塔 twin</text>
+  <text x="20" y="241" fill="#94a3b8" font-size="11">短桿彈 12×6；每目標 1 粒</text>
+  <text x="20" y="257" fill="#60a5fa" font-size="11">#60a5fa · core #e0f2fe（同塔藍系）</text>
+  <line x1="312" y1="228" x2="336" y2="228" stroke="#60a5fa" stroke-width="2.2" opacity="0.4"/>
+  <polygon points="348,228 340,225 332,228 340,231" fill="#60a5fa" stroke="#0b0f1a" stroke-width="1"/>
+  <line x1="336" y1="228" x2="344" y2="228" stroke="#e0f2fe" stroke-width="1.6"/>
+  <g transform="translate(630,228) scale(2)">
+    <line x1="-30" y1="0" x2="-7" y2="0" stroke="#60a5fa" stroke-width="2.2" opacity="0.4"/>
+    <polygon points="8,0 0,-3 -8,0 0,3" fill="#60a5fa" stroke="#0b0f1a" stroke-width="0.75"/>
+    <line x1="-5" y1="0" x2="4" y2="0" stroke="#e0f2fe" stroke-width="2.2"/>
+    <circle cx="-14" cy="0" r="1.4" fill="#60a5fa" opacity="0.5"/>
+    <circle cx="-21" cy="0" r="1.4" fill="#60a5fa" opacity="0.3"/>
+  </g>
+  <g transform="translate(1010,228) scale(2)">
+    <circle r="11" fill="none" stroke="#60a5fa" stroke-width="2.4" opacity="0.9"/>
+    <circle r="6" fill="#ffffff"/>
+    <line x1="2" y1="-1" x2="13" y2="-7" stroke="#60a5fa" stroke-width="2.2"/>
+    <line x1="2" y1="1" x2="13" y2="7" stroke="#60a5fa" stroke-width="2.2"/>
+    <line x1="3" y1="0" x2="14" y2="0" stroke="#60a5fa" stroke-width="2.2"/>
+    <line x1="2" y1="-2" x2="9" y2="-9" stroke="#60a5fa" stroke-width="2.2"/>
+    <line x1="4" y1="-1" x2="10" y2="-4" stroke="#e0f2fe" stroke-width="1.2"/>
+  </g>
+
+  <!-- row 2: frost -->
+  <rect x="0" y="276" width="1280" height="96" fill="#1b2740"/>
+  <rect x="232" y="292" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="292" x2="304" y2="356" stroke="#2f425f"/>
+  <text x="20" y="318" fill="#e2e8f0" font-size="14" font-weight="700">冰塔 frost</text>
+  <text x="20" y="337" fill="#94a3b8" font-size="11">冰晶 16×6＋碎晶</text>
+  <text x="20" y="353" fill="#22d3ee" font-size="11">#22d3ee · core #e0f2fe</text>
+  <circle cx="306" cy="324" r="1.6" fill="#67e8f9" opacity="0.5"/>
+  <circle cx="316" cy="327" r="2" fill="#67e8f9" opacity="0.35"/>
+  <polygon points="352,324 342,321 332,324 342,327" fill="#22d3ee" stroke="#0b1a2e" stroke-width="1.2"/>
+  <line x1="335" y1="324" x2="346" y2="324" stroke="#e0f2fe" stroke-width="1.6"/>
+  <g transform="translate(630,324) scale(2)">
+    <polygon points="-20,2 -17,-1 -15,2 -18,5" fill="#67e8f9" opacity="0.45"/>
+    <polygon points="-14,-2 -11,-4.5 -9,-2 -12,0.5" fill="#67e8f9" opacity="0.35"/>
+    <polygon points="10,0 2,-3 -6,0 2,3" fill="#22d3ee" stroke="#0b1a2e" stroke-width="0.6"/>
+    <line x1="-3" y1="0" x2="6" y2="0" stroke="#e0f2fe" stroke-width="1.8"/>
+  </g>
+  <g transform="translate(1010,324) scale(2)">
+    <circle r="17" fill="none" stroke="#22d3ee" stroke-width="2.4" opacity="0.9"/>
+    <circle r="7" fill="#ffffff"/>
+    <polygon points="9,-9 12,-6 10,-3 7,-6" fill="#bae6fd"/>
+    <polygon points="16,-3 19,-1 17,2 14,0" fill="#67e8f9"/>
+    <polygon points="13,6 16,8 15,11 12,9" fill="#bae6fd"/>
+    <polygon points="5,-14 7,-11 5,-8 3,-11" fill="#67e8f9"/>
+    <polygon points="17,3 19,5 18,8 16,6" fill="#86e9f7"/>
+    <line x1="-9" y1="-4" x2="-15" y2="-6" stroke="#bae6fd" stroke-width="2"/>
+    <line x1="-4" y1="8" x2="-6" y2="14" stroke="#bae6fd" stroke-width="2"/>
+  </g>
+
+  <!-- row 3: watcher -->
+  <rect x="0" y="372" width="1280" height="96" fill="#1e2c47"/>
+  <rect x="232" y="388" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="388" x2="304" y2="452" stroke="#2f425f"/>
+  <text x="20" y="414" fill="#e2e8f0" font-size="14" font-weight="700">哨塔 watcher</text>
+  <text x="20" y="433" fill="#94a3b8" font-size="11">符核 d10＋外環 d16＋tether</text>
+  <text x="20" y="449" fill="#a78bfa" font-size="11">#a78bfa · core #f5f3ff</text>
+  <line x1="290" y1="420" x2="330" y2="420" stroke="#a78bfa" stroke-width="1.5" opacity="0.25"/>
+  <circle cx="340" cy="420" r="8" fill="none" stroke="#c4b5fd" stroke-width="1.6"/>
+  <circle cx="340" cy="420" r="5" fill="#a78bfa" stroke="#0b0f1a" stroke-width="1.5"/>
+  <circle cx="340" cy="420" r="2.2" fill="#f5f3ff"/>
+  <g transform="translate(630,420) scale(2)">
+    <line x1="-34" y1="0" x2="-10" y2="0" stroke="#a78bfa" stroke-width="1.5" opacity="0.25"/>
+    <circle r="8" fill="none" stroke="#c4b5fd" stroke-width="1.6"/>
+    <circle r="5" fill="#a78bfa" stroke="#0b0f1a" stroke-width="0.75"/>
+    <circle r="2.2" fill="#f5f3ff"/>
+  </g>
+  <g transform="translate(1010,420) scale(2)">
+    <circle r="15" fill="none" stroke="#a78bfa" stroke-width="2.4" opacity="0.9"/>
+    <line x1="0" y1="-5" x2="0" y2="-10" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="0" y1="5" x2="0" y2="10" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="-5" y1="0" x2="-10" y2="0" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="5" y1="0" x2="10" y2="0" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="-4" y1="-4" x2="-7" y2="-7" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="4" y1="-4" x2="7" y2="-7" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="-4" y1="4" x2="-7" y2="7" stroke="#a78bfa" stroke-width="2"/>
+    <line x1="4" y1="4" x2="7" y2="7" stroke="#a78bfa" stroke-width="2"/>
+    <circle r="7" fill="#ffffff"/>
+    <circle r="4.5" fill="none" stroke="#c4b5fd" stroke-width="1.2"/>
+  </g>
+
+  <!-- row 4: tesla -->
+  <rect x="0" y="468" width="1280" height="96" fill="#1b2740"/>
+  <rect x="232" y="484" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="484" x2="304" y2="548" stroke="#2f425f"/>
+  <text x="20" y="510" fill="#e2e8f0" font-size="14" font-weight="700">電塔 tesla</text>
+  <text x="20" y="529" fill="#94a3b8" font-size="11">鋸齒鏈 4.5px＋1.8px 芯</text>
+  <text x="20" y="545" fill="#fff36b" font-size="11">#fff36b · core #fffbe6（jitter 0.15）</text>
+  <polyline points="286,516 296,511 306,520 318,512 328,519 340,514 354,516" fill="none" stroke="#fff36b" stroke-width="3.5" stroke-linejoin="round" opacity="0.9"/>
+  <polyline points="286,516 296,511 306,520 318,512 328,519 340,514 354,516" fill="none" stroke="#fffbe6" stroke-width="1.4" stroke-linejoin="round"/>
+  <g transform="translate(630,516) scale(2)">
+    <polyline points="-30,0 -22,-5 -14,4 -6,-4 2,3 10,-2 20,0" fill="none" stroke="#fff36b" stroke-width="4.5" stroke-linejoin="round" opacity="0.9"/>
+    <polyline points="-30,0 -22,-5 -14,4 -6,-4 2,3 10,-2 20,0" fill="none" stroke="#fffbe6" stroke-width="1.8" stroke-linejoin="round"/>
+    <polyline points="-2,1 4,7 1,11 8,14" fill="none" stroke="#fff36b" stroke-width="2.2" opacity="0.8"/>
+  </g>
+  <g transform="translate(1010,516) scale(2)">
+    <circle r="15" fill="none" stroke="#fff36b" stroke-width="2.4" opacity="0.9"/>
+    <circle r="8" fill="#ffffff"/>
+    <polyline points="7,-7 11,-3 8,1 13,4" fill="none" stroke="#fff36b" stroke-width="2.2"/>
+    <polyline points="-7,-8 -11,-4 -8,0 -13,3" fill="none" stroke="#fff36b" stroke-width="2.2"/>
+    <polyline points="2,9 5,13 1,16" fill="none" stroke="#fff36b" stroke-width="2.2"/>
+  </g>
+
+  <!-- row 5: sniper -->
+  <rect x="0" y="564" width="1280" height="96" fill="#1e2c47"/>
+  <rect x="232" y="580" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="580" x2="304" y2="644" stroke="#2f425f"/>
+  <text x="20" y="606" fill="#e2e8f0" font-size="14" font-weight="700">狙擊塔 sniper</text>
+  <text x="20" y="625" fill="#94a3b8" font-size="11">光束：core 2.5／glow 7；0.04s 到</text>
+  <text x="20" y="641" fill="#ff4f7b" font-size="11">#ff4f7b · core #fff5f5</text>
+  <line x1="250" y1="612" x2="420" y2="612" stroke="#ff4f7b" stroke-width="7" opacity="0.45"/>
+  <line x1="250" y1="612" x2="420" y2="612" stroke="#ffb3c1" stroke-width="4" opacity="0.8"/>
+  <line x1="250" y1="612" x2="420" y2="612" stroke="#fff5f5" stroke-width="2.5"/>
+  <circle cx="420" cy="612" r="8" fill="#ff4f7b" opacity="0.45"/>
+  <circle cx="420" cy="612" r="5" fill="#fff5f5"/>
+  <g transform="translate(630,612) scale(2)">
+    <line x1="-40" y1="0" x2="16" y2="0" stroke="#ff4f7b" stroke-width="7" opacity="0.45"/>
+    <line x1="-40" y1="0" x2="16" y2="0" stroke="#ffb3c1" stroke-width="4" opacity="0.8"/>
+    <line x1="-40" y1="0" x2="16" y2="0" stroke="#fff5f5" stroke-width="2.5"/>
+    <circle cx="18" cy="0" r="8" fill="#ff4f7b" opacity="0.45"/>
+    <circle cx="18" cy="0" r="5" fill="#fff5f5"/>
+  </g>
+  <g transform="translate(1010,612) scale(2)">
+    <circle r="21" fill="none" stroke="#ff4f7b" stroke-width="2.4" opacity="0.9"/>
+    <line x1="-36" y1="0" x2="30" y2="0" stroke="#ff4f7b" stroke-width="2.4"/>
+    <line x1="-36" y1="0" x2="30" y2="0" stroke="#fff5f5" stroke-width="1"/>
+    <line x1="0" y1="-18" x2="0" y2="18" stroke="#ff4f7b" stroke-width="2.4"/>
+    <line x1="0" y1="-18" x2="0" y2="18" stroke="#fff5f5" stroke-width="1"/>
+    <circle r="9" fill="#ffffff"/>
+    <line x1="4" y1="-3" x2="22" y2="-9" stroke="#ff4f7b" stroke-width="2.2"/>
+    <line x1="4" y1="3" x2="22" y2="9" stroke="#ff4f7b" stroke-width="2.2"/>
+    <line x1="5" y1="0" x2="24" y2="0" stroke="#ff4f7b" stroke-width="2.2"/>
+  </g>
+
+  <!-- row 6: cannon -->
+  <rect x="0" y="660" width="1280" height="96" fill="#1b2740"/>
+  <rect x="232" y="676" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="676" x2="304" y2="740" stroke="#2f425f"/>
+  <text x="20" y="702" fill="#e2e8f0" font-size="14" font-weight="700">炮塔 cannon</text>
+  <text x="20" y="721" fill="#94a3b8" font-size="11">鐵球 d13＋拋物線＋煙</text>
+  <text x="20" y="737" fill="#ffa94d" font-size="11">#ffa94d ／殼 #2b3347</text>
+  <path d="M300,724 Q332,672 362,706" fill="none" stroke="#8b8fa3" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.5"/>
+  <circle cx="313" cy="712" r="4" fill="#8b8fa3" opacity="0.25"/>
+  <circle cx="322" cy="704" r="3.5" fill="#8b8fa3" opacity="0.2"/>
+  <ellipse cx="362" cy="724" rx="5" ry="2" fill="#0b0f1a" opacity="0.25"/>
+  <circle cx="344" cy="698" r="6.5" fill="#2b3347" stroke="#0b0f1a" stroke-width="1.5"/>
+  <circle cx="344" cy="698" r="5.4" fill="none" stroke="#ffb347" stroke-width="1.4" stroke-dasharray="9 22" transform="rotate(-50 344 698)"/>
+  <circle cx="346" cy="696" r="2.2" fill="#ffe0a3"/>
+  <g transform="translate(630,708) scale(2)">
+    <circle cx="-22" cy="4" r="3" fill="#8b8fa3" opacity="0.22"/>
+    <circle cx="-14" cy="2" r="4" fill="#8b8fa3" opacity="0.25"/>
+    <circle r="6.5" fill="#2b3347" stroke="#0b0f1a" stroke-width="0.75"/>
+    <circle r="5.4" fill="none" stroke="#ffb347" stroke-width="1.3" stroke-dasharray="9 24" transform="rotate(-50)"/>
+    <circle cx="2" cy="-2" r="2.2" fill="#ffe0a3"/>
+  </g>
+  <g transform="translate(1010,708) scale(2)">
+    <circle r="86" fill="none" stroke="#ffa94d" stroke-width="1.4" stroke-dasharray="6 5" opacity="0.2"/>
+    <circle r="29" fill="none" stroke="#ffa94d" stroke-width="2.4" opacity="0.9"/>
+    <circle r="19" fill="none" stroke="#fff4d6" stroke-width="1.4" opacity="0.8"/>
+    <circle r="13" fill="none" stroke="#fff6e0" stroke-width="1.6"/>
+    <circle r="11" fill="#ffffff"/>
+    <line x1="4" y1="-4" x2="24" y2="-18" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="-4" y1="-4" x2="-24" y2="-18" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="4" y1="4" x2="24" y2="18" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="-4" y1="4" x2="-24" y2="18" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="0" y1="-5" x2="0" y2="-26" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="0" y1="5" x2="0" y2="26" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="5" y1="0" x2="26" y2="0" stroke="#ffa94d" stroke-width="2.2"/>
+    <line x1="-5" y1="0" x2="-26" y2="0" stroke="#ffa94d" stroke-width="2.2"/>
+    <circle cx="18" cy="12" r="2.2" fill="#4b5162"/>
+    <circle cx="-17" cy="13" r="2.2" fill="#4b5162"/>
+    <circle cx="15" cy="-14" r="2" fill="#4b5162"/>
+    <circle cx="-16" cy="-12" r="2" fill="#4b5162"/>
+  </g>
+
+  <!-- row 7: venom -->
+  <rect x="0" y="756" width="1280" height="96" fill="#1e2c47"/>
+  <rect x="232" y="772" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="772" x2="304" y2="836" stroke="#2f425f"/>
+  <text x="20" y="798" fill="#e2e8f0" font-size="14" font-weight="700">毒塔 venom</text>
+  <text x="20" y="817" fill="#94a3b8" font-size="11">毒球 d12＋高拋物線＋液滴</text>
+  <text x="20" y="833" fill="#4ade80" font-size="11">#4ade80 · core #dcfce7</text>
+  <path d="M296,820 Q330,768 366,808" fill="none" stroke="#86efac" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.4"/>
+  <circle cx="322" cy="804" r="1.6" fill="#86efac" opacity="0.5"/>
+  <circle cx="330" cy="793" r="1.6" fill="#86efac" opacity="0.4"/>
+  <ellipse cx="366" cy="824" rx="5" ry="2" fill="#0b0f1a" opacity="0.25"/>
+  <circle cx="350" cy="800" r="6" fill="#4ade80" stroke="#0b0f1a" stroke-width="1.5"/>
+  <circle cx="352" cy="798" r="2.2" fill="#dcfce7"/>
+  <g transform="translate(630,804) scale(2)">
+    <line x1="-24" y1="4" x2="-8" y2="0" stroke="#86efac" stroke-width="1.5" opacity="0.3"/>
+    <circle cx="-16" cy="7" r="1.5" fill="#86efac" opacity="0.55"/>
+    <circle cx="-24" cy="11" r="1.5" fill="#86efac" opacity="0.35"/>
+    <circle r="6" fill="#4ade80" stroke="#0b0f1a" stroke-width="0.75"/>
+    <circle cx="2" cy="-2.2" r="2.2" fill="#dcfce7"/>
+  </g>
+  <g transform="translate(1010,804) scale(2)">
+    <ellipse rx="20" ry="9" fill="#4ade80" opacity="0.28"/>
+    <circle r="17.6" fill="none" stroke="#4ade80" stroke-width="2.4" opacity="0.9"/>
+    <circle r="7" fill="#ffffff"/>
+    <circle cx="20" cy="-9" r="2.2" fill="#86efac"/>
+    <circle cx="22" cy="7" r="2.2" fill="#86efac"/>
+    <circle cx="9" cy="15" r="2" fill="#86efac"/>
+    <circle cx="-11" cy="13" r="2" fill="#86efac"/>
+    <circle cx="-20" cy="2" r="2.2" fill="#86efac"/>
+    <circle cx="-8" cy="-14" r="2" fill="#86efac"/>
+  </g>
+
+  <!-- row 8: flame -->
+  <rect x="0" y="852" width="1280" height="96" fill="#1b2740"/>
+  <rect x="232" y="868" width="226" height="64" rx="4" fill="#23324a"/>
+  <line x1="304" y1="868" x2="304" y2="932" stroke="#2f425f"/>
+  <text x="20" y="894" fill="#e2e8f0" font-size="14" font-weight="700">火焰塔 flame（AoE 脈衝）</text>
+  <text x="20" y="913" fill="#94a3b8" font-size="11">一次施放＝1 個脈衝圈 r158＋火舌</text>
+  <text x="20" y="929" fill="#ff7a2f" font-size="11">#ff7a2f · core #ffd166</text>
+  <circle cx="256" cy="900" r="158" fill="#ff7a2f" opacity="0.06"/>
+  <circle cx="256" cy="900" r="158" fill="none" stroke="#ff7a2f" stroke-width="2.4" opacity="0.5"/>
+  <line x1="256" y1="900" x2="350" y2="878" stroke="#ff7a2f" stroke-width="9" opacity="0.55" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="350" y2="878" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="350" y2="878" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="398" y2="904" stroke="#ff7a2f" stroke-width="9" opacity="0.55" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="398" y2="904" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="398" y2="904" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="330" y2="928" stroke="#ff7a2f" stroke-width="9" opacity="0.55" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="330" y2="928" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+  <line x1="256" y1="900" x2="330" y2="928" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="350" cy="878" r="4" fill="#cbd5e1"/>
+  <circle cx="398" cy="904" r="4" fill="#cbd5e1"/>
+  <circle cx="330" cy="928" r="4" fill="#cbd5e1"/>
+  <g transform="translate(630,900) scale(2)">
+    <line x1="0" y1="0" x2="34" y2="-14" stroke="#ff7a2f" stroke-width="9" opacity="0.55" stroke-linecap="round"/>
+    <line x1="0" y1="0" x2="34" y2="-14" stroke="#ffd166" stroke-width="4" stroke-linecap="round"/>
+    <line x1="0" y1="0" x2="34" y2="-14" stroke="#fff3c4" stroke-width="1.6" stroke-linecap="round"/>
+    <line x1="-6" y1="0" x2="-16" y2="-4" stroke="#ff7a2f" stroke-width="6" opacity="0.6"/>
+  </g>
+  <g transform="translate(1010,900) scale(2)">
+    <circle r="9.8" fill="none" stroke="#ff7a2f" stroke-width="2.2" opacity="0.9"/>
+    <circle r="6" fill="#ffffff"/>
+    <circle cx="2" cy="-12" r="1.6" fill="#ffb347"/>
+    <circle cx="-5" cy="-15" r="1.6" fill="#fff3a0"/>
+    <circle cx="6" cy="-16" r="1.4" fill="#ffb347"/>
+  </g>
+
+  <text x="20" y="966" fill="#64748b" font-size="11">備註：1× 欄白線 = 72px 格界；impact 圖未畫 HP 條（新圖層次序：HP 條喺 FX 之後畫，永遠最上）。</text>
+</svg>

@@ -70,6 +70,10 @@ func _center(rect: Rect2) -> Vector2:
 	return rect.position + rect.size * 0.5
 
 
+func _approx(a: float, b: float, eps: float = 1e-6) -> bool:
+	return absf(a - b) <= eps
+
+
 func _cell_pos(main, col: int, row: int) -> Vector2:
 	return Vector2(GameData.LANE_X + (float(col) + 0.5) * float(GameData.TILE) - float(main.camera_x), GameData.LANE_Y + (float(row) + 0.5) * float(GameData.TILE))
 
@@ -1028,7 +1032,31 @@ func _run() -> void:
 	main2.effects.clear()
 	main2.particles.clear()
 	main2._add_shot(0, "cannon", Vector2(100, 100), Vector2(220, 140))
-	_check(main2.effects.size() == 1 and float(main2.effects[0]["dur"]) >= 0.45, "砲彈特效有時長")
+	_check(main2.effects.size() == 1 and float(main2.effects[0]["dur"]) >= 0.40 and float(main2.effects[0]["dur"]) <= 0.60, "砲彈特效有時長")
+	# shot 特效上限 64，滿咗移除最舊 shot，非 shot 特效保留
+	main2.effects.clear()
+	main2._add_ring(0, Vector2(10, 10), Color.WHITE)
+	for _si in range(70):
+		main2._add_shot(0, "arrow", Vector2(100, 100), Vector2(120, 100))
+	_check(main2._shot_effect_count() == main2.MAX_SHOT_EFFECTS and main2.effects.size() == 65, "shot effects capped at 64 (got %d)" % main2._shot_effect_count())
+	_check(str(main2.effects[0].get("kind", "")) == "ring", "shot cap keeps non-shot effects")
+	# 追蹤：投射物飛行中跟住目標；目標中途死亡 → missed 並凍結位置
+	main2.effects.clear()
+	var tm = main2.sim.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	main2.sim.drain_events()
+	main2._add_shot(0, "arrow", Vector2(100, 100), Vector2(120, 100), {"target_id": tm.id, "target_r": float(GameData.MONSTER_RADIUS["grunt"])})
+	var se: Dictionary = main2.effects[0]
+	main2._update_fx(0.01)
+	_check(se["to"] == main2._fx_monster_center(tm), "shot tracks target center while flying")
+	var frozen_to: Vector2 = se["to"]
+	tm.alive = false
+	main2._update_fx(0.01)
+	_check(bool(se["missed"]) and _approx(float(se["miss_t"]), float(se["t"]), 1e-6), "shot marked missed when target dies")
+	_check(se["to"] == frozen_to, "missed shot freezes at last tracked position")
+	# 命中時刻：tesla 逐跳、flame 逐目標 stagger
+	_check(_approx(main2._shot_hit_time({"tower_type": "tesla", "order": 2}), 3.0 * float(GameData.shot_fx("tesla")["hop_delay"]), 1e-6), "tesla hit time per hop")
+	_check(_approx(main2._shot_hit_time({"tower_type": "flame", "order": 5}), float(GameData.shot_fx("flame")["dur"]) * float(GameData.shot_fx("flame")["tf"]) + 3.0 * float(GameData.shot_fx("flame")["stagger"]), 1e-6), "flame hit time caps stagger at 3")
+	_check(_approx(main2._shot_hit_time({"tower_type": "arrow", "order": 0}), float(GameData.shot_fx("arrow")["dur"]) * float(GameData.shot_fx("arrow")["tf"]), 1e-6), "arrow hit time = dur*tf")
 	main2.effects.clear()
 	main2.particles.clear()
 	main2._ev_kill({"defender": main2._human_id(), "lane": 0, "monster_type": "grunt", "x": 10.0, "y": 5.0, "bounty": 3})

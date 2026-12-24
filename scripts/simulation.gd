@@ -104,9 +104,13 @@ class MatchState extends RefCounted:
 var state: MatchState = MatchState.new()
 var rng: Mulberry32 = Mulberry32.new(1)
 var seq: int = 1
+var _cast_seq: int = 1
 var _events: Array = []
 # 有光環嘅怪（warlord）；每 tick 重建一次，_aura_buffs 只需掃呢啲 source。
 var _aura_sources: Array = []
+# 入口出場閘：lane_index → 下一個可出場嘅絕對時間（state.t 基準）。只係排「幾時
+# 喺入口出現」，出場之後照舊冇碰撞體積，可以重疊／超越。
+var _spawn_gate: Dictionary = {}
 
 
 # ---------------------------------------------------------------------------
@@ -116,6 +120,7 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 	rng = Mulberry32.new(seed_value)
 	_events = []
 	seq = 1
+	_cast_seq = 1
 
 	var base: Array = []
 	for i in range(GameData.FACTIONS.size()):
@@ -171,6 +176,7 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 
 	state = MatchState.new()
 	_aura_sources.clear()
+	_spawn_gate.clear()
 	state.t = 0.0
 	state.tick = 0
 	state.next_income_at = GameData.INCOME_TICK
@@ -716,7 +722,25 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 func spawn_monster(owner_id: String, lane_index: int, type: String, options: Dictionary = {}) -> MonsterState:
 	var x: float = min(float(GameData.COLS - 1), float(GameData.ENTRY.x) + 0.5 + rng.next_float() * 0.2)
 	var y: float = max(0.0, min(float(GameData.ROWS - 1), float(GameData.ENTRY.y) + 0.5 + rng.range_float(-0.3, 0.3)))
-	return spawn_monster_at(owner_id, lane_index, type, x, y, options)
+	var m: MonsterState = spawn_monster_at(owner_id, lane_index, type, x, y, options)
+	_queue_at_entry(m, lane_index, float(options.get("spawn_delay", 0.0)))
+	return m
+
+
+## 怪獸真正喺賽道入口出場時用（召喚、基礎波、漏怪傳送返入口）；分裂／召喚物
+## 喺死亡位置出現，唔經呢度。
+func _spawn_gap_for(m: MonsterState) -> float:
+	var eff: Dictionary = GameData.level_effect(m.type, m.level)
+	return GameData.monster_spawn_stagger(m.type, m.level, m.speed_mult * float(eff.get("speed_mult", 1.0)))
+
+
+func _queue_at_entry(m: MonsterState, lane_index: int, requested_delay: float = 0.0) -> void:
+	var slot: float = state.t + maxf(0.0, requested_delay)
+	var gate: float = float(_spawn_gate.get(lane_index, -1.0e9))
+	if gate > slot:
+		slot = gate
+	m.spawn_delay = maxf(0.0, slot - state.t)
+	_spawn_gate[lane_index] = slot + _spawn_gap_for(m)
 
 
 # ---------------------------------------------------------------------------
@@ -924,7 +948,8 @@ func _leave_lane(monster: MonsterState) -> void:
 	monster.y = clampf(float(GameData.ENTRY.y) + 0.5 + rng.range_float(-0.35, 0.35), 0.0, float(GameData.ROWS - 1))
 	monster.target_tower_id = -1
 	monster.attack_cooldown = 0.0
-	monster.spawn_delay = 0.0
+	# 經入口閘排隊，幾隻同時漏入同一條賽道都唔會喺入口疊埋。
+	_queue_at_entry(monster, next_lane, 0.0)
 	_emit({
 		"event": "teleport", "monster_id": monster.id, "monster_type": monster.type,
 		"owner": monster.owner, "from_lane": from_lane, "to_lane": next_lane,
@@ -1380,10 +1405,12 @@ func _kill_monster(monster: MonsterState, depth: int = 0) -> void:
 			})
 
 
-func _hit(monster: MonsterState, damage: float, is_aoe: bool = false, ignore_armor: bool = false) -> void:
+func _hit(monster: MonsterState, damage: float, is_aoe: bool = false, ignore_armor: bool = false, hit_delay: float = 0.0) -> void:
 	if not monster.alive:
 		return
-	monster.hit_until = state.t + 0.10
+	# hit_until 係純視覺欄位：命中瞬間起 0.10 秒受擊閃白。hit_delay 令閃白跟投射物
+	# 抵達時間（Q2），唔影響傷害結算（傷害仍然係發射同一 tick 扣）。
+	monster.hit_until = max(monster.hit_until, state.t + hit_delay + 0.10)
 	if state.t < monster.marked_until:
 		damage *= 1.0 + monster.marked_vuln
 	if is_aoe:
@@ -1577,13 +1604,19 @@ func _update_combat(dt: float) -> void:
 		var damage: float = tower_damage(tower)
 
 		if bool(def.get("aoe", false)):
+			var cast_id: int = _new_cast_id()
+			var cast_size: int = targets.size()
+			var flame_delay: float = GameData.shot_hit_delay(tower.type)
+			var flame_stagger: float = float(GameData.shot_fx(tower.type).get("stagger", 0.0))
+			var aoe_i: int = 0
 			for target in targets:
-				_emit_shot(tower, target)
-				_hit(target, damage, true)
+				_emit_shot(tower, target, cast_id, aoe_i, cast_size)
+				_hit(target, damage, true, false, flame_delay + flame_stagger * float(mini(aoe_i, 3)))
 				if eff.has("burn_dps"):
 					_apply_poison(target, float(eff["burn_dps"]), float(eff.get("burn_time", 0.0)))
 					if bool(eff.get("burn_explode", false)):
 						target.burn_explode = true
+				aoe_i += 1
 			continue
 
 		# 連鎖閃電
@@ -1593,16 +1626,12 @@ func _update_combat(dt: float) -> void:
 			var stun_time: float = float(eff.get("stun_time", 0.0))
 			var hit_ids: Dictionary = {}
 			var current: MonsterState = targets[0]
-			var jump_damage: float = damage
 			var hop: int = 0
+			# 先收集成條鏈（唔改傷害），再一次過按 hop 次序發 shot／結算。
+			var hops: Array = []
 			while hop <= chain_count and current != null:
+				hops.append(current)
 				hit_ids[current.id] = true
-				_emit_shot(tower, current)
-				_hit(current, jump_damage)
-				if current.alive and stun_time > 0.0:
-					current.stun_until = max(current.stun_until, state.t + stun_time)
-				jump_damage *= GameData.CHAIN_FALLOFF
-
 				var next: MonsterState = null
 				var best_dist: float = INF
 				for m in state.monsters:
@@ -1618,6 +1647,16 @@ func _update_combat(dt: float) -> void:
 						next = m
 				current = next
 				hop += 1
+			var tesla_cast: int = _new_cast_id()
+			var tesla_hop_delay: float = GameData.shot_hit_delay(tower.type)
+			var jump_damage: float = damage
+			for hi in range(hops.size()):
+				var hop_target: MonsterState = hops[hi]
+				_emit_shot(tower, hop_target, tesla_cast, hi, hops.size())
+				_hit(hop_target, jump_damage, false, false, tesla_hop_delay * float(hi + 1))
+				if hop_target.alive and stun_time > 0.0:
+					hop_target.stun_until = max(hop_target.stun_until, state.t + stun_time)
+				jump_damage *= GameData.CHAIN_FALLOFF
 			continue
 
 		var has_splash: bool = def.has("splash") and float(def["splash"]) > 0.0
@@ -1634,13 +1673,19 @@ func _update_combat(dt: float) -> void:
 			freeze_due = int(eff["freeze_every"]) > 0 and tower.shots % int(eff["freeze_every"]) == 0
 
 		var splash_aa: bool = GameData.is_anti_air(tower.type)
+		var volley_cast: int = _new_cast_id()
+		var volley_size: int = hit_targets.size()
+		var volley_delay: float = GameData.shot_hit_delay(tower.type)
+		var volley_i: int = 0
 		for target in hit_targets:
 			if not target.alive:
+				volley_i += 1
 				continue
 			var tx: float = target.x
 			var ty: float = target.y
-			_emit_shot(tower, target)
-			_hit(target, damage, has_splash, ignore_armor)
+			_emit_shot(tower, target, volley_cast, volley_i, volley_size)
+			volley_i += 1
+			_hit(target, damage, has_splash, ignore_armor, volley_delay)
 
 			if has_splash:
 				var others: Array = state.monsters.duplicate()
@@ -1655,7 +1700,7 @@ func _update_combat(dt: float) -> void:
 						continue
 					if _hypot(other.x - tx, other.y - ty) > float(def["splash"]):
 						continue
-					_hit(other, damage, true)
+					_hit(other, damage, true, false, volley_delay)
 					if eff.has("slow_pct") and other.alive and not GameData.is_flying(other.type):
 						_apply_slow(other, float(eff["slow_pct"]), float(eff.get("slow_time", 1.0)))
 
@@ -1721,12 +1766,37 @@ func _update_combat(dt: float) -> void:
 					_apply_poison(other, mist_dps, mist_time, mist_shred)
 
 
-func _emit_shot(tower: TowerState, target: MonsterState) -> void:
+func _new_cast_id() -> int:
+	var id: int = _cast_seq
+	_cast_seq += 1
+	return id
+
+
+## 發射 shot 事件。額外欄位（cast_id／order／cast_size／target_id／target_r／
+## target_flying）純粹畀 UI 分組同追蹤，唔影響模擬結果。
+func _emit_shot(tower: TowerState, target: MonsterState, cast_id: int = -1, order: int = 0, cast_size: int = 1) -> void:
 	_emit({
 		"event": "shot", "tower_id": tower.id, "lane": tower.lane,
 		"tower_type": tower.type, "col": tower.col, "row": tower.row,
 		"x": target.x, "y": target.y,
+		"cast_id": cast_id, "order": order, "cast_size": cast_size,
+		"target_id": target.id,
+		"target_r": float(GameData.MONSTER_RADIUS.get(target.type, 12.0)),
+		"target_flying": GameData.is_flying(target.type),
 	})
+
+
+## 瞄準目標（純查詢；畀 battle_view 炮管指向跟 sim targeting 規則）。
+func aim_target(tower: TowerState):
+	if tower == null or not GameData.TOWERS.has(tower.type):
+		return null
+	var lane_owner: PlayerState = _player_by_index(tower.lane)
+	if lane_owner == null or not lane_owner.alive:
+		return null
+	var targets: Array = _pick_targets(tower, tower_range(tower))
+	if targets.is_empty():
+		return null
+	return targets[0]
 
 
 func remove_tower(tower: TowerState) -> void:
