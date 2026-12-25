@@ -438,16 +438,94 @@ func _run() -> void:
 	await _frames(1)
 	print("deck preset cancel overlay=", main.overlay)
 
-	# 27/28 屬性表（塔／怪獸）
-	main._open_table()
-	await _frames(2)
-	print("table screen=", main.screen, " tab=", main.table_tab)
-	await _capture(shot_dir + "27_table_towers.png")
-	_click(main, _center(main._table_tab_rect(1)))
-	await _frames(2)
-	print("table tab=", main.table_tab)
-	await _capture(shot_dir + "28_table_monsters.png")
+	# --- 新系統展示：任務／聯賽／商店／寶石確認／賽季結算／棄權確認 ---
 	main._back_to_menu()
+	await _frames(1)
+	main.meta.silver = 1280
+	main.meta.gems = 180
+	main.meta.ranked["points"] = 420
+	main.meta.ranked["peak_points"] = 520
+	main.meta.ranked["season_matches"] = 9
+	main.meta.ranked["season_wins"] = 4
+	main.meta.ranked["season_podiums"] = 6
+	main.meta.ranked["placement_left"] = 0
+	main.meta.refresh_missions()
+	var show_progress: Array = [["daily", "d_play", 2], ["daily", "d_podium", 1], ["daily", "d_chest", 1], ["weekly", "w_win", 3], ["weekly", "w_play", 5], ["weekly", "w_star", 1]]
+	for item in show_progress:
+		main.meta.missions[str(item[0])][str(item[1])]["progress"] = int(item[2])
+	main.meta.claim_mission("daily", "d_play")
+	main.meta.claim_mission("weekly", "w_play")
+	main._open_missions()
+	await _frames(3)
+	print("missions tab=", main.missions_tab)
+	await _capture(shot_dir + "27_missions_daily.png")
+	_click(main, _center(main._missions_tab_rect("weekly")))
+	await _frames(2)
+	await _capture(shot_dir + "28_missions_weekly.png")
+	main._close_missions()
+	await _frames(1)
+
+	# 29 聯賽頁
+	main._open_league()
+	await _frames(3)
+	print("league scroll=", main.league_scroll, " rank=", main.meta.player_rank(), " points=", main.meta.ranked.get("points", 0), " days_left=", main.meta.days_left_in_season())
+	await _capture(shot_dir + "29_league.png")
+	main._close_league()
+	await _frames(1)
+
+	# 30 商店
+	main._open_shop()
+	main.shop_index = 4
+	await _frames(3)
+	_motion(main, _center(main._shop_buy_rect(4)))
+	await _frames(2)
+	await _capture(shot_dir + "30_shop.png")
+
+	# 31 寶石確認（金環 120 寶石）
+	main.shop_index = 0
+	main._shop_click_item(0)
+	await _frames(3)
+	print("gem confirm=", main.overlay, " kind=", main.gem_confirm_kind, " arg=", main.gem_confirm_arg)
+	await _capture(shot_dir + "31_gem_confirm.png")
+	main._cancel_gem_confirm()
+	await _frames(1)
+
+	# 32 銀幣稱號確認（塔主 3,000 銀幣）
+	main.meta.silver = 3400
+	main.shop_index = 4
+	main._shop_click_item(4)
+	await _frames(3)
+	await _capture(shot_dir + "32_title_confirm.png")
+	main._cancel_gem_confirm()
+	await _frames(1)
+	main._close_shop()
+	await _frames(1)
+
+	# 33 賽季結算：上季 11 月（精英）→ 12 月自動結算
+	main.meta.ranked["season"] = "2026-11"
+	main.meta.ranked["settled_season"] = ""
+	main.meta.ranked["points"] = 1250
+	main.meta.ranked["peak_points"] = 1400
+	main.meta.ranked["season_peak"] = 1400
+	main.meta.ranked["season_matches"] = 18
+	main.meta.ranked["season_wins"] = 8
+	main.meta.ranked["season_podiums"] = 11
+	main.meta.ranked["placement_left"] = 0
+	main._back_to_menu()
+	await _frames(3)
+	print("season settle overlay=", main.overlay, " last=", main.meta.ranked.get("last_settlement", {}))
+	await _capture(shot_dir + "33_season_settle.png")
+	main._close_season_settle()
+	await _frames(1)
+
+	# 34 棄權確認（對戰中撳重開）
+	main._start_match()
+	await _frames(2)
+	main._open_forfeit_confirm("restart")
+	await _frames(2)
+	print("forfeit overlay=", main.overlay, " action=", main.forfeit_confirm_action)
+	await _capture(shot_dir + "34_forfeit_confirm.png")
+	main._cancel_forfeit_confirm()
 	await _frames(1)
 
 	main.queue_free()

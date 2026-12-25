@@ -6,13 +6,13 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.9.0"
+const VERSION := "v0.10.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
 const SCREEN_BATTLE := 2
 const SCREEN_COLLECTION := 3
-const SCREEN_TABLE := 4
+const SCREEN_LEAGUE := 4
 
 const HUMAN_INDEX := 0
 const MAX_LOG_LINES := 6
@@ -75,16 +75,17 @@ const COL_PRESET_CLEAR_HOVER_TEXT := Color("#ffb3b3")
 
 const HELP_TEXTS := [
 	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。最長 15 分鐘：時間到按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
-	"金幣同收入：開局 150 金。每 20 秒結算收入（基本 12＋你派怪累積嘅收入＋金庫塔加成）；10:00 之後改為每 10 秒結算，每次金額不變（等於 ×2）。擊殺怪獸有賞金。",
+	"資金同收入：開局 150 資。每 20 秒結算收入（基本 12＋你派怪累積嘅收入＋金庫塔加成）；10:00 之後改為每 10 秒結算，每次金額不變（等於 ×2）。擊殺怪獸有賞金（都係資金）。",
 	"場地同鏡頭：賽道係 26×10 大格。右鍵或中鍵拖曳可以左右移動鏡頭；滑鼠移到畫面左右邊緣會自動捲動；A／D 或 ←／→ 移動（按住 Shift 快啲）；撳小地圖可以切換賽道同跳去該位置。",
 	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
-	"升級／拆除：左鍵揀自己座塔，塔左右會彈出兩個圓圈——左邊「升級」（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5）、右邊「拆除」（賣塔，只可賣未升級塔，退一半金）。亦可以用 U 升級、X 拆除。撳場上怪獸（要睇得見）打開屬性面板；滑鼠停留右下角放怪卡都會彈出完整屬性面板。",
-	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用金幣升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
+	"升級／拆除：左鍵揀自己座塔，塔左右會彈出兩個圓圈——左邊「升級」（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5）、右邊「拆除」（賣塔，只可賣未升級塔，退一半資金）。亦可以用 U 升級、X 拆除。撳場上怪獸（要睇得見）打開屬性面板；滑鼠停留右下角放怪卡都會彈出完整屬性面板。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
-	"卡牌收藏：每場完結送寶箱 ×1，每箱抽 3 份碎片（全 32 張：怪獸按階權重 45／27／16／9／3，塔每張 25）。每張卡用自己嘅原始碎片解鎖（木／銅 5、銀 4、金 3、鑽 2），解鎖後用碎片升星（最高 5★；升星成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1））。5★ 後再抽到會 1:1 轉同階萬用碎片（只可補升星、唔可解鎖、唔跨階）。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
+	"卡牌收藏：每場完結送寶箱 ×1＋銀幣（按名次 150／100／60／40）＋每箱 +20 銀幣；每箱抽 3 份碎片（全 32 張：怪獸按階權重 45／27／16／9／3，塔每張 25）。每張卡用自己嘅原始碎片（木／銅 5、銀 4、金 3、鑽 2）＋銀幣解鎖；解鎖後用碎片＋銀幣升星（最高 5★；碎片成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1），銀幣成本按階遞增）。5★ 後再抽到會 1:1 轉同階萬用碎片（只可補升星、唔可解鎖、唔跨階）；全 5★ 時寶箱改派寶石。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
+	"銀幣、寶石、聯賽、任務：銀幣（帳號）嚟自對戰名次（150／100／60／40）＋每箱 +20＋每日／每週任務＋賽季獎勵＋聯賽前 10%，用嚟解鎖／升星／買稱號；寶石嚟自任務、賽季獎勵、聯賽前 10% 同全 5★ 寶箱轉化，用嚟寶石補 1 片、買寶箱（40）、銀幣包、裝飾。主選單 L 聯賽（5 大段×3 小段、每月 1 號 00:00 結算、軟重置 ×0.4、頭 3 場定級）；T 任務（每日／每週）；B 商店。",
 	"對手：藍 普通、綠 困難、橙 簡單，座位固定（同 line-td 一樣）。",
 ]
 
@@ -103,9 +104,6 @@ var sfx = null
 var screen: int = SCREEN_MENU
 var overlay: String = ""
 var help_from_pause: bool = false
-var table_tab: int = 0
-var table_sel_tower: int = 0
-var table_sel_monster: int = 0
 
 # 對戰狀態
 var sim: Simulation = null
@@ -129,6 +127,22 @@ var last_result_won: bool = false
 var last_result_draw: bool = false
 var last_result_reason: String = ""
 var last_result_rows: Array = []
+var last_result_silver: int = 0
+var last_result_chest_gems: int = 0
+var last_result_delta: int = 0
+var last_result_before: int = 0
+var last_result_after: int = 0
+var last_result_placing: bool = false
+var last_result_placement_completed: bool = false
+var last_result_placement_left: int = 0
+var last_result_streak_bonus: int = 0
+var last_result_bottom_protected: bool = false
+var last_result_shield_protected: bool = false
+var last_result_clamped: bool = false
+var last_result_promoted: bool = false
+var last_result_demoted: bool = false
+var last_result_division_before: Dictionary = {}
+var last_result_division_after: Dictionary = {}
 var log_lines: Array = []
 var effects: Array = []
 var particles: Array = []
@@ -164,6 +178,21 @@ var collection_filter: String = "all"
 var collection_selected: String = ""
 var star_confirm_card_id: String = ""
 var unlock_confirm_card_id: String = ""
+var gem_confirm_kind: String = ""
+var gem_confirm_arg: String = ""
+var gem_confirm_return: String = ""
+var forfeit_confirm: bool = false
+var forfeit_confirm_action: String = ""
+var forfeit_return_overlay: String = ""
+
+# 聯賽／商店／任務畫面
+var league_scroll: int = 0
+var league_return_screen: int = SCREEN_MENU
+var shop_index: int = 0
+var missions_tab: String = "daily"
+var shop_message: String = ""
+var shop_message_col: Color = Color("#ffd166")
+var shop_message_timer: float = 0.0
 
 # 背景光點
 var motes: Array = []
@@ -178,6 +207,16 @@ func _ready() -> void:
 		font = ThemeDB.fallback_font
 	battle_view = BattleViewScript.new()
 	meta = GameMeta.new(profile_path)
+	meta.refresh_season()
+	if bool(meta.ranked.get("pending_match", false)):
+		var fr: Dictionary = meta.forfeit_pending()
+		if not fr.is_empty():
+			if bool(fr.get("placing", false)):
+				_toast("上場對局未完成，當第 4 名：定級賽 −1 場（±0 分）", GameData.COL_WARN)
+			else:
+				_toast("上場對局未完成，當第 4 名：聯賽 −10 分", GameData.COL_WARN)
+	if bool(meta.ranked.get("settlement_pending", false)):
+		overlay = "season_settle"
 	if chest_rng == null:
 		chest_rng = Mulberry32.new(int(Time.get_ticks_usec() % 900000) + 7)
 	sfx = SfxScript.new()
@@ -221,6 +260,25 @@ func _fmt_num(value: float) -> String:
 	if is_equal_approx(value, round(value)):
 		return str(int(round(value)))
 	return String.num(value, 2)
+
+
+func _fmt_thousands(n: int) -> String:
+	var neg: bool = n < 0
+	var s: String = str(absi(n))
+	var out: String = ""
+	while s.length() > 3:
+		out = "," + s.substr(s.length() - 3) + out
+		s = s.substr(0, s.length() - 3)
+	out = s + out
+	return ("-" + out) if neg else out
+
+
+func _signed_delta(d: int) -> String:
+	if d > 0:
+		return "+%d" % d
+	if d < 0:
+		return "−%d" % absi(d)
+	return "±0"
 
 
 func _add_log(text: String, color: Color = Color("#e8edf7")) -> void:
@@ -355,32 +413,38 @@ func _draw_stars_row(x: float, baseline_y: float, count: int, size: int, on_col:
 
 func _card_state(card_id: String) -> String:
 	if not meta.is_unlocked(card_id):
-		if meta.get_shards(card_id) >= GameData.card_unlock_cost(card_id):
-			return "unlockable"
-		return "locked"
+		if meta.get_shards(card_id) < GameData.card_unlock_cost(card_id):
+			return "locked"
+		if meta.get_silver() < GameData.silver_unlock_cost(card_id):
+			return "silver_short"
+		return "unlockable"
 	if meta.get_stars(card_id) >= GameData.MAX_STARS:
 		return "max"
-	if meta.can_star_up(card_id):
+	var chk: Dictionary = meta.can_star_up(card_id)
+	if bool(chk.get("ok", false)):
 		return "ready"
+	if str(chk.get("reason", "")) == "silver":
+		return "silver_short"
 	return "normal"
 
 
 func _collection_counts() -> Dictionary:
-	var out: Dictionary = {"unlocked": 0, "unlockable": 0, "ready": 0, "max": 0}
+	var out: Dictionary = {"unlocked": 0, "unlockable": 0, "ready": 0, "max": 0, "silver_short": 0}
 	for cid in GameData.ALL_CARD_IDS:
-		match _card_state(str(cid)):
+		var cid_s: String = str(cid)
+		if meta.is_unlocked(cid_s):
+			out["unlocked"] = int(out["unlocked"]) + 1
+		match _card_state(cid_s):
 			"unlockable":
 				out["unlockable"] = int(out["unlockable"]) + 1
-			"locked":
-				pass
+			"silver_short":
+				out["silver_short"] = int(out["silver_short"]) + 1
 			"max":
-				out["unlocked"] = int(out["unlocked"]) + 1
 				out["max"] = int(out["max"]) + 1
 			"ready":
-				out["unlocked"] = int(out["unlocked"]) + 1
 				out["ready"] = int(out["ready"]) + 1
 			_:
-				out["unlocked"] = int(out["unlocked"]) + 1
+				pass
 	return out
 
 
@@ -481,14 +545,12 @@ func _open_collection() -> void:
 	collection_filter = "all"
 	star_confirm_card_id = ""
 	unlock_confirm_card_id = ""
-
-
-func _open_table() -> void:
-	screen = SCREEN_TABLE
-	overlay = ""
-	table_tab = 0
-	table_sel_tower = clampi(table_sel_tower, 0, GameData.TOWER_ORDER.size() - 1)
-	table_sel_monster = clampi(table_sel_monster, 0, GameData.MONSTER_ORDER.size() - 1)
+	gem_confirm_kind = ""
+	gem_confirm_arg = ""
+	gem_confirm_return = ""
+	forfeit_confirm = false
+	forfeit_confirm_action = ""
+	forfeit_return_overlay = ""
 
 
 func _back_to_menu() -> void:
@@ -521,6 +583,451 @@ func _back_to_menu() -> void:
 	preset_confirm_action = ""
 	preset_confirm_index = -1
 	deck_presets.clear()
+	shop_index = 0
+	shop_message = ""
+	shop_message_timer = 0.0
+	missions_tab = "daily"
+	league_scroll = 0
+	league_return_screen = SCREEN_MENU
+	gem_confirm_kind = ""
+	gem_confirm_arg = ""
+	gem_confirm_return = ""
+	forfeit_confirm = false
+	forfeit_confirm_action = ""
+	forfeit_return_overlay = ""
+	if meta.refresh_season() and bool(meta.ranked.get("settlement_pending", false)):
+		overlay = "season_settle"
+
+
+# ---------------------------------------------------------------------------
+# 聯賽／商店／任務／結算／棄權／寶石確認
+# ---------------------------------------------------------------------------
+func _open_league() -> void:
+	meta.refresh_season()
+	league_return_screen = SCREEN_MENU
+	var pr: int = meta.player_rank()
+	league_scroll = clampi((pr - 1) - 7, 0, 26)
+	screen = SCREEN_LEAGUE
+	overlay = ""
+	sfx.play("click")
+
+
+func _close_league() -> void:
+	sfx.play("click")
+	_back_to_menu()
+
+
+func _handle_league_key(key: int) -> void:
+	if key == KEY_ESCAPE or key == KEY_L:
+		_close_league()
+	elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+		sfx.play("click")
+		_open_deck()
+	elif key == KEY_UP:
+		league_scroll = clampi(league_scroll - 1, 0, 26)
+		sfx.play("click")
+	elif key == KEY_DOWN:
+		league_scroll = clampi(league_scroll + 1, 0, 26)
+		sfx.play("click")
+	elif key == KEY_PAGEUP:
+		league_scroll = clampi(league_scroll - 10, 0, 26)
+		sfx.play("click")
+	elif key == KEY_PAGEDOWN:
+		league_scroll = clampi(league_scroll + 10, 0, 26)
+		sfx.play("click")
+	elif key == KEY_HOME:
+		league_scroll = 0
+		sfx.play("click")
+	elif key == KEY_END:
+		league_scroll = 26
+		sfx.play("click")
+
+
+func _click_league(pos: Vector2) -> void:
+	if _league_back_rect().has_point(pos):
+		_close_league()
+	elif _league_play_rect().has_point(pos):
+		sfx.play("click")
+		_open_deck()
+
+
+func _slot_label(typ: String) -> String:
+	match typ:
+		"frame":
+			return "頭像框"
+		"theme":
+			return "收藏底色"
+		"title":
+			return "稱號"
+		"chest":
+			return "寶箱"
+		"silver":
+			return "銀幣"
+	return "裝飾"
+
+
+func _open_gem_confirm(kind: String, arg: String) -> void:
+	gem_confirm_return = overlay
+	gem_confirm_kind = kind
+	gem_confirm_arg = arg
+	overlay = "gem_confirm"
+	sfx.play("click")
+
+
+func _cancel_gem_confirm() -> void:
+	gem_confirm_kind = ""
+	gem_confirm_arg = ""
+	overlay = gem_confirm_return
+	gem_confirm_return = ""
+	sfx.play("click")
+
+
+func _gem_confirm_info() -> Dictionary:
+	var kind: String = gem_confirm_kind
+	var arg: String = gem_confirm_arg
+	var out: Dictionary = {
+		"item": "", "sub": "", "price_text": "", "currency": "gems",
+		"price": 0, "is_silver": false,
+	}
+	if kind == "shard":
+		var cid: String = arg
+		var price: int = GameData.gem_shard_price(cid)
+		var shards: int = meta.get_shards(cid)
+		out["item"] = "%s 碎片 ×1" % _card_name(cid)
+		out["sub"] = "%s 碎片 %d → %d" % [_card_name(cid), shards, shards + 1]
+		out["price"] = price
+		out["price_text"] = "−%d 寶石" % price
+	elif kind == "chest":
+		out["item"] = "寶箱 ×1"
+		out["sub"] = "3 抽碎片＋銀幣 20"
+		out["price"] = GameData.GEM_CHEST_PRICE
+		out["price_text"] = "−%d 寶石" % GameData.GEM_CHEST_PRICE
+	elif kind == "silver":
+		var def: Dictionary = GameData.cosmetic_def(arg)
+		out["item"] = str(def.get("name", "銀幣"))
+		out["sub"] = str(def.get("desc", ""))
+		out["price"] = int(def.get("price", 0))
+		out["price_text"] = "−%d 寶石" % int(def.get("price", 0))
+	else:
+		var d: Dictionary = GameData.cosmetic_def(arg)
+		var cur: String = str(d.get("currency", "gems"))
+		var price2: int = int(d.get("price", 0))
+		out["item"] = "%s「%s」" % [_slot_label(str(d.get("type", ""))), str(d.get("name", ""))]
+		out["sub"] = str(d.get("desc", ""))
+		out["price"] = price2
+		out["is_silver"] = cur == "silver"
+		out["currency"] = cur
+		out["price_text"] = ("−%s 銀幣" % _fmt_thousands(price2)) if cur == "silver" else ("−%d 寶石" % price2)
+	return out
+
+
+func _gem_confirm_affordable() -> bool:
+	var info: Dictionary = _gem_confirm_info()
+	var price: int = int(info.get("price", 0))
+	if price < 0:
+		return false
+	if bool(info.get("is_silver", false)):
+		return meta.get_silver() >= price
+	return meta.get_gems() >= price
+
+
+func _gem_confirm_short() -> int:
+	var info: Dictionary = _gem_confirm_info()
+	var price: int = int(info.get("price", 0))
+	if bool(info.get("is_silver", false)):
+		return maxi(0, price - meta.get_silver())
+	return maxi(0, price - meta.get_gems())
+
+
+func _gem_confirm_unaffordable_toast() -> void:
+	var info: Dictionary = _gem_confirm_info()
+	var d: int = _gem_confirm_short()
+	var msg: String = ""
+	if bool(info.get("is_silver", false)):
+		msg = "銀幣不足：仲差 %d 銀幣" % d
+	else:
+		msg = "寶石不足：仲差 %d 寶石" % d
+	_toast(msg, GameData.COL_WARN)
+	if gem_confirm_return == "shop":
+		_shop_toast(msg, GameData.COL_WARN)
+
+
+func _confirm_gem_purchase() -> void:
+	if not _gem_confirm_affordable():
+		sfx.play("error")
+		_gem_confirm_unaffordable_toast()
+		return
+	var kind: String = gem_confirm_kind
+	var arg: String = gem_confirm_arg
+	var ret: String = gem_confirm_return
+	var res: Dictionary = {"ok": false, "reason": "", "short": 0}
+	var ok_msg: String = ""
+	var info: Dictionary = _gem_confirm_info()
+	if kind == "shard":
+		res = meta.buy_shard_with_gems(arg)
+		ok_msg = "已購買 %s 碎片 ×1（%s）" % [_card_name(arg), str(info.get("price_text", ""))]
+	elif kind == "chest":
+		res = meta.buy_chest_with_gems()
+		ok_msg = "已購買 寶箱 ×1（%s）" % str(info.get("price_text", ""))
+	elif kind == "silver":
+		var def: Dictionary = GameData.cosmetic_def(arg)
+		res = meta.buy_silver(arg)
+		ok_msg = "已購買 %s（%s）" % [str(def.get("name", "銀幣")), str(info.get("price_text", ""))]
+	else:
+		var d: Dictionary = GameData.cosmetic_def(arg)
+		var label: String = _slot_label(str(d.get("type", "")))
+		res = meta.buy_cosmetic(arg)
+		ok_msg = "已購買 %s「%s」（%s）" % [label, str(d.get("name", "")), str(info.get("price_text", ""))]
+	if not bool(res.get("ok", false)):
+		var reason: String = str(res.get("reason", ""))
+		var msg2: String = "購買失敗"
+		if reason == "gems":
+			msg2 = "寶石不足：仲差 %d 寶石" % int(res.get("short", 0))
+		elif reason == "silver":
+			msg2 = "銀幣不足：仲差 %d 銀幣" % int(res.get("short", 0))
+		elif reason == "sold_out":
+			msg2 = "寶箱已售罄"
+		_toast(msg2, GameData.COL_WARN)
+		if ret == "shop":
+			_shop_toast(msg2, GameData.COL_WARN)
+		sfx.play("error")
+		return
+	gem_confirm_kind = ""
+	gem_confirm_arg = ""
+	overlay = ret
+	sfx.play("star_up")
+	if ret == "shop":
+		_shop_toast(ok_msg, GameData.COL_GOLD)
+	else:
+		_toast(ok_msg, GameData.COL_GOLD)
+
+
+func _close_season_settle() -> void:
+	meta.clear_settlement_pending()
+	if overlay == "season_settle":
+		overlay = ""
+	sfx.play("click")
+
+
+func _open_forfeit_confirm(action: String) -> void:
+	var human = _human()
+	if sim == null or str(sim.state.status) != "running" or human == null or not human.alive:
+		if action == "restart":
+			_start_match()
+		else:
+			_back_to_menu()
+		return
+	forfeit_return_overlay = overlay
+	forfeit_confirm = true
+	forfeit_confirm_action = action
+	overlay = "forfeit_confirm"
+
+
+func _cancel_forfeit_confirm() -> void:
+	forfeit_confirm = false
+	forfeit_confirm_action = ""
+	overlay = forfeit_return_overlay
+	forfeit_return_overlay = ""
+	sfx.play("click")
+
+
+func _forfeit_leave(action: String) -> void:
+	var res: Dictionary = meta.apply_match(4, true)
+	forfeit_confirm = false
+	forfeit_confirm_action = ""
+	forfeit_return_overlay = ""
+	var msg: String = "中途離開：當第 4 名"
+	if bool(res.get("placing", false)):
+		msg += " · 定級賽 −1 場（±0 分）"
+	elif not res.is_empty():
+		msg += " · 聯賽 %s 分（而家 %d 分）" % [_signed_delta(int(res.get("delta", 0))), int(res.get("after", 0))]
+	if action == "restart":
+		_start_match()
+	else:
+		_back_to_menu()
+	_toast(msg, GameData.COL_WARN)
+
+
+func _shop_item_id(index: int) -> String:
+	if index < 0 or index >= 9:
+		return ""
+	var row: int = index / 3
+	var col: int = index % 3
+	var layout_row: Array = GameData.SHOP_LAYOUT[row]
+	return str(layout_row[col])
+
+
+func _shop_navigable(index: int) -> bool:
+	var id: String = _shop_item_id(index)
+	if id == "":
+		return false
+	if id == "chest" and meta.all_cards_max():
+		return false
+	return true
+
+
+func _open_shop() -> void:
+	shop_message = ""
+	shop_message_timer = 0.0
+	if not _shop_navigable(shop_index):
+		shop_index = 0
+	overlay = "shop"
+	sfx.play("click")
+
+
+func _close_shop() -> void:
+	if overlay == "shop":
+		overlay = ""
+	shop_message = ""
+	shop_message_timer = 0.0
+	sfx.play("click")
+
+
+func _shop_toast(msg: String, col: Color = GameData.COL_GOLD) -> void:
+	shop_message = msg
+	shop_message_col = col
+	shop_message_timer = 2.6
+
+
+func _shop_move(delta: int) -> void:
+	var idx: int = shop_index
+	for _i in range(9):
+		idx = posmod(idx + delta, 9)
+		if _shop_navigable(idx):
+			shop_index = idx
+			sfx.play("click")
+			return
+
+
+func _shop_activate() -> void:
+	_shop_click_item(shop_index)
+
+
+func _shop_cycle_title() -> void:
+	var nxt: String = meta.cycle_title()
+	sfx.play("click")
+	if nxt == "":
+		_shop_toast("已卸下稱號", GameData.COL_MUTED)
+	else:
+		_shop_toast("已裝備 稱號「%s」" % GameData.cosmetic_name(nxt), GameData.COL_GOOD)
+
+
+func _shop_click_item(index: int) -> void:
+	var item_id: String = _shop_item_id(index)
+	if item_id == "":
+		return
+	var def: Dictionary = GameData.cosmetic_def(item_id)
+	var typ: String = str(def.get("type", ""))
+	if typ == "chest":
+		if meta.all_cards_max():
+			_shop_toast("寶箱已售罄（全部卡牌 5★）", GameData.COL_WARN)
+			sfx.play("error")
+			return
+		if meta.get_gems() < int(def.get("price", 0)):
+			_shop_toast("寶石不足：仲差 %d 寶石" % (int(def.get("price", 0)) - meta.get_gems()), GameData.COL_WARN)
+			sfx.play("error")
+			return
+		_open_gem_confirm("chest", "chest")
+		return
+	if typ == "silver":
+		if meta.get_gems() < int(def.get("price", 0)):
+			_shop_toast("寶石不足：仲差 %d 寶石" % (int(def.get("price", 0)) - meta.get_gems()), GameData.COL_WARN)
+			sfx.play("error")
+			return
+		_open_gem_confirm("silver", item_id)
+		return
+	if meta.owns_cosmetic(item_id):
+		if meta.equipped_cosmetic(typ) == item_id:
+			_shop_toast("已裝備 %s「%s」" % [_slot_label(typ), str(def.get("name", ""))], GameData.COL_MUTED)
+			return
+		if meta.equip_cosmetic(item_id):
+			sfx.play("click")
+			_shop_toast("已裝備 %s「%s」" % [_slot_label(typ), str(def.get("name", ""))], GameData.COL_GOOD)
+		return
+	var currency: String = str(def.get("currency", "gems"))
+	var price: int = int(def.get("price", 0))
+	if price < 0:
+		_shop_toast("呢件裝飾只可以透過聯賽賽季獎獲得", GameData.COL_MUTED)
+		sfx.play("error")
+		return
+	if currency == "gems" and meta.get_gems() < price:
+		_shop_toast("寶石不足：仲差 %d 寶石" % (price - meta.get_gems()), GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if currency == "silver" and meta.get_silver() < price:
+		_shop_toast("銀幣不足：仲差 %d 銀幣" % (price - meta.get_silver()), GameData.COL_WARN)
+		sfx.play("error")
+		return
+	_open_gem_confirm("title" if currency == "silver" else "cosmetic", item_id)
+
+
+func _click_shop(pos: Vector2) -> void:
+	if _shop_close_rect().has_point(pos) or not _shop_panel_rect().has_point(pos):
+		_close_shop()
+		return
+	if _shop_title_cycle_rect().has_point(pos):
+		_shop_cycle_title()
+		return
+	for i in range(9):
+		if _shop_buy_rect(i).has_point(pos):
+			shop_index = i
+			_shop_click_item(i)
+			return
+		if _shop_cell_rect(i).has_point(pos):
+			shop_index = i
+			return
+
+
+func _open_missions() -> void:
+	meta.refresh_missions()
+	missions_tab = "daily"
+	overlay = "missions"
+	sfx.play("click")
+
+
+func _close_missions() -> void:
+	if overlay == "missions":
+		overlay = ""
+	sfx.play("click")
+
+
+func _missions_set_tab(period: String) -> void:
+	if missions_tab == period:
+		return
+	missions_tab = period
+	sfx.play("click")
+
+
+func _missions_claim_slot(i: int) -> void:
+	var list: Array = meta.mission_list(missions_tab)
+	if i < 0 or i >= list.size():
+		return
+	var m: Dictionary = list[i]
+	if not bool(m.get("claimable", false)):
+		sfx.play("error")
+		return
+	var res: Dictionary = meta.claim_mission(missions_tab, str(m.get("id", "")))
+	if bool(res.get("ok", false)):
+		sfx.play("star_up")
+		_toast("已領取：+%d 銀幣、+%d 寶石" % [int(res.get("silver", 0)), int(res.get("gems", 0))], GameData.COL_GOLD)
+	else:
+		sfx.play("error")
+
+
+func _click_missions(pos: Vector2) -> void:
+	if _missions_close_rect().has_point(pos) or not _missions_panel_rect().has_point(pos):
+		_close_missions()
+		return
+	if _missions_tab_rect("daily").has_point(pos):
+		_missions_set_tab("daily")
+		return
+	if _missions_tab_rect("weekly").has_point(pos):
+		_missions_set_tab("weekly")
+		return
+	for i in range(3):
+		if _missions_claim_rect(i).has_point(pos):
+			_missions_claim_slot(i)
+			return
 
 
 func _toggle_deck_card(kind: String, card_id: String) -> void:
@@ -786,9 +1293,17 @@ func _confirm_star_up(card_id: String) -> void:
 		return
 	var cost: int = GameData.star_shard_cost(card_id, stars_before + 1)
 	var pay: Dictionary = meta.split_payment(card_id, cost)
-	if not bool(pay["can_pay"]) or not meta.can_star_up(card_id):
-		var tier_id: String = GameData.card_tier(card_id)
-		_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+	var chk: Dictionary = meta.can_star_up(card_id)
+	if not bool(chk.get("ok", false)):
+		if str(chk.get("reason", "")) == "silver":
+			_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % int(chk.get("short", 0)), GameData.COL_WARN)
+		else:
+			var tier_id: String = GameData.card_tier(card_id)
+			_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if not bool(pay["can_pay"]):
+		_toast("碎片不足", GameData.COL_WARN)
 		sfx.play("error")
 		return
 	var leftover: int = maxi(0, meta.get_shards(card_id) - int(pay["original"]))
@@ -799,7 +1314,7 @@ func _confirm_star_up(card_id: String) -> void:
 	sfx.play("star_up")
 	var nm: String = _card_name(card_id)
 	var new_stars: int = meta.get_stars(card_id)
-	var msg: String = "%s 升到 %d★！" % [nm, new_stars]
+	var msg: String = "%s 升到 %d★！（−%d 銀幣）" % [nm, new_stars, GameData.silver_star_cost(card_id)]
 	if new_stars == GameData.LEVEL5_STAR:
 		msg = "%s 升到 5★！局內最高 Lv5" % nm
 		if leftover > 0:
@@ -814,9 +1329,12 @@ func _confirm_unlock(card_id: String) -> void:
 	unlock_confirm_card_id = ""
 	if _card_kind(card_id) == "" or meta.is_unlocked(card_id):
 		return
-	if not meta.can_unlock(card_id):
-		var ud: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
-		_toast("碎片不足（仲差 %d）" % ud, GameData.COL_WARN)
+	var chk: Dictionary = meta.can_unlock(card_id)
+	if not bool(chk.get("ok", false)):
+		if str(chk.get("reason", "")) == "silver":
+			_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % int(chk.get("short", 0)), GameData.COL_WARN)
+		else:
+			_toast("碎片不足（仲差 %d）" % int(chk.get("short", 0)), GameData.COL_WARN)
 		sfx.play("error")
 		return
 	if not meta.unlock_card(card_id):
@@ -824,19 +1342,22 @@ func _confirm_unlock(card_id: String) -> void:
 		sfx.play("error")
 		return
 	sfx.play("star_up")
-	_toast("解鎖 %s！1★" % _card_name(card_id), GameData.COL_GOLD)
+	_toast("解鎖 %s！1★（−%d 銀幣）" % [_card_name(card_id), GameData.silver_unlock_cost(card_id)], GameData.COL_GOLD)
 
 
 func _try_unlock(card_id: String) -> void:
 	if _card_kind(card_id) == "" or meta.is_unlocked(card_id):
 		return
-	if meta.can_unlock(card_id):
+	var chk: Dictionary = meta.can_unlock(card_id)
+	if bool(chk.get("ok", false)):
 		unlock_confirm_card_id = card_id
 		star_confirm_card_id = ""
 		sfx.play("click")
 		return
-	var d: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
-	_toast("仲差 %d 碎片先解鎖" % d, GameData.COL_WARN)
+	if str(chk.get("reason", "")) == "silver":
+		_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % int(chk.get("short", 0)), GameData.COL_WARN)
+	else:
+		_toast("仲差 %d 碎片先解鎖" % int(chk.get("short", 0)), GameData.COL_WARN)
 	sfx.play("error")
 
 
@@ -852,6 +1373,11 @@ func _click_card_star(card_id: String) -> void:
 	if state == "locked":
 		var d: int = maxi(0, GameData.card_unlock_cost(card_id) - meta.get_shards(card_id))
 		_toast("仲差 %d 碎片先解鎖" % d, GameData.COL_WARN)
+		sfx.play("error")
+		return
+	if state == "silver_short":
+		var sc: int = maxi(0, GameData.silver_unlock_cost(card_id) - meta.get_silver()) if not meta.is_unlocked(card_id) else maxi(0, GameData.silver_star_cost(card_id) - meta.get_silver())
+		_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % sc, GameData.COL_WARN)
 		sfx.play("error")
 		return
 	if state == "max":
@@ -893,9 +1419,16 @@ func _start_match() -> void:
 	sim = Simulation.new()
 	var seed_val: int = fixed_seed if fixed_seed >= 0 else (int(Time.get_ticks_usec() / 1000) % 1000000 + 1)
 	sim.start_match(seed_val, meta.new_match_options())
+	meta.begin_match()
 	screen = SCREEN_BATTLE
 	overlay = ""
 	help_from_pause = false
+	forfeit_confirm = false
+	forfeit_confirm_action = ""
+	forfeit_return_overlay = ""
+	gem_confirm_kind = ""
+	gem_confirm_arg = ""
+	gem_confirm_return = ""
 	active_lane = my_lane
 	selected_build = ""
 	selected_tower_id = -1
@@ -910,6 +1443,22 @@ func _start_match() -> void:
 	last_result_title = ""
 	last_result_rank = 0
 	last_result_chest = 0
+	last_result_chest_gems = 0
+	last_result_silver = 0
+	last_result_delta = 0
+	last_result_before = 0
+	last_result_after = 0
+	last_result_placing = false
+	last_result_placement_completed = false
+	last_result_placement_left = 0
+	last_result_streak_bonus = 0
+	last_result_bottom_protected = false
+	last_result_shield_protected = false
+	last_result_clamped = false
+	last_result_promoted = false
+	last_result_demoted = false
+	last_result_division_before = {}
+	last_result_division_after = {}
 	last_result_won = false
 	last_result_draw = false
 	last_result_reason = ""
@@ -1135,10 +1684,29 @@ func _show_result(ended: bool) -> void:
 		title = "對戰結束"
 	if not result_awarded:
 		result_awarded = true
-		meta.award_chest()
-		last_result_chest = GameData.CHESTS_PER_MATCH
+		var res: Dictionary = meta.apply_match(rank, false)
+		last_result_silver = int(res.get("silver", 0))
+		last_result_chest = int(res.get("chest", 0))
+		last_result_chest_gems = int(res.get("chest_gems", 0))
+		last_result_delta = int(res.get("delta", 0))
+		last_result_before = int(res.get("before", 0))
+		last_result_after = int(res.get("after", 0))
+		last_result_placing = bool(res.get("placing", false))
+		last_result_placement_completed = bool(res.get("placement_completed", false))
+		last_result_placement_left = int(res.get("placement_left", 0))
+		last_result_streak_bonus = int(res.get("streak_bonus", 0))
+		last_result_bottom_protected = bool(res.get("bottom_protected", false))
+		last_result_shield_protected = bool(res.get("shield_protected", false))
+		last_result_clamped = bool(res.get("clamped", false))
+		last_result_promoted = bool(res.get("promoted", false))
+		last_result_demoted = bool(res.get("demoted", false))
+		last_result_division_before = res.get("division_before", {})
+		last_result_division_after = res.get("division_after", {})
 	else:
+		last_result_silver = 0
 		last_result_chest = 0
+		last_result_chest_gems = 0
+		last_result_delta = 0
 	last_result_title = title
 	last_result_rank = rank
 	last_result_won = won
@@ -1513,7 +2081,7 @@ func _ev_tower_built(ev: Dictionary) -> void:
 	if pid == _human_id():
 		var def: Dictionary = GameData.TOWERS.get(ttype, {})
 		sfx.play("build")
-		_add_log("你起咗 %s（-%d 金）" % [str(def.get("name", ttype)), int(def.get("cost", 0))], team.lightened(0.25))
+		_add_log("你起咗 %s（-%d 資）" % [str(def.get("name", ttype)), int(def.get("cost", 0))], team.lightened(0.25))
 
 
 func _ev_tower_upgraded(ev: Dictionary) -> void:
@@ -1548,7 +2116,7 @@ func _ev_tower_destroyed(ev: Dictionary) -> void:
 		_add_particles(lane, pos, team, 5, 55.0)
 		if pid == _human_id():
 			sfx.play("sell")
-			_add_log("你賣咗 %s（+%d 金）" % [tname, refund], GameData.COL_GOLD)
+			_add_log("你賣咗 %s（+%d 資）" % [tname, refund], GameData.COL_GOLD)
 		return
 	_add_ring(lane, pos, Color("#ff6b6b"), 34.0, 0.55, 2.6)
 	_add_particles(lane, pos, Color("#9aa4b8"), 10, 85.0)
@@ -1572,7 +2140,7 @@ func _ev_summoned(ev: Dictionary) -> void:
 	_add_particles(lane, pos, team.lightened(0.15), 7, 60.0)
 	if pid == _human_id():
 		sfx.play("send")
-		_add_log("你派咗 %s ×%d（-%d 金）去打 %s 營" % [mname, count, cost, GameData.faction_name(victim)], team.lightened(0.25))
+		_add_log("你派咗 %s ×%d（-%d 資）去打 %s 營" % [mname, count, cost, GameData.faction_name(victim)], team.lightened(0.25))
 	elif victim == _human_id():
 		sfx.play("enemy_leak")
 		_add_log("%s 派咗 %s ×%d 嚟打你！" % [GameData.faction_name(pid), mname, count], GameData.COL_WARN)
@@ -1597,14 +2165,14 @@ func _ev_income(ev: Dictionary) -> void:
 	if amount <= 0:
 		return
 	var pos: Vector2 = _base_pos()
-	_add_floater(lane, pos + Vector2(0, -20), "+%d 金" % amount, GameData.COL_GOLD, 16)
+	_add_floater(lane, pos + Vector2(0, -20), "+%d 資" % amount, GameData.COL_GOLD, 16)
 	_add_ring(lane, pos, GameData.COL_GOLD, 40.0, 0.6, 2.4)
 	if pid == _human_id():
 		sfx.play("income")
 		if bool(ev.get("fast", false)):
-			_add_log("收入結算（10 秒加速）：+%d 金" % amount, GameData.COL_GOLD)
+			_add_log("收入結算（10 秒加速）：+%d 資" % amount, GameData.COL_GOLD)
 		else:
-			_add_log("收入結算：+%d 金" % amount, GameData.COL_GOLD)
+			_add_log("收入結算：+%d 資" % amount, GameData.COL_GOLD)
 	else:
 		_add_particles(lane, pos, GameData.COL_GOLD, 5, 50.0)
 
@@ -1780,10 +2348,14 @@ func _process(delta: float) -> void:
 			m["y"] = 912.0
 	if toast_timer > 0.0:
 		toast_timer = maxf(0.0, toast_timer - delta)
+	if shop_message_timer > 0.0:
+		shop_message_timer = maxf(0.0, shop_message_timer - delta)
+		if shop_message_timer <= 0.0:
+			shop_message = ""
 	_update_fx(delta)
 	_update_camera(delta)
 	if screen == SCREEN_BATTLE and sim != null:
-		var paused: bool = overlay == "pause" or overlay == "help" or overlay == "result"
+		var paused: bool = overlay == "pause" or overlay == "help" or overlay == "result" or overlay == "forfeit_confirm"
 		if not paused and str(sim.state.status) == "running":
 			sim_accum += delta
 			var steps: int = 0
@@ -1850,6 +2422,11 @@ func _gui_input(event: InputEvent) -> void:
 			_drag_start_pos = hover_pos
 			_drag_start_cam = camera_x
 			return
+		if screen == SCREEN_LEAGUE and overlay == "" and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			var wstep: int = -2 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 2
+			league_scroll = clampi(league_scroll + wstep, 0, 26)
+			sfx.play("click")
+			return
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			_on_click(hover_pos)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -1890,8 +2467,8 @@ func _handle_key(key: int, _echo: bool = false) -> void:
 			_handle_battle_key(key)
 		SCREEN_COLLECTION:
 			_handle_collection_key(key)
-		SCREEN_TABLE:
-			_handle_table_key(key)
+		SCREEN_LEAGUE:
+			_handle_league_key(key)
 
 
 func _handle_overlay_key(key: int) -> void:
@@ -1934,6 +2511,47 @@ func _handle_overlay_key(key: int) -> void:
 				_apply_preset_confirm()
 			elif key == KEY_ESCAPE:
 				_cancel_preset_confirm()
+		"forfeit_confirm":
+			if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+				_forfeit_leave(forfeit_confirm_action)
+			elif key == KEY_ESCAPE:
+				_cancel_forfeit_confirm()
+		"season_settle":
+			if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE or key == KEY_ESCAPE:
+				_close_season_settle()
+		"gem_confirm":
+			if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+				_confirm_gem_purchase()
+			elif key == KEY_ESCAPE:
+				_cancel_gem_confirm()
+		"shop":
+			if key == KEY_ESCAPE or key == KEY_B:
+				_close_shop()
+			elif key == KEY_T:
+				_shop_cycle_title()
+			elif key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
+				_shop_activate()
+			elif key == KEY_UP or key == KEY_W:
+				_shop_move(-3)
+			elif key == KEY_DOWN or key == KEY_S:
+				_shop_move(3)
+			elif key == KEY_LEFT or key == KEY_A:
+				_shop_move(-1)
+			elif key == KEY_RIGHT or key == KEY_D:
+				_shop_move(1)
+		"missions":
+			if key == KEY_ESCAPE or key == KEY_T:
+				_close_missions()
+			elif key == KEY_Q or key == KEY_LEFT or key == KEY_A:
+				_missions_set_tab("daily")
+			elif key == KEY_E or key == KEY_RIGHT or key == KEY_D:
+				_missions_set_tab("weekly")
+			elif key == KEY_1 or key == KEY_KP_1:
+				_missions_claim_slot(0)
+			elif key == KEY_2 or key == KEY_KP_2:
+				_missions_claim_slot(1)
+			elif key == KEY_3 or key == KEY_KP_3:
+				_missions_claim_slot(2)
 
 
 func _handle_menu_key(key: int) -> void:
@@ -1946,9 +2564,15 @@ func _handle_menu_key(key: int) -> void:
 	elif key == KEY_H:
 		sfx.play("click")
 		_open_help(false)
+	elif key == KEY_L:
+		sfx.play("click")
+		_open_league()
+	elif key == KEY_B:
+		sfx.play("click")
+		_open_shop()
 	elif key == KEY_T:
 		sfx.play("click")
-		_open_table()
+		_open_missions()
 
 
 func _handle_deck_key(key: int) -> void:
@@ -1971,48 +2595,6 @@ func _handle_collection_key(key: int) -> void:
 	elif key == KEY_ESCAPE:
 		sfx.play("click")
 		_back_to_menu()
-
-
-func _table_row_count(tab: int) -> int:
-	return GameData.TOWER_ORDER.size() if tab == 0 else GameData.MONSTER_ORDER.size()
-
-
-func _table_selected_index(tab: int) -> int:
-	return table_sel_tower if tab == 0 else table_sel_monster
-
-
-func _set_table_selected(tab: int, idx: int) -> void:
-	var n: int = _table_row_count(tab)
-	if n <= 0:
-		return
-	var v: int = clampi(idx, 0, n - 1)
-	if tab == 0:
-		table_sel_tower = v
-	else:
-		table_sel_monster = v
-
-
-func _handle_table_key(key: int) -> void:
-	if key == KEY_ESCAPE:
-		sfx.play("click")
-		_back_to_menu()
-	elif key == KEY_TAB or key == KEY_T or key == KEY_LEFT or key == KEY_RIGHT or key == KEY_A or key == KEY_D:
-		sfx.play("click")
-		table_tab = 1 - clampi(table_tab, 0, 1)
-	elif key == KEY_1 or key == KEY_KP_1:
-		sfx.play("click")
-		table_tab = 0
-	elif key == KEY_2 or key == KEY_KP_2:
-		sfx.play("click")
-		table_tab = 1
-	elif key == KEY_UP or key == KEY_W or key == KEY_DOWN or key == KEY_S:
-		var step: int = -1 if (key == KEY_UP or key == KEY_W) else 1
-		var tab: int = clampi(table_tab, 0, 1)
-		var n: int = _table_row_count(tab)
-		if n > 0:
-			var cur: int = _table_selected_index(tab)
-			_set_table_selected(tab, (cur + step + n) % n)
-			sfx.play("click")
 
 
 func _handle_battle_key(key: int) -> void:
@@ -2095,8 +2677,8 @@ func _on_click(pos: Vector2) -> void:
 			_click_battle(pos)
 		SCREEN_COLLECTION:
 			_click_collection(pos)
-		SCREEN_TABLE:
-			_click_table(pos)
+		SCREEN_LEAGUE:
+			_click_league(pos)
 
 
 func _on_right_click(_pos: Vector2) -> void:
@@ -2122,10 +2704,10 @@ func _click_overlay(pos: Vector2) -> void:
 				_open_help(true)
 			elif _pause_restart_rect().has_point(pos):
 				sfx.play("click")
-				_start_match()
+				_open_forfeit_confirm("restart")
 			elif _pause_menu_rect().has_point(pos):
 				sfx.play("click")
-				_back_to_menu()
+				_open_forfeit_confirm("menu")
 		"result":
 			if _result_rematch_rect().has_point(pos):
 				sfx.play("click")
@@ -2139,6 +2721,9 @@ func _click_overlay(pos: Vector2) -> void:
 		"card_detail":
 			if _card_detail_close_rect().has_point(pos):
 				_close_card_detail()
+			elif _card_detail_gem_rect().has_point(pos):
+				if collection_selected != "":
+					_open_gem_confirm("shard", collection_selected)
 			elif _card_detail_star_rect().has_point(pos):
 				if collection_selected != "":
 					_click_card_star(collection_selected)
@@ -2154,6 +2739,27 @@ func _click_overlay(pos: Vector2) -> void:
 				_apply_preset_confirm()
 			elif _deck_preset_confirm_cancel_rect().has_point(pos) or not _deck_preset_confirm_panel_rect().has_point(pos):
 				_cancel_preset_confirm()
+		"forfeit_confirm":
+			if _forfeit_confirm_ok_rect().has_point(pos):
+				_forfeit_leave(forfeit_confirm_action)
+			elif _forfeit_confirm_cancel_rect().has_point(pos) or not _forfeit_confirm_panel_rect().has_point(pos):
+				_cancel_forfeit_confirm()
+		"season_settle":
+			if _season_settle_btn_rect().has_point(pos):
+				_close_season_settle()
+		"gem_confirm":
+			if _gem_confirm_ok_rect().has_point(pos):
+				if _gem_confirm_affordable():
+					_confirm_gem_purchase()
+				else:
+					sfx.play("error")
+					_gem_confirm_unaffordable_toast()
+			elif _gem_confirm_cancel_rect().has_point(pos) or not _gem_confirm_panel_rect().has_point(pos):
+				_cancel_gem_confirm()
+		"shop":
+			_click_shop(pos)
+		"missions":
+			_click_missions(pos)
 
 
 func _click_menu(pos: Vector2) -> void:
@@ -2163,34 +2769,20 @@ func _click_menu(pos: Vector2) -> void:
 	elif _menu_collection_rect().has_point(pos):
 		sfx.play("click")
 		_open_collection()
+	elif _menu_league_rect().has_point(pos):
+		sfx.play("click")
+		_open_league()
+	elif _menu_shop_rect().has_point(pos):
+		sfx.play("click")
+		_open_shop()
+	elif _menu_missions_rect().has_point(pos):
+		sfx.play("click")
+		_open_missions()
 	elif _menu_help_rect().has_point(pos):
 		sfx.play("click")
 		_open_help(false)
 	elif _menu_mute_rect().has_point(pos):
 		_toggle_mute()
-	elif _menu_table_rect().has_point(pos):
-		sfx.play("click")
-		_open_table()
-
-
-func _click_table(pos: Vector2) -> void:
-	if _table_back_rect().has_point(pos):
-		sfx.play("click")
-		_back_to_menu()
-		return
-	for k in range(2):
-		if _table_tab_rect(k).has_point(pos):
-			if table_tab != k:
-				sfx.play("click")
-				table_tab = k
-			return
-	var tab: int = clampi(table_tab, 0, 1)
-	for i in range(_table_row_count(tab)):
-		if _table_row_rect(tab, i).has_point(pos):
-			if _table_selected_index(tab) != i:
-				sfx.play("click")
-				_set_table_selected(tab, i)
-			return
 
 
 func _click_deck(pos: Vector2) -> void:
@@ -2266,6 +2858,9 @@ func _click_collection(pos: Vector2) -> void:
 	if overlay == "card_detail":
 		if _card_detail_close_rect().has_point(pos):
 			_close_card_detail()
+		elif _card_detail_gem_rect().has_point(pos):
+			if collection_selected != "":
+				_open_gem_confirm("shard", collection_selected)
 		elif _card_detail_star_rect().has_point(pos):
 			if collection_selected != "":
 				_click_card_star(collection_selected)
@@ -2335,7 +2930,7 @@ func _open_chest() -> void:
 	unlock_confirm_card_id = ""
 	collection_reveal = reveals
 	sfx.play("chest")
-	_toast("開咗 1 個寶箱：+%d 碎片" % reveals.size(), GameData.COL_GOLD)
+	_toast("開咗 1 個寶箱：+%d 碎片、+%d 銀幣" % [reveals.size(), GameData.SILVER_OPEN_CHEST], GameData.COL_GOLD)
 
 
 func _open_card_detail(card_id: String) -> void:
@@ -2363,10 +2958,15 @@ func _try_star_up(card_id: String) -> void:
 		_toast("已經滿星（5★）；重複碎片會轉做%s萬能碎片" % GameData.tier_name(GameData.card_tier(card_id)), GameData.COL_MUTED)
 		sfx.play("error")
 		return
-	if meta.can_star_up(card_id):
+	var chk: Dictionary = meta.can_star_up(card_id)
+	if bool(chk.get("ok", false)):
 		star_confirm_card_id = card_id
 		unlock_confirm_card_id = ""
 		sfx.play("click")
+		return
+	if str(chk.get("reason", "")) == "silver":
+		_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % int(chk.get("short", 0)), GameData.COL_WARN)
+		sfx.play("error")
 		return
 	var stars: int = meta.get_stars(card_id)
 	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
@@ -2420,7 +3020,7 @@ func _click_battle(pos: Vector2) -> void:
 		return
 	if _restart_btn_rect().has_point(pos):
 		sfx.play("click")
-		_start_match()
+		_open_forfeit_confirm("restart")
 		return
 	var mr: Rect2 = _minimap_rect()
 	for i in range(4):
@@ -2487,22 +3087,24 @@ func _menu_mute_rect() -> Rect2:
 	return Rect2(640, 602, 320, 52)
 
 
-func _menu_table_rect() -> Rect2:
+func _menu_league_rect() -> Rect2:
 	return Rect2(640, 666, 320, 52)
 
 
-func _table_tab_rect(k: int) -> Rect2:
-	return Rect2(420.0 + float(k) * 176.0, 28.0, 160.0, 44.0)
+func _menu_shop_rect() -> Rect2:
+	return Rect2(640, 730, 320, 52)
 
 
-func _table_back_rect() -> Rect2:
-	return Rect2(1380, 30, 170, 46)
+func _menu_missions_rect() -> Rect2:
+	return Rect2(640, 794, 320, 52)
 
 
-func _table_row_rect(tab: int, i: int) -> Rect2:
-	if tab == 0:
-		return Rect2(40.0, 148.0 + float(i) * 44.0, 994.0, 42.0)
-	return Rect2(40.0, 148.0 + float(i) * 31.0, 994.0, 29.0)
+func _menu_silver_chip_rect() -> Rect2:
+	return Rect2(1308, 16, 108, 36)
+
+
+func _menu_gem_chip_rect() -> Rect2:
+	return Rect2(1424, 16, 108, 36)
 
 
 func _deck_tower_rect(i: int) -> Rect2:
@@ -2578,13 +3180,13 @@ func _tower_action_buttons() -> Array:
 	else:
 		var uc: int = GameData.tower_upgrade_cost(def, tw.level + 1)
 		up_enabled = human.gold >= uc
-		up_sub = "%d 金" % uc if up_enabled else "%d 金（唔夠）" % uc
+		up_sub = "%d 資" % uc if up_enabled else "%d 資（唔夠）" % uc
 	out.append({
 		"kind": "upgrade", "center": up_center, "radius": TOWER_ACTION_RADIUS,
 		"enabled": up_enabled, "title": up_title, "sub": up_sub,
 		"color": Color("#2f7d4f"), "icon": "up",
 	})
-	# 拆除（賣塔：只限未升級塔，退一半金）
+	# 拆除（賣塔：只限未升級塔，退一半資）
 	var sell_title: String = "拆除"
 	var sell_sub: String = ""
 	var sell_enabled: bool = false
@@ -2594,7 +3196,7 @@ func _tower_action_buttons() -> Array:
 		sell_sub = "已淘汰"
 	else:
 		var refund: int = int(floor(float(def.get("cost", 0)) * GameData.SELL_REFUND))
-		sell_sub = "+%d 金" % refund
+		sell_sub = "+%d 資" % refund
 		sell_enabled = true
 	out.append({
 		"kind": "sell", "center": sell_center, "radius": TOWER_ACTION_RADIUS,
@@ -2676,6 +3278,14 @@ func _collection_chest_chip_rect() -> Rect2:
 	return Rect2(1028, 16, 160, 40)
 
 
+func _collection_silver_chip_rect() -> Rect2:
+	return Rect2(240, 16, 108, 36)
+
+
+func _collection_gem_chip_rect() -> Rect2:
+	return Rect2(356, 16, 108, 36)
+
+
 func _collection_filter_rect(k: int) -> Rect2:
 	return Rect2(112.0 + float(k) * 80.0, 82.0, 72.0, 34.0)
 
@@ -2722,11 +3332,11 @@ func _collection_filtered_ids() -> Array:
 			out = GameData.ALL_CARD_IDS.duplicate()
 		"unlockable":
 			for cid in GameData.ALL_CARD_IDS:
-				if meta.can_unlock(str(cid)):
+				if bool(meta.can_unlock(str(cid)).get("ok", false)):
 					out.append(str(cid))
 		"ready":
 			for cid in GameData.ALL_CARD_IDS:
-				if meta.can_star_up(str(cid)):
+				if bool(meta.can_star_up(str(cid)).get("ok", false)):
 					out.append(str(cid))
 		_:
 			for mid in GameData.MONSTER_ORDER:
@@ -2792,6 +3402,10 @@ func _card_detail_unlock_rect() -> Rect2:
 	return Rect2(588, 706, 424, 32)
 
 
+func _card_detail_gem_rect() -> Rect2:
+	return Rect2(872, 652, 140, 24)
+
+
 func _rules_panel_rect() -> Rect2:
 	return Rect2(460, 100, 680, 700)
 
@@ -2805,7 +3419,7 @@ func _rules_done_rect() -> Rect2:
 
 
 func _confirm_panel_rect() -> Rect2:
-	return Rect2(540, 228, 520, 444)
+	return Rect2(540, 228, 520, 480)
 
 
 func _confirm_close_rect() -> Rect2:
@@ -2813,11 +3427,105 @@ func _confirm_close_rect() -> Rect2:
 
 
 func _confirm_ok_rect() -> Rect2:
-	return Rect2(808, 606, 228, 44)
+	return Rect2(808, 634, 228, 44)
 
 
 func _confirm_cancel_rect() -> Rect2:
+	return Rect2(564, 634, 228, 44)
+
+
+func _gem_confirm_panel_rect() -> Rect2:
+	return Rect2(540, 228, 520, 444)
+
+
+func _gem_confirm_ok_rect() -> Rect2:
+	return Rect2(808, 606, 228, 44)
+
+
+func _gem_confirm_cancel_rect() -> Rect2:
 	return Rect2(564, 606, 228, 44)
+
+
+func _forfeit_confirm_panel_rect() -> Rect2:
+	return Rect2(540, 288, 520, 300)
+
+
+func _forfeit_confirm_cancel_rect() -> Rect2:
+	return Rect2(568, 510, 220, 44)
+
+
+func _forfeit_confirm_ok_rect() -> Rect2:
+	return Rect2(812, 510, 220, 44)
+
+
+func _season_settle_panel_rect() -> Rect2:
+	return Rect2(540, 180, 520, 540)
+
+
+func _season_settle_btn_rect() -> Rect2:
+	return Rect2(564, 630, 472, 46)
+
+
+func _league_back_rect() -> Rect2:
+	return Rect2(1416, 16, 116, 40)
+
+
+func _league_play_rect() -> Rect2:
+	return Rect2(1196, 12, 212, 48)
+
+
+func _league_row_rect(j: int) -> Rect2:
+	return Rect2(544.0, 144.0 + float(j) * 38.0, 972.0, 34.0)
+
+
+func _league_scroll_track_rect() -> Rect2:
+	return Rect2(1524, 144, 4, 566)
+
+
+func _shop_panel_rect() -> Rect2:
+	return Rect2(320, 110, 960, 680)
+
+
+func _shop_close_rect() -> Rect2:
+	return Rect2(1228, 128, 32, 32)
+
+
+func _shop_cell_rect(index: int) -> Rect2:
+	var col: int = index % 3
+	var row: int = index / 3
+	return Rect2(348.0 + float(col) * 304.0, 186.0 + float(row) * 158.0, 284.0, 140.0)
+
+
+func _shop_buy_rect(index: int) -> Rect2:
+	var r: Rect2 = _shop_cell_rect(index)
+	return Rect2(r.position.x + 16.0, r.position.y + 96.0, 252.0, 32.0)
+
+
+func _shop_title_cycle_rect() -> Rect2:
+	return Rect2(1080, 688, 156, 32)
+
+
+func _missions_panel_rect() -> Rect2:
+	return Rect2(320, 110, 960, 680)
+
+
+func _missions_close_rect() -> Rect2:
+	return Rect2(1228, 128, 32, 32)
+
+
+func _missions_tab_rect(period: String) -> Rect2:
+	if period == "weekly":
+		return Rect2(520, 180, 160, 40)
+	return Rect2(348, 180, 160, 40)
+
+
+func _missions_row_rect(i: int) -> Rect2:
+	return Rect2(348.0, 232.0 + float(i) * 136.0, 904.0, 120.0)
+
+
+func _missions_claim_rect(i: int) -> Rect2:
+	var r: Rect2 = _missions_row_rect(i)
+	return Rect2(r.position.x + 760.0, r.position.y + 66.0, 124.0, 38.0)
 
 
 func _deck_preset_dock_rect() -> Rect2:
@@ -2875,8 +3583,8 @@ func _draw() -> void:
 			_draw_battle()
 		SCREEN_COLLECTION:
 			_draw_collection()
-		SCREEN_TABLE:
-			_draw_table()
+		SCREEN_LEAGUE:
+			_draw_league()
 	if overlay == "help":
 		_draw_help_overlay()
 	elif overlay == "pause":
@@ -2889,6 +3597,22 @@ func _draw() -> void:
 		_draw_collection_rules()
 	elif overlay == "deck_preset_confirm":
 		_draw_deck_preset_confirm()
+	elif overlay == "season_settle":
+		_draw_season_settle()
+	elif overlay == "shop":
+		_draw_shop()
+	elif overlay == "gem_confirm":
+		if gem_confirm_return == "shop":
+			_draw_shop()
+		elif gem_confirm_return == "card_detail":
+			_draw_card_detail()
+		_draw_gem_confirm()
+	elif overlay == "missions":
+		_draw_missions()
+	elif overlay == "forfeit_confirm":
+		if forfeit_return_overlay == "pause":
+			_draw_pause_overlay()
+		_draw_forfeit_confirm()
 	if star_confirm_card_id != "":
 		_draw_star_confirm()
 	elif unlock_confirm_card_id != "":
@@ -2944,244 +3668,24 @@ func _draw_menu() -> void:
 	_button(_menu_help_rect(), "玩法說明", Color("#3a4358"), true, 18)
 	var mute_lab: String = "開" if not meta.muted else "關"
 	_button(_menu_mute_rect(), "音效：%s" % mute_lab, Color("#3a4358"), true, 18)
-	_button(_menu_table_rect(), "屬性表（T）", Color("#2d4a7a"), true, 18)
+	_button(_menu_league_rect(), "聯賽（L）", Color("#3a4358"), true, 18)
+	_button(_menu_shop_rect(), "商店（B）", Color("#3a4358"), true, 18)
+	var claim_n: int = meta.claimable_missions()
+	var missions_lab: String = "任務（T）"
+	if claim_n > 0:
+		missions_lab += " · 可領 %d" % claim_n
+	_button(_menu_missions_rect(), missions_lab, Color("#8a6a25") if claim_n > 0 else Color("#3a4358"), true, 18)
+	_draw_silver_chip(_menu_silver_chip_rect())
+	_draw_gem_chip(_menu_gem_chip_rect())
+	var title_id: String = meta.equipped_cosmetic("title")
+	if title_id != "":
+		var title_lab: String = "稱號 · %s" % GameData.cosmetic_name(title_id)
+		var pill := Rect2(68, 118, _text_w(title_lab, 12) + 24.0, 24.0)
+		draw_rect(pill, Color("#1c2942"))
+		draw_rect(pill, GameData.COL_GOLD, false, 1.0)
+		_text_center_in(title_lab, pill, pill.position.y + 16.5, 12, GameData.COL_GOLD)
 	_text_center_at("%s · line-td 玩法 · 1600×900" % VERSION, 800, 880, 13, GameData.COL_MUTED)
-	_text("Enter／Space 開始　C 收藏　T 屬性表　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
-
-
-# ---------------------------------------------------------------------------
-# 屬性表（數值直接讀 GameData，改數／加減卡牌改 scripts/game_data.gd）
-# ---------------------------------------------------------------------------
-func _trait_short(trait_id: String) -> String:
-	var txt: String = str(GameData.TRAIT_TEXT.get(trait_id, trait_id))
-	var idx: int = txt.find("：")
-	if idx > 0:
-		return txt.substr(0, idx)
-	return txt
-
-
-func _table_detail_line(lines: Array, y_ref: Array, text: String, color: Color, size: int = 13) -> void:
-	for ln in _wrap_text(text, 458.0, size):
-		lines.append([str(ln), color, size])
-		y_ref[0] = float(y_ref[0]) + float(size) + 6.0
-
-
-func _draw_table() -> void:
-	var tab: int = clampi(table_tab, 0, 1)
-	var tcol: Color = GameData.COL_TEXT
-	_text("屬性表", 36, 56, 30, tcol)
-	_text("防禦塔 %d 種 · 怪獸 %d 種　｜　數值即時讀自 scripts/game_data.gd（改數／加減卡牌改呢個檔）" % [GameData.TOWER_ORDER.size(), GameData.MONSTER_ORDER.size()], 36, 92, 13, GameData.COL_MUTED)
-	for k in range(2):
-		var tr: Rect2 = _table_tab_rect(k)
-		var on: bool = tab == k
-		var lab: String = "防禦塔（%d）" % GameData.TOWER_ORDER.size() if k == 0 else "怪獸（%d）" % GameData.MONSTER_ORDER.size()
-		var fill: Color = Color("#2d4a7a") if on else Color("#1b2538")
-		if not on and tr.has_point(hover_pos):
-			fill = Color("#26344f")
-		_panel(tr, fill, Color("#5b8fd6") if on else GameData.COL_BORDER, 2.0 if on else 1.2)
-		_text_center_in(lab, tr, tr.position.y + tr.size.y * 0.5 + 6.0, 16, GameData.COL_TEXT if on else GameData.COL_MUTED)
-	_button(_table_back_rect(), "返主選單（Esc）", Color("#5a2f3a"), true, 15)
-
-	var list_rect := Rect2(32, 104, 1010, 672)
-	_panel(list_rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	draw_line(Vector2(44, 146), Vector2(1030, 146), GameData.COL_BORDER, 1.0)
-
-	var sel: int = _table_selected_index(tab)
-	var rows: Array = GameData.TOWER_ORDER if tab == 0 else GameData.MONSTER_ORDER
-	if tab == 0:
-		_text("塔", 52, 140, 11, GameData.COL_MUTED)
-		_text("階", 186, 140, 11, GameData.COL_MUTED)
-		_text_right("費用", 268, 140, 11, GameData.COL_MUTED)
-		_text_right("生命", 350, 140, 11, GameData.COL_MUTED)
-		_text_right("傷害", 432, 140, 11, GameData.COL_MUTED)
-		_text_right("間隔", 510, 140, 11, GameData.COL_MUTED)
-		_text_right("射程", 584, 140, 11, GameData.COL_MUTED)
-		_text("對空", 604, 140, 11, GameData.COL_MUTED)
-		_text("特性", 660, 140, 11, GameData.COL_MUTED)
-	else:
-		_text("怪獸", 52, 140, 11, GameData.COL_MUTED)
-		_text("階", 150, 140, 11, GameData.COL_MUTED)
-		_text("每次派出（N 隻 × 單價 = 總價）", 196, 140, 11, GameData.COL_MUTED)
-		_text_right("收入", 446, 140, 11, GameData.COL_MUTED)
-		_text_right("生命", 522, 140, 11, GameData.COL_MUTED)
-		_text_right("護甲", 590, 140, 11, GameData.COL_MUTED)
-		_text_right("速度", 658, 140, 11, GameData.COL_MUTED)
-		_text_right("漏怪", 710, 140, 11, GameData.COL_MUTED)
-		_text_right("賞金", 766, 140, 11, GameData.COL_MUTED)
-		_text("特性", 786, 140, 11, GameData.COL_MUTED)
-
-	for i in range(rows.size()):
-		var cid: String = str(rows[i])
-		var row: Rect2 = _table_row_rect(tab, i)
-		var is_sel: bool = i == sel
-		var hov: bool = row.has_point(hover_pos)
-		var fill: Color = Color("#1c2942") if i % 2 == 0 else Color("#172238")
-		if hov and not is_sel:
-			fill = Color("#223252")
-		if is_sel:
-			fill = Color("#283c63")
-		draw_rect(row, fill)
-		if is_sel:
-			draw_rect(row, Color("#7dd3fc"), false, 1.6)
-		if tab == 0:
-			var def: Dictionary = GameData.TOWERS[cid]
-			var by: float = row.position.y + row.size.y * 0.5 + 5.0
-			var name_col: Color = def.get("color", tcol).lightened(0.25)
-			_text(_fit_text(str(def["name"]), 128.0, 14), 52, by, 14, name_col)
-			var tier: String = str(def.get("tier", "wood"))
-			_text(GameData.tier_name(tier), 186, by, 12, GameData.tier_color(tier))
-			_text_right("%d" % int(def["cost"]), 268, by, 13, GameData.COL_GOLD)
-			_text_right(GameData._num(float(def.get("hp", 0.0))), 350, by, 13, GameData.COL_TEXT)
-			var dmg: float = float(def.get("damage", 0.0))
-			_text_right(GameData._num(dmg) if dmg > 0.0 else "—", 432, by, 13, GameData.COL_TEXT)
-			_text_right(("%ss" % GameData._num(float(def.get("interval", 0.0)))) if dmg > 0.0 else "—", 510, by, 13, GameData.COL_TEXT)
-			_text_right(("%s 格" % GameData._num(float(def.get("range", 0.0)))) if dmg > 0.0 else "—", 584, by, 13, GameData.COL_TEXT)
-			var aa_txt: String = "可"
-			var aa_col: Color = Color("#7dd3fc")
-			if dmg <= 0.0:
-				aa_txt = "—"
-				aa_col = GameData.COL_MUTED
-			elif not bool(def.get("anti_air", false)):
-				aa_txt = "地"
-				aa_col = Color("#f6a04d")
-			_text(aa_txt, 604, by, 13, aa_col)
-			var traits_txt: String = " · ".join(GameData.tower_trait_lines(cid))
-			_text(_fit_text(traits_txt, 358.0, 12), 660, by, 12, GameData.COL_MUTED)
-		else:
-			var mdef: Dictionary = GameData.MONSTERS[cid]
-			var mby: float = row.position.y + row.size.y * 0.5 + 5.0
-			var tier2: String = GameData.monster_tier(cid)
-			_text(_fit_text(str(mdef["name"]), 92.0, 13), 52, mby, 13, GameData.tier_color(tier2).lightened(0.25))
-			_text(GameData.tier_name(tier2), 150, mby, 12, GameData.tier_color(tier2))
-			var unit_cost: int = int(mdef["unit_cost"])
-			var count: int = GameData.monster_count(cid)
-			_text("%d 隻 × %d = %d 金" % [count, unit_cost, unit_cost * count], 196, mby, 12, GameData.COL_GOLD)
-			_text_right("+%d" % int(mdef["income_gain"]), 446, mby, 12, GameData.COL_GOOD)
-			_text_right(GameData._num(float(mdef["hp"])), 522, mby, 12, GameData.COL_TEXT)
-			_text_right(GameData._num(float(mdef["armor"])), 590, mby, 12, GameData.COL_TEXT)
-			_text_right(GameData._num(float(mdef["speed"])), 658, mby, 12, GameData.COL_TEXT)
-			_text_right("-%d" % int(mdef["leak_damage"]), 710, mby, 12, GameData.COL_HP)
-			_text_right("%d" % int(mdef["bounty"]), 766, mby, 12, GameData.COL_TEXT)
-			var tags: Array = []
-			for tid in mdef.get("traits", []):
-				tags.append(_trait_short(str(tid)))
-			_text(_fit_text(" · ".join(tags), 236.0, 12), 786, mby, 12, Color("#b8a6ff"))
-
-	var detail_rect := Rect2(1058, 104, 510, 672)
-	_panel(detail_rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	_draw_table_detail(tab, str(rows[clampi(sel, 0, rows.size() - 1)]) if rows.size() > 0 else "", detail_rect)
-
-	# 底部公式
-	_text_center_at("升級倍率（Lv2–Lv5）", 800, 796, 12, GameData.COL_MUTED)
-	if tab == 0:
-		_text_center_at("塔升級：費用 ×1.8／2.6／3.4／4.2　｜　傷害 ×1.6／2.3／3.0／3.7　｜　HP ×1.5／2.0／2.5／3.0　｜　射程 +0.3／0.6／0.9／1.2", 800, 818, 13, GameData.COL_TEXT)
-	else:
-		_text_center_at("怪獸升級（每次派出總價）：費用 ×1.5／2.2／3.0／3.9　｜　每隻 HP ×1.35／1.75／2.2／2.7　｜　護甲 +1／+2／+3／+4　｜　速度 ×1.05／1.10／1.15／1.20", 800, 818, 13, GameData.COL_TEXT)
-	_text_center_at("卡牌星數：每星 HP／傷害 ×1.15／1.3／1.45／1.6；3★ 解鎖局內 Lv4、5★ 解鎖 Lv5。Lv3／Lv5 有特殊效果，Lv4 只加數值。", 800, 842, 12, GameData.COL_MUTED)
-	_text("Tab／←→ 切換分頁　↑↓ 揀行　Esc 返主選單", 24, 884, 12, GameData.COL_MUTED)
-	_text_right("加卡／刪卡／改數：scripts/game_data.gd", 1576, 884, 12, GameData.COL_MUTED)
-
-
-func _draw_table_detail(tab: int, card_id: String, rect: Rect2) -> void:
-	var x: float = rect.position.x + 26.0
-	var y: float = rect.position.y + 46.0
-	var draw_lines: Array = []
-	if card_id == "":
-		return
-	if tab == 0:
-		var def: Dictionary = GameData.TOWERS[card_id]
-		var tier: String = str(def.get("tier", "wood"))
-		_text(str(def["name"]), x, y, 26, GameData.COL_TEXT)
-		_text_right(GameData.tier_name(tier) + "階", rect.position.x + rect.size.x - 26.0, y, 15, GameData.tier_color(tier))
-		y += 24.0
-		_text("費用 %d 金 · 生命 %s" % [int(def["cost"]), GameData._num(float(def.get("hp", 0.0)))], x, y, 13, GameData.COL_MUTED)
-		y += 16.0
-		draw_line(Vector2(x, y), Vector2(rect.position.x + rect.size.x - 26.0, y), GameData.COL_BORDER, 1.0)
-		y += 24.0
-		var lines: Array = []
-		draw_lines = lines
-		var yr: Array = [0.0]
-		_table_detail_line(lines, yr, str(def.get("desc", "")), Color("#cfd8ea"), 14)
-		lines.append(["", GameData.COL_MUTED, 8])
-		var dmg: float = float(def.get("damage", 0.0))
-		if dmg > 0.0:
-			_table_detail_line(lines, yr, "傷害 %s ／ 間隔 %ss ／ 射程 %s 格" % [GameData._num(dmg), GameData._num(float(def["interval"])), GameData._num(float(def["range"]))], GameData.COL_TEXT, 14)
-			if bool(def.get("anti_air", false)):
-				_table_detail_line(lines, yr, "對空：可對空（打得到飛行怪）", Color("#7dd3fc"), 13)
-			else:
-				_table_detail_line(lines, yr, "對空：只打地面（打唔到飛行怪）", Color("#f6a04d"), 13)
-		else:
-			_table_detail_line(lines, yr, "不攻擊（支援塔）", GameData.COL_TEXT, 14)
-			if bool(def.get("ground_only", false)):
-				_table_detail_line(lines, yr, "只影響地面怪（唔影響飛行怪）", Color("#f6a04d"), 13)
-		_table_detail_line(lines, yr, "特性：" + " · ".join(GameData.tower_trait_lines(card_id)), GameData.COL_MUTED, 13)
-		lines.append(["", GameData.COL_MUTED, 8])
-		var lv3: Dictionary = GameData.level_effect(card_id, 3)
-		if not lv3.is_empty():
-			_table_detail_line(lines, yr, "Lv3 效果：%s" % str(lv3.get("text", "")), Color("#ffd166"), 13)
-			var lv5e: Dictionary = GameData.level_effect(card_id, 5)
-			if lv5e.is_empty():
-				_table_detail_line(lines, yr, "Lv5 強化：數值 ×1.2", Color("#ffd166"), 13)
-			else:
-				_table_detail_line(lines, yr, "Lv5（5★）效果：%s" % str(lv5e.get("text", "")), Color("#ffd166"), 13)
-	else:
-		var mdef: Dictionary = GameData.MONSTERS[card_id]
-		var mtier: String = GameData.monster_tier(card_id)
-		_text(str(mdef["name"]), x, y, 26, GameData.COL_TEXT)
-		_text_right(GameData.tier_name(mtier) + "階", rect.position.x + rect.size.x - 26.0, y, 15, GameData.tier_color(mtier))
-		y += 24.0
-		var unit_cost: int = int(mdef["unit_cost"])
-		var count: int = GameData.monster_count(card_id)
-		_text("每次派出 %d 隻 × %d 金 ＝ %d 金 · 收入 +%d" % [count, unit_cost, unit_cost * count, int(mdef["income_gain"])], x, y, 13, GameData.COL_MUTED)
-		y += 16.0
-		draw_line(Vector2(x, y), Vector2(rect.position.x + rect.size.x - 26.0, y), GameData.COL_BORDER, 1.0)
-		y += 24.0
-		var lines2: Array = []
-		draw_lines = lines2
-		var yr2: Array = [0.0]
-		_table_detail_line(lines2, yr2, str(mdef.get("desc", "")), Color("#cfd8ea"), 14)
-		lines2.append(["", GameData.COL_MUTED, 8])
-		_table_detail_line(lines2, yr2, "每隻：HP %s · 護甲 %s · 速度 %s 格／s · 漏怪 −%d 生命 · 賞金 %d" % [
-			GameData._num(float(mdef["hp"])), GameData._num(float(mdef["armor"])),
-			GameData._num(float(mdef["speed"])), int(mdef["leak_damage"]), int(mdef["bounty"]),
-		], GameData.COL_TEXT, 14)
-		for tid in mdef.get("traits", []):
-			var tt: String = str(GameData.TRAIT_TEXT.get(str(tid), str(tid)))
-			# 描述已經講咗同一個特性就唔重覆（例：飛蝠、古龍）。
-			if str(mdef.get("desc", "")).contains(tt):
-				continue
-			_table_detail_line(lines2, yr2, "· " + tt, Color("#b8a6ff"), 13)
-		lines2.append(["", GameData.COL_MUTED, 8])
-		var lv3m: Dictionary = GameData.level_effect(card_id, 3)
-		if not lv3m.is_empty():
-			_table_detail_line(lines2, yr2, "Lv3 效果：%s" % str(lv3m.get("text", "")), Color("#ffd166"), 13)
-			var lv5m: Dictionary = GameData.level_effect(card_id, 5)
-			if lv5m.is_empty():
-				_table_detail_line(lines2, yr2, "Lv5 強化：數值 ×1.2", Color("#ffd166"), 13)
-			else:
-				_table_detail_line(lines2, yr2, "Lv5（5★）效果：%s" % str(lv5m.get("text", "")), Color("#ffd166"), 13)
-
-	var max_y: float = rect.position.y + rect.size.y - 96.0
-	for entry in draw_lines:
-		var h: float = float(entry[2]) + 6.0
-		if y + h > max_y:
-			break
-		if str(entry[0]) != "":
-			_text(str(entry[0]), x, y + float(entry[2]), int(entry[2]), entry[1])
-		y += h
-
-	# 底部：升級公式
-	var fy: float = rect.position.y + rect.size.y - 84.0
-	draw_line(Vector2(x, fy - 14.0), Vector2(rect.position.x + rect.size.x - 26.0, fy - 14.0), GameData.COL_BORDER, 1.0)
-	_text("升級公式", x, fy + 4.0, 12, GameData.COL_GOLD)
-	if tab == 0:
-		_text("費用 ×1.8／2.6／3.4／4.2（Lv2–Lv5）", x, fy + 24.0, 12, GameData.COL_MUTED)
-		_text("傷害 ×1.6／2.3／3.0／3.7　HP ×1.5／2.0／2.5／3.0", x, fy + 42.0, 12, GameData.COL_MUTED)
-		_text("射程 +0.3／0.6／0.9／1.2　｜　每星 ×1.15／1.3／1.45／1.6", x, fy + 60.0, 12, GameData.COL_MUTED)
-	else:
-		_text("總價 ×1.5／2.2／3.0／3.9（Lv2–Lv5）", x, fy + 24.0, 12, GameData.COL_MUTED)
-		_text("HP ×1.35／1.75／2.2／2.7　護甲 +1／+2／+3／+4", x, fy + 42.0, 12, GameData.COL_MUTED)
-		_text("速度 ×1.05／1.10／1.15／1.20　｜　每星 ×1.15／1.3／1.45／1.6", x, fy + 60.0, 12, GameData.COL_MUTED)
+	_text("Enter／Space 開始　C 收藏　L 聯賽　B 商店　T 任務　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
 
 
 # ---------------------------------------------------------------------------
@@ -3215,7 +3719,7 @@ func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool,
 		var cx: float = rect.position.x + rect.size.x * 0.5
 		_text_center(_fit_text(str(def["name"]), 92.0, 12), cx, rect.position.y + 66, 12, GameData.COL_TEXT)
 		_text_center(GameData.stars_text(meta.get_stars(card_id)), cx, rect.position.y + 80, 10, GameData.COL_GOLD)
-		_text_center("%d 金" % int(def["cost"]), cx, rect.position.y + 94, 11, GameData.COL_GOLD)
+		_text_center("%d 資" % int(def["cost"]), cx, rect.position.y + 94, 11, GameData.COL_GOLD)
 		var tag_txt: String = "支援塔"
 		var tag_col: Color = GameData.COL_MUTED
 		if anti_air:
@@ -3241,9 +3745,9 @@ func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool,
 		var tx: float = rect.position.x + 64.0
 		_text(_fit_text(str(GameData.MONSTERS[card_id]["name"]), 70.0, 13), tx, rect.position.y + 28, 13, GameData.COL_TEXT)
 		_text(GameData.stars_text(meta.get_stars(card_id)), tx, rect.position.y + 46, 11, GameData.COL_GOLD)
-		_text("%d 金" % GameData.monster_total_cost(card_id), tx, rect.position.y + 64, 12, GameData.COL_GOLD)
+		_text("%d 資" % GameData.monster_total_cost(card_id), tx, rect.position.y + 64, 12, GameData.COL_GOLD)
 		_text("收入 +%d" % int(GameData.MONSTERS[card_id].get("income_gain", 0)), tx, rect.position.y + 78, 10, GameData.COL_GOOD)
-		_text("%d 金 ×%d" % [GameData.monster_unit_cost(card_id), cnt], tx, rect.position.y + 94, 10, GameData.COL_MUTED)
+		_text("%d 資 ×%d" % [GameData.monster_unit_cost(card_id), cnt], tx, rect.position.y + 94, 10, GameData.COL_MUTED)
 		_text("%s階" % GameData.tier_name(tier), rect.position.x + 8, rect.position.y + 116, 10, tcol)
 		if GameData.is_flying(card_id):
 			_text_right("飛行", rect.position.x + rect.size.x - 8, rect.position.y + 116, 10, Color("#7dd3fc"))
@@ -3271,7 +3775,7 @@ func _draw_deck_slot(rect: Rect2, kind: String, card_id: String, key_label: Stri
 	_text_center_in(key_label, kc, kc.position.y + 15, 11, GameData.COL_GOLD)
 	_text(_fit_text(str(def["name"]), 116.0, 12), rect.position.x + 30, rect.position.y + 19, 12, GameData.COL_TEXT)
 	_text(GameData.stars_text(meta.get_stars(card_id)), rect.position.x + 150, rect.position.y + 19, 10, GameData.COL_GOLD)
-	var cost_txt: String = "%d 金" % (int(def["cost"]) if kind == "tower" else GameData.monster_total_cost(card_id))
+	var cost_txt: String = "%d 資" % (int(def["cost"]) if kind == "tower" else GameData.monster_total_cost(card_id))
 	_text_right(cost_txt, rect.position.x + rect.size.x - 8, rect.position.y + 19, 11, GameData.COL_MUTED)
 
 
@@ -3293,7 +3797,7 @@ func _draw_deck() -> void:
 	_text("塔卡標記：", lx, ly, 11, GameData.COL_MUTED)
 	_text("右上「空」＝可對空（打得到飛行怪）", lx, ly + 18.0, 11, Color("#7dd3fc"))
 	_text("右上「地」＝只打地面（打唔到飛行怪）；無標記＝支援塔", lx, ly + 34.0, 11, Color("#f6a04d"))
-	_text("怪獸卡：×N 係一次派出隻數，卡上金價＝總價（單隻 × N）", lx, ly + 54.0, 11, GameData.COL_MUTED)
+	_text("怪獸卡：×N 係一次派出隻數，卡上資金價＝總價（單隻 × N）", lx, ly + 54.0, 11, GameData.COL_MUTED)
 	_text("每種怪獸每次派出只結算一次收入；星級同收藏同步", lx, ly + 70.0, 11, GameData.COL_MUTED)
 	_text("五階：木・銅・銀・金・鑽（邊框顏色），鑽階最貴最強", lx, ly + 86.0, 11, GameData.COL_MUTED)
 	var panel := Rect2(460, 148, 276, 558)
@@ -3311,7 +3815,7 @@ func _draw_deck() -> void:
 	_text_center_in("塔 %d／6　·　怪獸 %d／6" % [deck_towers.size(), deck_monsters.size()], panel, 606, 15, count_col)
 	_text_center_in("點左邊卡牌加入／移除；點已選列都可以移除", panel, 630, 11, GameData.COL_MUTED)
 	_text_center_in("星級同收藏同步：星越高，局內數值同最高等級越高", panel, 650, 11, GameData.COL_MUTED)
-	_text_center_in("怪獸卡總價＝單隻金價 × 隻數", panel, 670, 11, GameData.COL_MUTED)
+	_text_center_in("怪獸卡總價＝單隻資金價 × 隻數", panel, 670, 11, GameData.COL_MUTED)
 	_button(_deck_confirm_rect(), "開始對戰（Enter）", Color("#2f7d4f"), ready, 17)
 	_button(_deck_back_rect(), "返回（Esc）", Color("#3a4358"), true, 14)
 	_draw_deck_preset_dock()
@@ -3629,7 +4133,7 @@ func _monster_card_panel_lines(cid: String, lv: int, star: int, inner_w: float) 
 	var total: int = GameData.monster_total_cost(cid)
 	var lines: Array = []
 	lines.append({"t": "%s · %s階 · Lv.%d · %s" % [str(def.get("name", cid)), GameData.tier_name(tier_id), lv, GameData.stars_text(star)], "c": tcol.lightened(0.32), "sz": 13, "gap": 3.0})
-	lines.append({"t": "每次派出：%d 隻 × %d 金 ＝ %d 金 · 收入 +%d" % [cnt, unit, total, int(def.get("income_gain", 0))], "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
+	lines.append({"t": "每次派出：%d 隻 × %d 資 ＝ %d 資 · 收入 +%d" % [cnt, unit, total, int(def.get("income_gain", 0))], "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
 	var hp: float = GameData.monster_max_hp_of(human, cid, lv) if human != null else float(def.get("hp", 0.0))
 	lines.append({"t": "每隻 HP %d · 護甲 %s · 速度 %s 格／s" % [int(ceil(hp)), _fmt_num(GameData.monster_armor_of(cid, lv)), _fmt_num(GameData.monster_speed_of(cid, lv))], "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
 	lines.append({"t": "擊殺賞金 %d · 漏怪 −%d 生命" % [int(def.get("bounty", 0)), int(def.get("leak_damage", 0))], "c": GameData.COL_GOLD, "sz": 11, "gap": 4.0})
@@ -3651,7 +4155,7 @@ func _monster_card_panel_lines(cid: String, lv: int, star: int, inner_w: float) 
 			lines.append({"t": str(wl), "c": l5_col, "sz": 10, "gap": 1.0})
 	if lv < max_lv:
 		var up_cost: int = GameData.monster_upgrade_cost(cid, lv + 1)
-		lines.append({"t": "撳卡牌「＋」升級：Lv.%d → Lv.%d（%d 金）" % [lv, lv + 1, up_cost], "c": GameData.COL_TEXT, "sz": 10, "gap": 1.0})
+		lines.append({"t": "撳卡牌「＋」升級：Lv.%d → Lv.%d（%d 資）" % [lv, lv + 1, up_cost], "c": GameData.COL_TEXT, "sz": 10, "gap": 1.0})
 	else:
 		lines.append({"t": "已達最高等級 Lv.%d" % lv, "c": GameData.COL_MUTED, "sz": 10, "gap": 1.0})
 	return lines
@@ -3777,7 +4281,7 @@ func _draw_faction_tab(i: int) -> void:
 		sub = "已淘汰"
 		sub_col = GameData.COL_BAD
 	elif i == HUMAN_INDEX:
-		sub = "HP %d · 金 %d" % [int(ceil(p.hp)), int(p.gold)]
+		sub = "HP %d · 資 %d" % [int(ceil(p.hp)), int(p.gold)]
 	else:
 		var diff_lab: String = str(GameData.DIFFICULTY_LABELS.get(str(p.difficulty), ""))
 		sub = "%s · HP %d" % [diff_lab, int(ceil(p.hp))]
@@ -3796,7 +4300,7 @@ func _draw_resources() -> void:
 	draw_line(Vector2(544, 7), Vector2(544, 37), GameData.COL_BORDER, 1.0)
 	draw_circle(Vector2(556, 22), 7.0, Color("#8a6a25"))
 	draw_circle(Vector2(556, 22), 5.5, GameData.COL_GOLD)
-	_text("金 %d" % int(p.gold), 568, 28, 17, GameData.COL_GOLD)
+	_text("資 %d" % int(p.gold), 568, 28, 17, GameData.COL_GOLD)
 	var interval: float = sim.next_income_interval()
 	_text("收入 +%d／%ds" % [int(sim.income_per_tick(p)), int(interval)], 652, 27, 12, GameData.COL_GOOD)
 	if bool(sim.state.fast_income):
@@ -3977,7 +4481,7 @@ func _draw_tower_cards() -> void:
 		var cx: float = rect.position.x + rect.size.x * 0.5
 		_text_center(_fit_text(str(def.get("name", "")), 50.0, 10), cx, rect.position.y + 75, 10, GameData.COL_TEXT if afford else GameData.COL_MUTED)
 		_text_center(GameData.stars_text(star), cx, rect.position.y + 88, 9, GameData.COL_GOLD)
-		_text_center("%d 金" % cost, cx, rect.position.y + 104, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
+		_text_center("%d 資" % cost, cx, rect.position.y + 104, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
 
 
 func _draw_monster_cards() -> void:
@@ -4022,7 +4526,7 @@ func _draw_monster_cards() -> void:
 			draw_rect(lock_band, Color(GameData.COL_WARN, 0.7), false, 1.0)
 			_text_center("未解鎖", cx, rect.position.y + 48, 11, GameData.COL_WARN)
 			_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, GameData.COL_TEXT)
-		_text_center("%d 金" % total, cx, rect.position.y + 82, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
+		_text_center("%d 資" % total, cx, rect.position.y + 82, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
 		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 94, 9, GameData.COL_GOOD if not locked else GameData.COL_MUTED)
 		var max_lv: int = GameData.player_max_level(p, "monster", mtype)
 		var plus: Rect2 = _monster_plus_rect(i)
@@ -4063,9 +4567,19 @@ func _draw_tutorial() -> void:
 # 收藏
 # ---------------------------------------------------------------------------
 func _draw_collection() -> void:
-	draw_rect(Rect2(0, 0, 1600, 900), GameData.COL_BG)
+	var theme_id: String = meta.equipped_cosmetic("theme")
+	if theme_id == "theme_night":
+		draw_rect(Rect2(0, 0, 1600, 900), Color("#10132a"))
+		draw_rect(Rect2(0, 0, 1600, 160), Color("#1a1f44"))
+	elif theme_id == "theme_dawn":
+		draw_rect(Rect2(0, 0, 1600, 900), Color("#2a1f1a"))
+		draw_rect(Rect2(0, 0, 1600, 160), Color("#4a2f1e"))
+	else:
+		draw_rect(Rect2(0, 0, 1600, 900), GameData.COL_BG)
 	_draw_motes()
 	_text("卡牌收藏", 68, 46, 28, GameData.COL_GOLD)
+	_draw_silver_chip(_collection_silver_chip_rect())
+	_draw_gem_chip(_collection_gem_chip_rect())
 	# 寶箱 chip（唔可點）
 	var chest_chip: Rect2 = _collection_chest_chip_rect()
 	_panel(chest_chip, GameData.COL_PANEL_LIGHT, GameData.COL_BORDER, 1.0)
@@ -4099,7 +4613,11 @@ func _draw_collection() -> void:
 	_draw_quick_chip(_collection_unlockable_rect(), "◆ 可解鎖 %d" % unlockable_n, collection_filter == UNLOCKABLE_FILTER, unlockable_n > 0, COL_UNLOCK)
 	_draw_quick_chip(_collection_ready_rect(), "★ 可升星 %d" % ready_n, collection_filter == READY_FILTER, ready_n > 0, GameData.COL_GOLD)
 	var ids: Array = _collection_filtered_ids()
-	_text("顯示 %d／32 張 · 已解鎖 %d · 可解鎖 %d · 可升星 %d · 5★ %d" % [ids.size(), int(counts["unlocked"]), unlockable_n, ready_n, int(counts["max"])], 68, 136, 12, Color("#a9b6cf"))
+	var silver_short_n: int = int(counts.get("silver_short", 0))
+	var sum_line: String = "顯示 %d／32 張 · 已解鎖 %d · 可解鎖 %d · 可升星 %d · 5★ %d" % [ids.size(), int(counts["unlocked"]), unlockable_n, ready_n, int(counts["max"])]
+	if silver_short_n > 0:
+		sum_line += " · 銀幣差 %d" % silver_short_n
+	_text(sum_line, 68, 136, 12, Color("#a9b6cf"))
 	_draw_universal_row(1532, 136)
 	for i in range(ids.size()):
 		var cid: String = str(ids[i])
@@ -4109,6 +4627,37 @@ func _draw_collection() -> void:
 	elif ids.size() <= 4:
 		_draw_collection_summary(ids.size())
 	_draw_collection_dock()
+
+
+func _draw_silver_icon(center: Vector2, r: float) -> void:
+	draw_circle(center, r, Color("#c7d2e0"))
+	draw_arc(center, r, 0.0, TAU, 20, Color("#8a97b3"), 1.4)
+
+
+func _draw_gem_icon(center: Vector2, r: float) -> void:
+	var pts := PackedVector2Array([
+		center + Vector2(0.0, -r), center + Vector2(r * 0.78, 0.0),
+		center + Vector2(0.0, r), center + Vector2(-r * 0.78, 0.0),
+	])
+	draw_colored_polygon(pts, Color("#8be9fd"))
+	var hi := PackedVector2Array([
+		center + Vector2(0.0, -r), center + Vector2(r * 0.78, 0.0), center + Vector2(0.0, 0.0),
+	])
+	draw_colored_polygon(hi, Color("#d4f8ff"))
+
+
+func _draw_silver_chip(rect: Rect2) -> void:
+	_panel(rect, GameData.COL_PANEL_LIGHT, GameData.COL_BORDER, 1.0)
+	var cy: float = rect.position.y + rect.size.y * 0.5
+	_draw_silver_icon(Vector2(rect.position.x + 18.0, cy), 5.0)
+	_text_right(_fmt_thousands(meta.get_silver()), rect.position.x + rect.size.x - 12.0, cy + 5.0, 14, GameData.COL_TEXT)
+
+
+func _draw_gem_chip(rect: Rect2) -> void:
+	_panel(rect, GameData.COL_PANEL_LIGHT, GameData.COL_BORDER, 1.0)
+	var cy: float = rect.position.y + rect.size.y * 0.5
+	_draw_gem_icon(Vector2(rect.position.x + 18.0, cy), 5.0)
+	_text_right(str(meta.get_gems()), rect.position.x + rect.size.x - 12.0, cy + 5.0, 14, GameData.COL_TEXT)
 
 
 func _draw_chest_glyph(rect: Rect2) -> void:
@@ -4184,12 +4733,16 @@ func _draw_card_action_btn(rect: Rect2, label: String, state: String, size: int)
 			fill = Color("#12261f")
 			border = Color("#2f7d4f")
 			text_col = Color("#7ee787")
+		"silver_short":
+			fill = Color("#1a2438")
+			border = Color("#3a4f78")
+			text_col = Color("#a9b6cf")
 		_:
 			pass
 	draw_rect(rect, fill)
 	draw_rect(rect, border, false, 1.0)
 	var baseline: float = rect.position.y + rect.size.y * 0.5 + float(size) * 0.36
-	_text_center_in(label, rect, baseline, size, text_col)
+	_text_center_in(_fit_text(label, rect.size.x - 12.0, size), rect, baseline, size, text_col)
 
 
 func _collection_is_new(card_id: String) -> bool:
@@ -4212,7 +4765,8 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 	var pressed: bool = hovered and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 	var selected: bool = collection_selected == card_id
 	var is_new: bool = _collection_is_new(card_id)
-	var locked: bool = state == "locked"
+	var unlocked_now: bool = meta.is_unlocked(card_id)
+	var locked: bool = state == "locked" or (state == "silver_short" and not unlocked_now)
 	var lifted: bool = hovered and not locked
 	var drawn: Rect2 = Rect2(rect.position + Vector2(0, -2), rect.size) if lifted else rect
 	var dx: float = drawn.position.x
@@ -4233,8 +4787,11 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 	var border_w: float = 1.0
 	if locked and hovered:
 		border = Color("#3a4f78")
-	if is_new and state != "ready" and state != "unlockable" and not selected:
+	if is_new and state != "ready" and state != "unlockable" and state != "silver_short" and not selected:
 		border = COL_UNLOCK
+		border_w = 1.5
+	if state == "silver_short":
+		border = Color("#4a6490") if hovered else Color("#3a4f78")
 		border_w = 1.5
 	if state == "unlockable":
 		border = COL_UNLOCK_BORDER_HOVER if hovered else COL_UNLOCK
@@ -4288,7 +4845,7 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 			tag_txt = "可對空"
 		elif float(def.get("damage", 0.0)) > 0.0 or bool(def.get("ground_only", false)):
 			tag_txt = "只打地面"
-		sub_txt = "%d 金 · %s" % [int(def["cost"]), tag_txt]
+		sub_txt = "%d 資 · %s" % [int(def["cost"]), tag_txt]
 	else:
 		sub_txt = "%s階 · 收入 +%d" % [GameData.tier_name(GameData.monster_tier(card_id)), int(def.get("income_gain", 0))]
 		if not locked:
@@ -4330,9 +4887,9 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 			prog_right_col = COL_UNLOCK
 			pct = 1.0
 			bar_col = COL_UNLOCK
-			btn_label = "解鎖（%d 碎片）" % u_cost2
+			btn_label = "解鎖（%d 片·%s 銀幣）" % [u_cost2, _fmt_thousands(GameData.silver_unlock_cost(card_id))]
 			btn_state = "unlockable"
-			btn_size = 13
+			btn_size = 12
 		"ready":
 			var c_cost: int = GameData.star_shard_cost(card_id, stars + 1)
 			var univ: int = meta.get_universal(tier_id)
@@ -4343,9 +4900,28 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 			pct = clampf(float(shards + univ) / float(maxi(1, c_cost)), 0.0, 1.0)
 			bar_col = GameData.COL_GOLD
 			mixed_from = clampf(float(shards) / float(maxi(1, c_cost)), 0.0, 1.0)
-			btn_label = "升星（%d 碎片）" % c_cost
+			btn_label = "升星（%d 片·%s 銀幣）" % [c_cost, _fmt_thousands(GameData.silver_star_cost(card_id))]
 			btn_state = "ready"
-			btn_size = 13
+			btn_size = 12
+		"silver_short":
+			var short_s: int = int(meta.can_unlock(card_id).get("short", 0)) if not unlocked_now else int(meta.can_star_up(card_id).get("short", 0))
+			if not unlocked_now:
+				var u_cost3: int = GameData.card_unlock_cost(card_id)
+				prog_left = "碎片 %d／%d" % [shards, u_cost3]
+				prog_left_col = COL_UNLOCK
+				bar_col = Color(COL_UNLOCK, 0.35)
+				btn_size = 12
+			else:
+				var c_cost3: int = GameData.star_shard_cost(card_id, stars + 1)
+				prog_left = "碎片 %d／%d" % [shards, c_cost3]
+				prog_left_col = GameData.COL_GOLD
+				bar_col = Color(GameData.COL_GOLD, 0.35)
+				btn_size = 12
+			prog_right = "銀幣差 %d" % short_s
+			prog_right_col = GameData.COL_BAD
+			pct = 1.0
+			btn_label = "銀幣差 %d" % short_s
+			btn_state = "silver_short"
 		"max":
 			prog_left = "5★ 滿星"
 			prog_left_col = Color("#a9b6cf")
@@ -4472,14 +5048,34 @@ func _draw_collection_dock() -> void:
 	if collection_reveal.is_empty():
 		draw_rect(Rect2(84.0, 804.0, 4.0, 64.0), Color("#4c8fd6"))
 		_text("點樣解鎖同升星？", 100.0, 819.0, 14, GameData.COL_GOLD)
-		var l1: String = "完成對戰送寶箱 ×1；每箱抽 3 份碎片。未解鎖卡儲夠原始碎片解鎖；已解鎖卡儲夠可升星（最高 5★）。"
-		var l2: String = "5★ 後重複碎片 1:1 轉同階萬能碎片（只可補升星）；解鎖同升星都會開確認小窗。"
+		var l1: String = "完成對戰送寶箱 ×1（每箱 +20 銀幣）；每箱抽 3 份碎片。解鎖同升星都要碎片＋銀幣；銀幣可由聯賽名次、任務、寶箱賺。"
+		var l2: String = "5★ 後重複碎片 1:1 轉同階萬能碎片；寶石可補購碎片、買寶箱、買銀幣或裝飾（商店 B）。"
 		_text(_fit_text(l1, 1280.0, 13), 100.0, 842.0, 13, Color("#cfd8ea"))
 		_text(_fit_text(l2, 1280.0, 12), 100.0, 864.0, 12, Color("#8a97b3"))
 		_button(_collection_rules_rect(), "規則／機率", Color("#2d4a7a"), true, 13)
 		return
 	draw_rect(Rect2(84.0, 802.0, 4.0, 68.0), GameData.COL_GOLD)
-	_text("最新開箱 ×%d · 碎片 +%d" % [collection_reveal.size(), collection_reveal.size()], 100.0, 813.0, 12, GameData.COL_GOLD)
+	var gem_total: int = 0
+	var shard_total: int = 0
+	var univ_total: int = 0
+	for it in collection_reveal:
+		var d_it: Dictionary = it
+		match str(d_it.get("kind", "shard")):
+			"gem":
+				gem_total += int(d_it.get("amount", 0))
+			"universal":
+				univ_total += int(d_it.get("amount", 1))
+			_:
+				shard_total += int(d_it.get("amount", 1))
+	var rev_title: String = "最新開箱 ×%d" % collection_reveal.size()
+	if gem_total > 0:
+		rev_title += " · 寶石 +%d" % gem_total
+	if shard_total > 0:
+		rev_title += " · 碎片 +%d" % shard_total
+	if univ_total > 0:
+		rev_title += " · 萬能 +%d" % univ_total
+	rev_title += " · 銀幣 +%d" % GameData.SILVER_OPEN_CHEST
+	_text(rev_title, 100.0, 813.0, 12, GameData.COL_GOLD)
 	var cr: Rect2 = _collection_reveal_clear_rect()
 	var chov: bool = cr.has_point(hover_pos)
 	var cprs: bool = chov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -4495,6 +5091,15 @@ func _draw_collection_dock() -> void:
 func _draw_collection_reveal_tile(j: int, item: Dictionary) -> void:
 	var rect: Rect2 = _collection_reveal_tile_rect(j)
 	var cid: String = str(item.get("card_id", ""))
+	if str(item.get("kind", "")) == "gem":
+		var hov_g: bool = rect.has_point(hover_pos)
+		draw_rect(rect, Color("#26375a") if hov_g else GameData.COL_PANEL_LIGHT)
+		draw_rect(rect, Color("#8be9fd"), false, 1.0)
+		draw_rect(Rect2(rect.position.x + 2.0, rect.position.y + 1.0, rect.size.x - 4.0, 3.0), Color("#8be9fd"))
+		_draw_gem_icon(Vector2(rect.position.x + 28.0, rect.position.y + 27.0), 16.0)
+		_text("＋寶石 ×%d" % int(item.get("amount", 0)), rect.position.x + 56.0, rect.position.y + 21.0, 14, Color("#d4f8ff"))
+		_text(_fit_text("全卡已滿 5★ · 而家 %d 寶石" % int(item.get("after_gems", meta.get_gems())), 399.0, 11), rect.position.x + 56.0, rect.position.y + 40.0, 11, Color("#8be9fd"))
+		return
 	if not GameData.TOWERS.has(cid) and not GameData.MONSTERS.has(cid):
 		return
 	var kind: String = _card_kind(cid)
@@ -4569,15 +5174,15 @@ func _card_detail_subtitle(card_id: String) -> String:
 			tag = "可對空"
 		elif float(td.get("damage", 0.0)) > 0.0 or bool(td.get("ground_only", false)):
 			tag = "只打地面"
-		return "局內 Lv1 造塔 %d 金 · %s" % [int(td["cost"]), tag]
+		return "局內 Lv1 造塔 %d 資 · %s" % [int(td["cost"]), tag]
 	var cnt: int = GameData.monster_count(card_id)
 	var unit: int = GameData.monster_unit_cost(card_id)
 	var total: int = GameData.monster_total_cost(card_id)
 	var md: Dictionary = GameData.MONSTERS[card_id]
 	var income: int = int(md.get("income_gain", 0))
 	if cnt > 1:
-		return "局內 Lv1 放怪 %d 隻 × %d 金（共 %d 金）· 收入 +%d" % [cnt, unit, total, income]
-	return "局內 Lv1 放怪 %d 金 · 收入 +%d" % [total, income]
+		return "局內 Lv1 放怪 %d 隻 × %d 資（共 %d 資）· 收入 +%d" % [cnt, unit, total, income]
+	return "局內 Lv1 放怪 %d 資 · 收入 +%d" % [total, income]
 
 
 func _card_detail_stat_tiles(card_id: String) -> Array:
@@ -4590,7 +5195,7 @@ func _card_detail_stat_tiles(card_id: String) -> Array:
 		var aa: String = "可對空"
 		if not GameData.is_anti_air(card_id):
 			aa = "只打地面" if dmg > 0.0 or bool(td.get("ground_only", false)) else "支援塔"
-		out.append({"label": "局內1級造塔", "value": "%d 金" % int(td["cost"]), "color": GameData.COL_GOLD, "hot": true})
+		out.append({"label": "局內1級造塔", "value": "%d 資" % int(td["cost"]), "color": GameData.COL_GOLD, "hot": true})
 		out.append({"label": "生命", "value": _fmt_num(float(td["hp"])), "color": GameData.COL_TEXT})
 		out.append({"label": "傷害", "value": ("%s ／擊" % _fmt_num(dmg)) if dmg > 0.0 else "—", "color": GameData.COL_TEXT})
 		out.append({"label": "攻擊間隔", "value": ("%s 秒" % _fmt_num(iv)) if iv > 0.0 else "—", "color": GameData.COL_TEXT})
@@ -4598,11 +5203,11 @@ func _card_detail_stat_tiles(card_id: String) -> Array:
 		out.append({"label": "對空", "value": aa, "color": Color("#7dd3fc") if aa == "可對空" else GameData.COL_MUTED})
 	else:
 		var md: Dictionary = GameData.MONSTERS[card_id]
-		out.append({"label": "局內1級放怪", "value": "%d 金" % GameData.monster_total_cost(card_id), "color": GameData.COL_GOLD, "hot": true})
+		out.append({"label": "局內1級放怪", "value": "%d 資" % GameData.monster_total_cost(card_id), "color": GameData.COL_GOLD, "hot": true})
 		out.append({"label": "生命", "value": _fmt_num(float(md["hp"])), "color": GameData.COL_TEXT})
 		out.append({"label": "護甲", "value": _fmt_num(float(md["armor"])), "color": GameData.COL_TEXT})
 		out.append({"label": "移速", "value": "%s 格／s" % _fmt_num(float(md["speed"])), "color": GameData.COL_TEXT})
-		out.append({"label": "擊殺賞金", "value": "%d 金" % int(md["bounty"]), "color": GameData.COL_GOLD})
+		out.append({"label": "擊殺賞金", "value": "%d 資" % int(md["bounty"]), "color": GameData.COL_GOLD})
 		out.append({"label": "漏怪傷害", "value": "−%d" % int(md["leak_damage"]), "color": GameData.COL_WARN})
 	return out
 
@@ -4668,6 +5273,29 @@ func _card_detail_stat_name(card_id: String) -> String:
 	if _card_has_shield(card_id):
 		return "生命與護盾"
 	return "生命"
+
+
+func _draw_card_detail_gem_btn(card_id: String) -> void:
+	var rect: Rect2 = _card_detail_gem_rect()
+	var price: int = GameData.gem_shard_price(card_id)
+	var can: bool = price >= 0 and meta.get_gems() >= price
+	var hov: bool = can and rect.has_point(hover_pos)
+	var prs: bool = hov and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	var fill: Color = Color("#151d2f")
+	var border: Color = Color("#2c3b5e")
+	var text_col: Color = Color("#6b7a96")
+	if can:
+		fill = Color("#2d4a7a") if hov else Color("#1c2942")
+		if prs:
+			fill = Color("#243d66")
+		border = Color("#4c8fd6") if hov else Color("#3a4f78")
+		text_col = Color("#d7e0f2")
+	draw_rect(rect, fill)
+	draw_rect(rect, border, false, 1.0)
+	var label: String = "寶石補 1 片（%d）" % maxi(0, price)
+	var baseline: float = rect.position.y + rect.size.y * 0.5 + 11.0 * 0.36
+	_draw_gem_icon(Vector2(rect.position.x + 14.0, rect.position.y + rect.size.y * 0.5), 5.0)
+	_text(_fit_text(label, rect.size.x - 30.0, 11), rect.position.x + 24.0, baseline, 11, text_col)
 
 
 func _draw_card_detail() -> void:
@@ -4847,18 +5475,25 @@ func _draw_card_detail() -> void:
 		var step: int = int(GameData.tier_def(tier_id).get("star_shards_step", 10))
 		_text(_fit_text("解鎖後 1★；升至 5★ 共需 %d 原始碎片（可補%s萬能）。" % [step * 10, GameData.tier_name(tier_id)], inner_w, 10), inner_x, my + 488.0, 10, Color("#8a97b3"))
 		_text(_fit_text("解鎖後可升星：3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5", inner_w, 10), inner_x, my + 508.0, 10, Color("#8a97b3"))
+		var u_silver: int = GameData.silver_unlock_cost(card_id)
+		var silver_have_u: int = meta.get_silver()
+		var silver_ok_u: bool = silver_have_u >= u_silver
+		_text("解鎖銀幣 %s（你有 %s）" % [_fmt_thousands(u_silver), _fmt_thousands(silver_have_u)], inner_x, my + 528.0, 11, Color("#a9b6cf") if silver_ok_u else GameData.COL_BAD)
+		_draw_card_detail_gem_btn(card_id)
 		# 效果行（muted）
-		_draw_trait_chip(inner_x, my + 537.0, "Lv3", Color("#6b7a96"))
-		_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 537.0, 11, Color("#8a97b3"))
-		_draw_trait_chip(inner_x, my + 555.0, "Lv5", Color("#6b7a96"))
-		_text(_fit_text("（5★ 解鎖）" + t5, inner_w - 32.0, 11), inner_x + 32.0, my + 555.0, 11, Color("#8a97b3"))
+		_draw_trait_chip(inner_x, my + 548.0, "Lv3", Color("#6b7a96"))
+		_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 548.0, 11, Color("#8a97b3"))
+		_draw_trait_chip(inner_x, my + 561.0, "Lv5", Color("#6b7a96"))
+		_text(_fit_text("（5★ 解鎖）" + t5, inner_w - 32.0, 11), inner_x + 32.0, my + 561.0, 11, Color("#8a97b3"))
 		# 解鎖掣
 		var ubtn: Rect2 = _card_detail_unlock_rect()
-		if can_u:
-			_draw_card_action_btn(ubtn, "解鎖（消耗 %d 原始碎片）" % u_cost, "unlockable", 14)
+		if can_u and silver_ok_u:
+			_draw_card_action_btn(ubtn, "解鎖（%d 片＋%s 銀幣）" % [u_cost, _fmt_thousands(u_silver)], "unlockable", 14)
+		elif can_u:
+			_draw_card_action_btn(ubtn, "銀幣差 %d" % maxi(0, u_silver - silver_have_u), "silver_short", 14)
 		else:
-			_draw_card_action_btn(ubtn, "原始碎片不足（仲差 %d）" % (u_cost - shards), "locked", 14)
-		var lhint: String = "←／→ 切換卡牌 · Esc 閂埋　｜　撳「解鎖」開確認小窗；原始碎片集齊先解鎖（唔可以用萬能碎片）"
+			_draw_card_action_btn(ubtn, "仲差 %d 碎片" % (u_cost - shards), "locked", 14)
+		var lhint: String = "←／→ 切換卡牌 · Esc 閂埋　｜　原始碎片＋銀幣解鎖；寶石可補 1 片（商店 B 買寶石）"
 		_text_center(_fit_text(lhint, inner_w, 10), mx + mw * 0.5, my + 612.0, 10, GameData.COL_MUTED)
 		return
 
@@ -4884,7 +5519,8 @@ func _draw_card_detail() -> void:
 
 	var is_max: bool = stars >= GameData.MAX_STARS
 	var C: int = 0 if is_max else GameData.star_shard_cost(card_id, stars + 1)
-	var can_up: bool = (not is_max) and meta.can_star_up(card_id)
+	var star_chk: Dictionary = meta.can_star_up(card_id)
+	var can_up: bool = (not is_max) and bool(star_chk.get("ok", false))
 	var prog_txt: String = ""
 	var prog_col: Color = Color("#a9b6cf")
 	if is_max:
@@ -4944,30 +5580,36 @@ func _draw_card_detail() -> void:
 			bonus_txt += " · 解鎖局內 Lv4"
 		elif ns == 5:
 			bonus_txt += " · 解鎖局內 Lv5"
-	_text(_fit_text(bonus_txt, inner_w, 10), inner_x, my + 518.0, 10, bonus_col)
+	_text(_fit_text(bonus_txt, inner_w, 10), inner_x, my + 515.0, 10, bonus_col)
+
+	var s_silver: int = 0 if is_max else GameData.silver_star_cost(card_id)
+	var silver_have_s: int = meta.get_silver()
+	var silver_ok_s: bool = is_max or silver_have_s >= s_silver
+	if is_max:
+		_text("已滿星 · 唔使再花銀幣", inner_x, my + 528.0, 11, Color("#7ee787"))
+	else:
+		_text("升星銀幣 %s（你有 %s）" % [_fmt_thousands(s_silver), _fmt_thousands(silver_have_s)], inner_x, my + 528.0, 11, Color("#a9b6cf") if silver_ok_s else GameData.COL_BAD)
+	_draw_card_detail_gem_btn(card_id)
 
 	# Lv3／Lv5 效果行
-	_draw_trait_chip(inner_x, my + 537.0, "Lv3", accent)
-	_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 537.0, 11, Color("#cfd8ea"))
+	_draw_trait_chip(inner_x, my + 548.0, "Lv3", accent)
+	_text(_fit_text(t3, inner_w - 32.0, 11), inner_x + 32.0, my + 548.0, 11, Color("#cfd8ea"))
 	var lv5_on: bool = is_max
-	_draw_trait_chip(inner_x, my + 555.0, "Lv5", GameData.COL_GOLD if lv5_on else Color("#6b7a96"))
+	_draw_trait_chip(inner_x, my + 561.0, "Lv5", GameData.COL_GOLD if lv5_on else Color("#6b7a96"))
 	var t5_txt: String = t5 if lv5_on else "（5★ 解鎖）" + t5
-	_text(_fit_text(t5_txt, inner_w - 32.0, 11), inner_x + 32.0, my + 555.0, 11, Color("#7ee787") if lv5_on else Color("#8a97b3"))
+	_text(_fit_text(t5_txt, inner_w - 32.0, 11), inner_x + 32.0, my + 561.0, 11, Color("#7ee787") if lv5_on else Color("#8a97b3"))
 
 	# 升星掣
 	var sbtn: Rect2 = _card_detail_star_rect()
 	if is_max:
 		_draw_card_action_btn(sbtn, "已滿星（最高 5★）", "max", 14)
 	elif can_up:
-		var ulabel: String = ""
-		if shards >= C:
-			ulabel = "升星到 %d★（消耗 %d 碎片）" % [stars + 1, C]
-		else:
-			ulabel = "升星到 %d★（碎片 %d＋萬能 %d）" % [stars + 1, shards, univ]
-		_draw_card_action_btn(sbtn, ulabel, "ready", 14)
+		_draw_card_action_btn(sbtn, "升星（%d 片＋%s 銀幣）" % [C, _fmt_thousands(s_silver)], "ready", 14)
+	elif shards + univ >= C:
+		_draw_card_action_btn(sbtn, "銀幣差 %d" % maxi(0, s_silver - silver_have_s), "silver_short", 14)
 	else:
-		_draw_card_action_btn(sbtn, "碎片不足（仲差 %d）" % maxi(0, C - shards - univ), "locked", 14)
-	var hint: String = "←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　碎片由寶箱抽到（每次對戰送 1 箱）"
+		_draw_card_action_btn(sbtn, "仲差 %d 碎片" % maxi(0, C - shards - univ), "locked", 14)
+	var hint: String = "←／→ 切換卡牌 · U 升星 · Esc 閂埋　｜　碎片由寶箱抽到；寶石可補 1 片"
 	_text_center(_fit_text(hint, inner_w, 10), mx + mw * 0.5, my + 612.0, 10, GameData.COL_MUTED)
 
 
@@ -5063,26 +5705,40 @@ func _draw_unlock_confirm() -> void:
 	_draw_diamond(Vector2(568.0, 536.0), 4.0, tier_col)
 	_text("萬能碎片", 580.0, 540.0, 12, Color("#8a97b3"))
 	_text_right("唔可以用嚟解鎖", 1036.0, 540.0, 11, Color("#8794ad"))
+	# 銀幣 row
+	var u_silver: int = GameData.silver_unlock_cost(card_id)
+	var silver_have: int = meta.get_silver()
+	var silver_after: int = silver_have - u_silver
+	var silver_ok: bool = silver_have >= u_silver
+	_draw_silver_icon(Vector2(568.0, 558.0), 4.5)
+	_text("銀幣", 580.0, 562.0, 12, Color("#cfd8ea"))
+	if silver_ok:
+		_text_right("−%s　剩 %s" % [_fmt_thousands(u_silver), _fmt_thousands(silver_after)], 1036.0, 562.0, 12, GameData.COL_TEXT)
+	else:
+		_text_right("−%s　差 %s" % [_fmt_thousands(u_silver), _fmt_thousands(-silver_after)], 1036.0, 562.0, 12, GameData.COL_BAD)
 	# 摘要行
 	var c2: int = GameData.star_shard_cost(card_id, 2)
 	var sum_txt: String = ""
 	if after == 0:
-		sum_txt = "解鎖後 1★；原始碎片清零。"
+		sum_txt = "解鎖後 1★；碎片清零；銀幣剩 %s。" % _fmt_thousands(maxi(0, silver_after))
 	elif after >= c2:
-		sum_txt = "解鎖後 1★；剩 %d 碎片（已夠升 2★：%d）。" % [after, c2]
+		sum_txt = "解鎖後 1★；剩 %d 碎片（已夠升 2★：%d）；銀幣剩 %s。" % [after, c2, _fmt_thousands(maxi(0, silver_after))]
 	else:
-		sum_txt = "解鎖後 1★；剩 %d 碎片（%d／%d）留作 2★ 進度。" % [after, after, c2]
-	_text(_fit_text(sum_txt, 472.0, 11), 564.0, 562.0, 11, Color("#8a97b3"))
+		sum_txt = "解鎖後 1★；剩 %d 碎片（%d／%d）；銀幣剩 %s。" % [after, after, c2, _fmt_thousands(maxi(0, silver_after))]
+	_text(_fit_text(sum_txt, 472.0, 11), 564.0, 586.0, 11, Color("#8a97b3"))
 	# Lv3 效果（optional）
 	var t3: String = str(GameData.level_effect(card_id, 3).get("text", ""))
 	if t3 != "":
-		_text(_fit_text("Lv3 效果：%s" % t3, 472.0, 10), 564.0, 584.0, 10, GameData.COL_MUTED)
+		_text(_fit_text("Lv3 效果：%s" % t3, 472.0, 10), 564.0, 608.0, 10, GameData.COL_MUTED)
 
 	# 掣
 	_style_button(_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
-	var can_ok: bool = meta.can_unlock(card_id)
+	var unlock_chk: Dictionary = meta.can_unlock(card_id)
+	var can_ok: bool = bool(unlock_chk.get("ok", false))
 	if can_ok:
 		_style_button(_confirm_ok_rect(), "確認解鎖（Enter）", COL_UNLOCK_BG, COL_UNLOCK, COL_UNLOCK_TEXT, COL_UNLOCK_HOVER, COL_UNLOCK_PRESSED, true, 14)
+	elif str(unlock_chk.get("reason", "")) == "silver":
+		_style_button(_confirm_ok_rect(), "銀幣差 %s" % _fmt_thousands(int(unlock_chk.get("short", 0))), Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
 	else:
 		_style_button(_confirm_ok_rect(), "確認解鎖（Enter）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
 
@@ -5160,31 +5816,47 @@ func _draw_star_confirm() -> void:
 			l_val = "Lv4 → Lv5（新效果）"
 		_text(l_val, 564.0 + _text_w(l_label, 12) + 14.0, lby, 12, COL_CONFIRM_NEW)
 
-	draw_rect(Rect2(564.0, 482.0, 472.0, 1.0), Color("#22304a"))
-	_draw_confirm_section("今次消耗", 502.0, "成本 %d 碎片" % C)
+	draw_rect(Rect2(564.0, 480.0, 472.0, 1.0), Color("#22304a"))
+	_draw_confirm_section("今次消耗", 498.0, "成本 %d 碎片" % C)
 	# 原始碎片
-	draw_rect(Rect2(564.0, 514.0, 8.0, 8.0), tier_col)
-	_text("原始碎片", 580.0, 522.0, 12, Color("#cfd8ea"))
-	_text_right("−%d（剩 %d）" % [use_orig, maxi(0, after_orig)], 1036.0, 522.0, 12, GameData.COL_TEXT)
+	draw_rect(Rect2(564.0, 508.0, 8.0, 8.0), tier_col)
+	_text("原始碎片", 580.0, 516.0, 12, Color("#cfd8ea"))
+	_text_right("−%d（剩 %d）" % [use_orig, maxi(0, after_orig)], 1036.0, 516.0, 12, GameData.COL_TEXT)
 	# 萬能碎片
-	_draw_diamond(Vector2(568.0, 542.0), 4.0, tier_col)
-	_text("萬能碎片（%s）" % GameData.tier_name(tier_id), 580.0, 546.0, 12, Color("#8a97b3"))
+	_draw_diamond(Vector2(568.0, 536.0), 4.0, tier_col)
+	_text("萬能碎片（%s）" % GameData.tier_name(tier_id), 580.0, 540.0, 12, Color("#8a97b3"))
 	if use_univ == 0:
-		_text_right("−0（唔使）", 1036.0, 546.0, 11, Color("#8794ad"))
+		_text_right("−0（唔使）", 1036.0, 540.0, 11, Color("#8794ad"))
 	else:
-		_text_right("−%d（剩 %d）" % [use_univ, maxi(0, after_univ)], 1036.0, 546.0, 12, GameData.COL_TEXT)
-	_text(_fit_text("總共 %d 碎片：原始 %d ＋ %s萬能 %d" % [C, use_orig, GameData.tier_name(tier_id), use_univ], 472.0, 11), 564.0, 568.0, 11, Color("#8a97b3"))
+		_text_right("−%d（剩 %d）" % [use_univ, maxi(0, after_univ)], 1036.0, 540.0, 12, GameData.COL_TEXT)
+	# 銀幣 row
+	var s_silver: int = GameData.silver_star_cost(card_id)
+	var silver_have: int = meta.get_silver()
+	var silver_after: int = silver_have - s_silver
+	var silver_ok: bool = silver_have >= s_silver
+	_draw_silver_icon(Vector2(568.0, 558.0), 4.5)
+	_text("銀幣", 580.0, 562.0, 12, Color("#cfd8ea"))
+	if silver_ok:
+		_text_right("−%s　剩 %s" % [_fmt_thousands(s_silver), _fmt_thousands(silver_after)], 1036.0, 562.0, 12, GameData.COL_TEXT)
+	else:
+		_text_right("−%s　差 %s" % [_fmt_thousands(s_silver), _fmt_thousands(-silver_after)], 1036.0, 562.0, 12, GameData.COL_BAD)
+	# after-line
+	var after_txt: String = "升到 %d★；原始剩 %d、萬能剩 %d；銀幣剩 %s。" % [ns, maxi(0, after_orig), maxi(0, after_univ), _fmt_thousands(maxi(0, silver_after))]
+	_text(_fit_text(after_txt, 472.0, 11), 564.0, 586.0, 11, Color("#8a97b3"))
 	# 5★ 提示
 	if ns == 5:
 		var t5: String = str(GameData.level_effect(card_id, 5).get("text", ""))
-		var htxt: String = "5★ 新效果：%s" % t5
+		var htxt: String = "Lv5 效果：%s" % t5
 		if after_orig > 0:
-			htxt += "（升級後重複碎片轉%s萬能）" % GameData.tier_name(tier_id)
-		_text(_fit_text(htxt, 472.0, 10), 564.0, 586.0, 10, Color("#8a97b3"))
+			htxt += "（重複碎片轉%s萬能）" % GameData.tier_name(tier_id)
+		_text(_fit_text(htxt, 472.0, 10), 564.0, 608.0, 10, GameData.COL_MUTED)
 
+	var can_ok: bool = can_pay and silver_ok
 	_style_button(_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
-	if can_pay:
+	if can_ok:
 		_style_button(_confirm_ok_rect(), "確認升星（Enter）", COL_CONFIRM_OK_BG, COL_CONFIRM_OK_BORDER, COL_CONFIRM_OK_TEXT, COL_CONFIRM_OK_HOVER, COL_CONFIRM_OK_PRESSED, true, 14)
+	elif can_pay and not silver_ok:
+		_style_button(_confirm_ok_rect(), "銀幣差 %s" % _fmt_thousands(s_silver - silver_have), Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
 	else:
 		_style_button(_confirm_ok_rect(), "確認升星（Enter）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
 
@@ -5202,12 +5874,14 @@ func _draw_collection_rules() -> void:
 	_button(_rules_close_rect(), "×", Color("#3a4358"), true, 16)
 
 	var sections: Array = [
-		["開箱", ["完成對戰送寶箱 ×1；每箱抽 3 份碎片（每抽 +1）。卡池永遠係全部 32 張卡（未解鎖、已解鎖、5★ 都會抽到）。"]],
+		["開箱", ["完成對戰送寶箱 ×1；每箱抽 3 份碎片（每抽 +1）＋銀幣 20（全 5★ 時每抽 +5 寶石）。卡池永遠係全部 32 張卡（未解鎖、已解鎖、5★ 都會抽到）。"]],
 		["權重", ["塔 25；怪獸：木 45／銅 27／銀 16／金 9／鑽 3。", "每階 4 張，所以全池總權重 = 700；抽到咩卡影響你有幾快儲夠該卡碎片。", "塔五階：木 arrow｜銅 frost、watcher、venom、flame｜銀 cannon、tesla、armorBreaker｜金 sniper、vault、twin｜鑽 amplifier"]],
-		["解鎖", ["新卡預設未解鎖，只用該卡原始碎片解鎖（唔可以用萬能碎片）。", "解鎖成本按卡嘅階：木／銅 5、銀 4、金 3、鑽 2（塔按自己階）。", "儲夠可以喺收藏撳「解鎖」開確認小窗；確認先扣碎片，解鎖後 1★，多出碎片照保留。"]],
-		["升星", ["已解鎖卡用原始碎片升星，最高 5★。原始唔夠可以用同階萬能碎片補（先扣原始、後扣萬能）。每次升星都要確認。", "成本：木／銅 10／20／30／40；銀 8／16／24／32；金 6／12／18／24；鑽 4／8／12／16（2★／3★／4★／5★；塔按自己階）。"]],
-		["萬能碎片", ["5★ 後再抽到該卡碎片，1:1 轉為同階萬能碎片；升到 5★ 時剩餘原始碎片亦 1:1 轉化。萬能碎片只可補升星、唔可以解鎖、唔可以跨階用（例：木萬能只升木卡、鑽萬能只升鑽卡）。塔卡按自己階（例：箭塔 → 木；增幅塔 → 鑽）。"]],
-		["升星同局內等級", ["數值倍率：1★ ×1.00、2★ ×1.15、3★ ×1.30、4★ ×1.45、5★ ×1.60（塔：傷害與生命；怪獸：生命與護盾）。局內最高 Lv：1–2★ Lv3、3–4★ Lv4、5★ Lv5。Lv3 同 Lv5 各有特殊效果，Lv4 只加數值；局內升級費 Lv5：塔 ×4.2、怪 ×3.9。效果字句喺詳情同局內提示睇。"]],
+		["解鎖", ["新卡預設未解鎖，只用該卡原始碎片解鎖（唔可以用萬能碎片）。", "解鎖成本按卡嘅階：碎片 木／銅 5、銀 4、金 3、鑽 2（塔按自己階）；另收銀幣 木 150／銅 200／銀 300／金 450／鑽 600。", "儲夠可以喺收藏撳「解鎖」開確認小窗；確認先扣碎片＋銀幣，解鎖後 1★，多出碎片照保留。"]],
+		["升星", ["已解鎖卡用原始碎片升星，最高 5★。原始唔夠可以用同階萬能碎片補（先扣原始、後扣萬能）。每次升星都要確認。", "碎片成本：木／銅 10／20／30／40；銀 8／16／24／32；金 6／12／18／24；鑽 4／8／12／16（2★／3★／4★／5★）。銀幣成本：木 300／銅 360／銀 440／金 540／鑽 660。"]],
+		["萬能碎片", ["5★ 後再抽到該卡碎片，1:1 轉為同階萬能碎片；升到 5★ 時剩餘原始碎片亦 1:1 轉化。萬能碎片只可補升星、唔可以解鎖、唔可以跨階用。塔卡按自己階（例：箭塔 → 木；增幅塔 → 鑽）。"]],
+		["銀幣同寶石", ["銀幣：對戰名次 150／100／60／40、每箱 +20、每日／每週任務、賽季獎勵、聯賽前 10%、商店兌換；用嚟解鎖、升星、買稱號。", "寶石：任務、賽季獎勵、聯賽前 10%、全 5★ 寶箱轉化；用嚟寶石補 1 片（木 20／銅 25／銀 40／金 70／鑽 120）、寶箱 40（3 抽＋銀幣 20）、銀幣包（10 寶石 = 250、50 寶石 = 1,250）、裝飾。"]],
+		["聯賽同任務", ["聯賽（L）：單機 41 人榜（你＋40 幽靈）；5 大段×3 小段；頭 3 場定級；每日遞減、連勝加成、墊底保護、護段；每月 1 號本地 00:00 結算，派銀幣／寶石／寶箱／稱號，聯賽分軟重置 ×0.4。", "任務（T）：每日 3 個（本地 00:00 重置）、每週 3 個（週一 00:00 重置），領銀幣同寶石；商店（B）用寶石買寶箱、銀幣、裝飾。"]],
+		["升星同局內等級", ["數值倍率：1★ ×1.00、2★ ×1.15、3★ ×1.30、4★ ×1.45、5★ ×1.60（塔：傷害與生命；怪獸：生命與護盾）。局內最高 Lv：1–2★ Lv3、3–4★ Lv4、5★ Lv5。Lv3 同 Lv5 各有特殊效果，Lv4 只加數值。效果字句喺詳情同局內提示睇。"]],
 	]
 	var content_x: float = 490.0
 	var content_w: float = 620.0
@@ -5223,6 +5897,8 @@ func _draw_collection_rules() -> void:
 		[12, 18.0, 15, 24.0, 6.0],
 		[12, 17.0, 14, 22.0, 5.0],
 		[11, 16.0, 14, 21.0, 4.0],
+		[11, 15.0, 13, 19.0, 3.0],
+		[10, 14.0, 13, 18.0, 2.0],
 	]
 	for cfg in configs:
 		var bs: int = int(cfg[0])
@@ -5270,8 +5946,8 @@ func _draw_help_overlay() -> void:
 		var lines: Array = _wrap_text(str(para), 780.0, 13)
 		for ln in lines:
 			_text(str(ln), 410, y, 13, Color("#cfd8ea"))
-			y += 19.0
-		y += 5.0
+			y += 18.0
+		y += 4.0
 	_button(_help_close_rect(), "閂埋（Esc）", Color("#2d4a7a"), true, 15)
 
 
@@ -5345,10 +6021,56 @@ func _draw_result_overlay() -> void:
 			_text_center_at("-", 482, row_rect.position.y + 23.0, 14, GameData.COL_MUTED)
 	if not human_row.is_empty():
 		_text_center_at("你：第 %d 名 · 剩餘生命 %d · 擊殺賞金 +%d" % [int(human_row.get("rank", last_result_rank)), int(human_row.get("hp", 0)), int(human_row.get("killed_bounty", 0))], 800, 492, 15, GameData.COL_TEXT)
-	if last_result_chest > 0:
-		_text_center_at("寶箱 +%d（去「卡牌收藏」開箱）" % last_result_chest, 800, 520, 16, GameData.COL_GOLD)
+	if last_result_silver > 0 and last_result_chest_gems > 0:
+		_text_center_at("銀幣 +%s · 寶箱 +1 → +%d 寶石" % [_fmt_thousands(last_result_silver), last_result_chest_gems], 800, 520, 15, GameData.COL_GOLD)
+	elif last_result_silver > 0 and last_result_chest > 0:
+		_text_center_at("銀幣 +%s · 寶箱 +1（去「卡牌收藏」開箱）" % _fmt_thousands(last_result_silver), 800, 520, 15, GameData.COL_GOLD)
+	elif last_result_silver > 0:
+		_text_center_at("銀幣 +%s" % _fmt_thousands(last_result_silver), 800, 520, 15, GameData.COL_GOLD)
 	else:
-		_text_center_at("今場寶箱已經發放", 800, 520, 14, GameData.COL_MUTED)
+		_text_center_at("今場獎勵已經發放", 800, 520, 14, GameData.COL_MUTED)
+	# 聯賽行（y568）
+	var div_after_name: String = str(last_result_division_after.get("name", ""))
+	var league_main: String = ""
+	var league_col: Color = GameData.COL_MUTED
+	var league_suffix: String = ""
+	var league_suffix_col: Color = GameData.COL_MUTED
+	if last_result_placing and last_result_placement_completed:
+		league_main = "定級完成：%s（%s 分）" % [div_after_name, _fmt_thousands(last_result_after)]
+		league_col = GameData.COL_GOOD
+	elif last_result_placing:
+		var done_n: int = clampi(GameData.LEAGUE_PLACEMENT_MATCHES - last_result_placement_left, 0, GameData.LEAGUE_PLACEMENT_MATCHES)
+		league_main = "定級賽 %d／%d · 聯賽分 %s → %s" % [done_n, GameData.LEAGUE_PLACEMENT_MATCHES, _signed_delta(last_result_delta), _fmt_thousands(last_result_after)]
+		league_col = GameData.COL_GOLD if last_result_delta > 0 else GameData.COL_MUTED
+	elif last_result_bottom_protected:
+		league_main = "聯賽分 ±0（墊底保護）→ %s（%s）" % [_fmt_thousands(last_result_after), div_after_name]
+		league_col = GameData.COL_MUTED
+	else:
+		league_main = "聯賽分 %s → %s（%s）" % [_signed_delta(last_result_delta), _fmt_thousands(last_result_after), div_after_name]
+		if last_result_streak_bonus > 0 and last_result_delta > 0:
+			league_main = "聯賽分 %s（連勝 +%d）→ %s（%s）" % [_signed_delta(last_result_delta), last_result_streak_bonus, _fmt_thousands(last_result_after), div_after_name]
+		if last_result_delta > 0:
+			league_col = GameData.COL_GOLD
+		elif last_result_delta < 0:
+			league_col = GameData.COL_BAD
+		else:
+			league_col = GameData.COL_MUTED
+		if last_result_promoted:
+			league_suffix += " · 升上 %s" % div_after_name
+			league_suffix_col = GameData.COL_GOOD
+		elif last_result_demoted:
+			league_suffix += " · 跌到 %s" % div_after_name
+			league_suffix_col = GameData.COL_BAD
+		if last_result_clamped:
+			league_main += "（最低 0 分）"
+		if last_result_shield_protected:
+			league_suffix += " · 護段生效"
+	if league_main != "":
+		var lw: float = _text_w(league_main, 14) + (_text_w(league_suffix, 14) if league_suffix != "" else 0.0)
+		var lx: float = 800.0 - lw * 0.5
+		_text(league_main, lx, 568.0, 14, league_col)
+		if league_suffix != "":
+			_text(league_suffix, lx + _text_w(league_main, 14), 568.0, 14, league_suffix_col)
 	if _result_watch_available():
 		_text_center_at("你已被淘汰，可以留低觀戰到最後。", 800, 548, 13, GameData.COL_MUTED)
 	elif sim != null and sim.state.winner != null and str(sim.state.winner) != "":
@@ -5357,3 +6079,468 @@ func _draw_result_overlay() -> void:
 	if _result_watch_available():
 		_button(_result_watch_rect(), "觀戰", Color("#2d4a7a"), true, 17)
 	_button(_result_menu_rect(), "主選單", Color("#5a2f3a"), true, 17)
+
+
+# ---------------------------------------------------------------------------
+# 聯賽／賽季結算／商店／寶石確認／任務／中途離開確認
+# ---------------------------------------------------------------------------
+func _draw_balance_line(right_x: float, baseline_y: float, size: int = 15) -> void:
+	var rx: float = right_x
+	var gs: String = _fmt_thousands(meta.get_gems())
+	_text_right(gs, rx, baseline_y, size, GameData.COL_TEXT)
+	var gw: float = _text_w(gs, size)
+	_draw_gem_icon(Vector2(rx - gw - 10.0, baseline_y - 5.0), 5.0)
+	var gl: String = "寶石"
+	var gl_w: float = _text_w(gl, size - 2)
+	_text_right(gl, rx - gw - 20.0, baseline_y, size - 2, GameData.COL_MUTED)
+	var sep_x: float = rx - gw - 20.0 - gl_w - 9.0
+	_text_right("·", sep_x, baseline_y, size, GameData.COL_MUTED)
+	var ss: String = _fmt_thousands(meta.get_silver())
+	var sx: float = sep_x - 12.0
+	_text_right(ss, sx, baseline_y, size, GameData.COL_TEXT)
+	var sw: float = _text_w(ss, size)
+	_draw_silver_icon(Vector2(sx - sw - 10.0, baseline_y - 5.0), 5.0)
+	_text_right("銀幣", sx - sw - 20.0, baseline_y, size - 2, GameData.COL_MUTED)
+
+
+func _draw_league() -> void:
+	var season: String = meta.current_season_id()
+	var days_left: int = meta.days_left_in_season()
+	var sub: String = "%s 賽季 · 剩 %d 日 · 本地時間 1 號 00:00 結算" % [season, days_left]
+	if meta.season_clock_back():
+		sub += "（系統日期早過賽季）"
+	_text("聯賽", 68, 46, 28, GameData.COL_GOLD)
+	_text(sub, 68, 74, 13, GameData.COL_MUTED)
+	_button(_league_back_rect(), "返回（Esc）", Color("#3a4358"), true, 15)
+	_button(_league_play_rect(), "開始對戰（Enter）", Color("#2f7d4f"), true, 17)
+	# 左面板：段位、進度、本季數據、獎勵
+	var lp := Rect2(68, 96, 440, 724)
+	var pts: int = int(meta.ranked.get("points", 0))
+	var div: Dictionary = GameData.league_division_for(pts)
+	var dc_v = div.get("color", GameData.COL_MUTED)
+	var div_col: Color = dc_v if dc_v is Color else GameData.COL_MUTED
+	var is_top: bool = bool(div.get("top", false))
+	_panel(lp, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(lp.position.x, lp.position.y, lp.size.x, 4.0), div_col)
+	_text("聯賽段位", 88, 124, 12, GameData.COL_MUTED)
+	_text(str(div.get("name", "")), 88, 152, 32, div_col)
+	_text(_fmt_thousands(pts), 88, 216, 44, GameData.COL_GOLD)
+	if is_top:
+		_text_right("傳奇 I 頂", 488, 212, 13, GameData.COL_MUTED)
+	else:
+		var gap: int = int(div.get("next_at", pts)) - pts
+		_text_right("升 %s：仲差 %s" % [str(div.get("next_name", "")), _fmt_thousands(gap)], 488, 212, 13, GameData.COL_GOOD)
+	var bar := Rect2(88, 236, 400, 10)
+	draw_rect(bar, Color("#0b1324"))
+	var pct: float = 1.0
+	if not is_top:
+		var lo: int = int(div.get("floor", 0))
+		var hi: int = int(div.get("next_at", lo + 1))
+		pct = clampf(float(pts - lo) / float(maxi(1, hi - lo)), 0.0, 1.0)
+	if pct > 0.0:
+		draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x * pct, bar.size.y), div_col)
+	if is_top:
+		_text("已到頂", 88, 266, 11, GameData.COL_MUTED)
+	else:
+		_text("升 %s @ %s" % [str(div.get("next_name", "")), _fmt_thousands(int(div.get("next_at", 0)))], 88, 266, 11, GameData.COL_MUTED)
+	var bottom_name: String = GameData.league_division_name(int(div.get("major_index", 0)) * 3)
+	_text_right("跌 %s @ %s" % [bottom_name, _fmt_thousands(int(div.get("major_floor", 0)))], 488, 266, 11, GameData.COL_MUTED)
+	draw_rect(Rect2(88, 282, 400, 1), GameData.COL_BORDER)
+	var season_peak: int = maxi(int(meta.ranked.get("season_peak", 0)), pts)
+	var rows: Array = [
+		["本季場數", str(int(meta.ranked.get("season_matches", 0)))],
+		["第 1 名", str(int(meta.ranked.get("season_wins", 0)))],
+		["頭 3 名", str(int(meta.ranked.get("season_podiums", 0)))],
+		["本季最高分", _fmt_thousands(season_peak)],
+		["歷史最高", _fmt_thousands(int(meta.ranked.get("peak_points", 0)))],
+	]
+	for i in range(rows.size()):
+		var ly: float = 308.0 + float(i) * 26.0
+		_text(str(rows[i][0]), 88, ly, 12, GameData.COL_MUTED)
+		_text_right(str(rows[i][1]), 488, ly, 13, GameData.COL_TEXT)
+	draw_rect(Rect2(88, 436, 400, 1), GameData.COL_BORDER)
+	_text("今季獎勵（月底自動派）", 88, 462, 13, GameData.COL_GOLD)
+	var rw_v = GameData.SEASON_REWARDS.get(str(div.get("major", "")), GameData.SEASON_REWARDS["見習"])
+	var rw: Dictionary = rw_v if rw_v is Dictionary else GameData.SEASON_REWARDS["見習"]
+	var rw_title: String = str(rw.get("title", ""))
+	_text("銀幣 %s" % _fmt_thousands(int(rw.get("silver", 0))), 88, 490, 12, Color("#c7d2e0"))
+	_text("寶石 %d" % int(rw.get("gems", 0)), 88, 516, 12, Color("#8be9fd"))
+	_text("寶箱 ×%d" % int(rw.get("chests", 0)), 88, 542, 12, GameData.COL_TEXT)
+	_text(("稱號：%s" % rw_title) if rw_title != "" else "稱號：—", 88, 568, 12, Color("#fff4d6") if rw_title != "" else GameData.COL_MUTED)
+	if str(div.get("major", "")) == "傳奇":
+		_text("前 10%%（頭 %d 名）：銀幣 +%s、寶石 +%d" % [GameData.LEAGUE_TOP10_NAMES, _fmt_thousands(GameData.LEAGUE_TOP10_SILVER), GameData.LEAGUE_TOP10_GEMS], 88, 594, 12, GameData.COL_GOOD)
+	var today_n: int = 0
+	if str(meta.ranked.get("ranked_day", "")) == meta.today_string():
+		today_n = int(meta.ranked.get("ranked_today", 0))
+	_text("每日遞減：今日聯賽場數 %d／%d（第 %d 場起正分 ×0.6）" % [today_n, GameData.LEAGUE_DIMINISH_FULL, GameData.LEAGUE_DIMINISH_FULL + 1], 88, 620, 12, GameData.COL_MUTED)
+	_text("軟重置：季末聯賽分 ×0.4，重新爬", 88, 644, 12, GameData.COL_MUTED)
+	var shield_s: String = "已用" if bool(meta.ranked.get("shield_used", false)) else "未用"
+	_text("護段：今季 %s" % shield_s, 88, 668, 12, GameData.COL_MUTED)
+	var pl: int = int(meta.ranked.get("placement_left", 0))
+	_text(("定級賽：仲差 %d 場" % pl) if pl > 0 else "定級完成", 88, 692, 12, GameData.COL_MUTED)
+	var hbox := Rect2(88, 716, 400, 88)
+	draw_rect(hbox, Color("#0f1626"))
+	draw_rect(hbox, Color("#22304a"), false, 1.0)
+	_text("聯賽對手係本機模擬嘅 AI 幽靈玩家（40 個），", 100, 750, 12, Color("#a9b6cf"))
+	_text("唔係真人連線；分數同獎勵只存喺你部機。", 100, 776, 12, Color("#a9b6cf"))
+	# 右面板：41 人榜
+	var rp := Rect2(528, 96, 1004, 724)
+	_panel(rp, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	_text_center_at("名次", 570, 126, 12, GameData.COL_MUTED)
+	_text("玩家", 620, 126, 12, GameData.COL_MUTED)
+	_text("段位", 1010, 126, 12, GameData.COL_MUTED)
+	_text_right("聯賽分", 1440, 126, 12, GameData.COL_MUTED)
+	var total: int = 1 + GameData.LEAGUE_GHOST_COUNT
+	_text_right("第 %d／%d 名" % [meta.player_rank(), total], 1512, 126, 13, GameData.COL_TEXT)
+	var entries: Array = meta.leaderboard()
+	var max_scroll: int = maxi(0, entries.size() - 15)
+	var scroll: int = clampi(league_scroll, 0, max_scroll)
+	var frame_id: String = meta.equipped_cosmetic("frame")
+	for slot in range(15):
+		var j: int = scroll + slot
+		if j >= entries.size():
+			break
+		var e: Dictionary = entries[j]
+		var is_me: bool = bool(e.get("is_player", false))
+		var row: Rect2 = _league_row_rect(slot)
+		var fill: Color = GameData.COL_PANEL_LIGHT
+		if not is_me and (j % 2) == 0:
+			fill = Color("#111a2c")
+		draw_rect(row, fill)
+		if is_me:
+			draw_rect(row, GameData.COL_GOLD, false, 1.2)
+		var ry: float = row.position.y
+		var ty: float = ry + 22.0
+		var rk: int = int(e.get("rank", j + 1))
+		var rk_col: Color = GameData.COL_MUTED
+		if rk == 1:
+			rk_col = GameData.COL_GOLD
+		elif rk == 2:
+			rk_col = Color("#c7d2e0")
+		elif rk == 3:
+			rk_col = Color("#c98b5a")
+		_text_center_at(str(rk), 570, ty, 14, rk_col)
+		var c := Vector2(612.0, ry + 17.0)
+		var score: int = int(e.get("score", 0))
+		if is_me:
+			if frame_id == "frame_frost":
+				draw_circle(c, 20.0, _tint(Color("#8be9fd"), 0.3))
+			draw_circle(c, 16.0, Color("#0b1020"))
+			draw_circle(c, 13.5, Color("#ffd166").darkened(0.1))
+			if frame_id == "frame_gold":
+				draw_arc(c, 16.0, 0.0, TAU, 40, Color("#ffd166"), 2.5)
+				draw_arc(c, 12.5, 0.0, TAU, 40, Color("#fff4d6"), 1.0)
+			elif frame_id == "frame_frost":
+				draw_arc(c, 16.0, 0.0, TAU, 40, Color("#8be9fd"), 2.5)
+			_text_center_at("你", c.x, ty, 13, Color("#1a1406"))
+			_text("你", 632, ty, 14, GameData.COL_GOLD)
+		else:
+			var gc_v = e.get("color", GameData.COL_MUTED)
+			var gcol: Color = gc_v if gc_v is Color else GameData.COL_MUTED
+			draw_circle(c, 12.0, _tint(gcol, 0.45))
+			draw_arc(c, 12.0, 0.0, TAU, 28, _tint(gcol.lightened(0.25), 0.8), 1.0)
+			_text_center_at(str(e.get("initial", "?")), c.x, ry + 21.0, 11, GameData.COL_TEXT)
+			_text(_fit_text(str(e.get("name", "")), 340.0, 14), 632, ty, 14, GameData.COL_TEXT)
+		var dname: String = str(GameData.league_division_for(score).get("name", ""))
+		_text(dname, 1010, ty, 13, GameData.COL_MUTED)
+		_text_right(_fmt_thousands(score), 1440, ty, 15, GameData.COL_GOLD if is_me else GameData.COL_TEXT)
+	var track: Rect2 = _league_scroll_track_rect()
+	draw_rect(track, Color("#0b1324"))
+	if max_scroll > 0:
+		var thumb_h: float = track.size.y * 15.0 / float(entries.size())
+		var thumb_y: float = track.position.y + (track.size.y - thumb_h) * (float(scroll) / float(max_scroll))
+		draw_rect(Rect2(track.position.x, thumb_y, track.size.x, thumb_h), GameData.COL_BORDER)
+	draw_rect(Rect2(544, 724, 972, 1), GameData.COL_BORDER)
+	_text("排名只計聯賽分；同分時你排先。", 544, 750, 12, GameData.COL_MUTED)
+	_text("獎勵喺下月 1 號 00:00 後第一次開 game 自動派發。", 544, 772, 12, GameData.COL_MUTED)
+	_text("幽靈玩家每日線性追上目標分（基準：上季最高分 ×0.8，最少 300）。", 544, 794, 12, GameData.COL_MUTED)
+
+
+func _draw_season_settle() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.02, 0.03, 0.07, 0.80))
+	var panel: Rect2 = _season_settle_panel_rect()
+	var ls_v = meta.ranked.get("last_settlement", null)
+	var ls: Dictionary = ls_v if ls_v is Dictionary else {}
+	var division: String = str(ls.get("division", ""))
+	var sub_name: String = str(ls.get("sub", ""))
+	var mc_v = GameData.LEAGUE_MAJOR_COLORS.get(division, GameData.COL_BORDER)
+	var major_col: Color = mc_v if mc_v is Color else GameData.COL_BORDER
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(8.0), Color(major_col, 0.07))
+	draw_rect(panel.grow(4.0), Color(major_col, 0.13))
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), major_col)
+	_text_center_at("賽季結算 · %s" % str(ls.get("season", "")), 800, 228, 22, GameData.COL_GOLD)
+	_text_center_at("%s %s" % [division, sub_name], 800, 280, 30, major_col)
+	_text_center_at("第 %d／%d 名 · 聯賽分 %s" % [int(ls.get("rank", 0)), int(ls.get("ghosts", 1 + GameData.LEAGUE_GHOST_COUNT)), _fmt_thousands(int(ls.get("points", 0)))], 800, 304, 13, GameData.COL_MUTED)
+	draw_rect(Rect2(564, 322, 472, 1), GameData.COL_BORDER)
+	_text("今季獎勵（已自動領取）", 564, 352, 13, GameData.COL_GOLD)
+	_draw_silver_icon(Vector2(572, 379), 5.0)
+	_text("銀幣 +%s" % _fmt_thousands(int(ls.get("silver", 0))), 586, 384, 14, Color("#c7d2e0"))
+	_draw_gem_icon(Vector2(572, 407), 5.0)
+	_text("寶石 +%d" % int(ls.get("gems", 0)), 586, 412, 14, Color("#8be9fd"))
+	var chests_n: int = int(ls.get("chests", 0))
+	var chest_gems: int = int(ls.get("chest_gems", 0))
+	if chest_gems > 0:
+		_text("寶箱 ×%d → 已轉 +%d 寶石" % [chests_n, chest_gems], 564, 440, 14, GameData.COL_TEXT)
+	else:
+		_text("寶箱 ×%d（已入收藏）" % chests_n, 564, 440, 14, GameData.COL_TEXT)
+	var title_s: String = str(ls.get("title", ""))
+	if title_s != "":
+		_text("稱號「%s」" % title_s, 564, 468, 14, Color("#fff4d6"))
+	else:
+		_text("稱號：—", 564, 468, 14, GameData.COL_MUTED)
+	if bool(ls.get("top10", false)):
+		_text("傳奇前 10%%：銀幣 +%s、寶石 +%d" % [_fmt_thousands(int(ls.get("top10_silver", 0))), int(ls.get("top10_gems", 0))], 564, 496, 14, GameData.COL_GOOD)
+	draw_rect(Rect2(564, 514, 472, 1), GameData.COL_BORDER)
+	_text("聯賽分 %s → %s（×0.4 軟重置；歷史最高保留）" % [_fmt_thousands(int(ls.get("points", 0))), _fmt_thousands(int(ls.get("carry", 0)))], 564, 542, 12, GameData.COL_MUTED)
+	_text("新賽季 %s 已經開始，由 %s 分重新爬。" % [str(meta.ranked.get("season", "")), _fmt_thousands(int(ls.get("carry", 0)))], 564, 566, 12, GameData.COL_MUTED)
+	_style_button(_season_settle_btn_rect(), "繼續（Enter）", Color("#8a6a25"), GameData.COL_GOLD, Color("#fff4d6"), Color("#a5812e"), Color("#6e541d"), true, 16)
+
+
+func _draw_shop() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.02, 0.03, 0.07, 0.80))
+	var panel: Rect2 = _shop_panel_rect()
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), GameData.COL_GOLD)
+	_text("商店", 348, 158, 26, GameData.COL_GOLD)
+	_draw_balance_line(1252, 158, 15)
+	_button(_shop_close_rect(), "×", Color("#3a4358"), true, 16)
+	var silver_have: int = meta.get_silver()
+	var gem_have: int = meta.get_gems()
+	var cards_max: bool = meta.all_cards_max()
+	for i in range(9):
+		var item_id: String = _shop_item_id(i)
+		if item_id == "":
+			continue
+		var def: Dictionary = GameData.cosmetic_def(item_id)
+		var typ: String = str(def.get("type", ""))
+		var cell: Rect2 = _shop_cell_rect(i)
+		var x: float = cell.position.x
+		var y: float = cell.position.y
+		var sold_out: bool = typ == "chest" and cards_max
+		var owned: bool = typ != "chest" and typ != "silver" and meta.owns_cosmetic(item_id)
+		var equipped: bool = owned and meta.equipped_cosmetic(typ) == item_id
+		var selected: bool = i == shop_index
+		var hovered: bool = cell.has_point(hover_pos)
+		draw_rect(cell, Color("#151c2c") if sold_out else GameData.COL_PANEL_LIGHT)
+		if selected:
+			draw_rect(cell, GameData.COL_GOLD, false, 2.0)
+		elif hovered:
+			draw_rect(cell, Color("#a5e6ff"), false, 1.5)
+		else:
+			draw_rect(cell, GameData.COL_BORDER, false, 1.0)
+		var title_col: Color = GameData.COL_MUTED if sold_out else GameData.COL_TEXT
+		var disp_name: String = str(def.get("name", item_id))
+		if typ == "frame" or typ == "theme" or typ == "title":
+			disp_name = "%s「%s」" % [_slot_label(typ), disp_name]
+		var show_equipped: bool = equipped and typ != "title"
+		disp_name = _fit_text(disp_name, 190.0 if show_equipped else 252.0, 15)
+		_text(disp_name, x + 16, y + 34, 15, title_col)
+		if show_equipped:
+			_text("已裝備", x + 16 + _text_w(disp_name, 15) + 8, y + 33, 11, GameData.COL_GOOD)
+		if sold_out:
+			var bad := Rect2(x + 184, y + 12, 84, 22)
+			draw_rect(bad, Color("#3a1f28"))
+			draw_rect(bad, Color("#8c3542"), false, 1.0)
+			_text_center_in("已售罄", bad, bad.position.y + 15.5, 11, Color("#ffb3b3"))
+		var price: int = int(def.get("price", 0))
+		var currency: String = str(def.get("currency", "gems"))
+		if price < 0:
+			_text("聯賽賽季獎", x + 16, y + 64, 14, GameData.COL_MUTED)
+		else:
+			var pc: Color = GameData.COL_TEXT
+			var unit_s: String = "寶石"
+			var num_s: String = str(price)
+			if currency == "silver":
+				_draw_silver_icon(Vector2(x + 21, y + 59), 4.5)
+				pc = Color("#c7d2e0")
+				unit_s = "銀幣"
+				num_s = _fmt_thousands(price)
+			else:
+				_draw_gem_icon(Vector2(x + 21, y + 59), 4.5)
+				pc = Color("#8be9fd") if (typ != "chest" and typ != "silver") else GameData.COL_TEXT
+			_text(num_s, x + 30, y + 64, 14, pc)
+			_text(unit_s, x + 34 + _text_w(num_s, 14), y + 64, 12, GameData.COL_MUTED)
+		_text(_fit_text(str(def.get("desc", "")), 252.0, 11), x + 16, y + 88, 11, GameData.COL_MUTED)
+		# 掣
+		var buy: Rect2 = _shop_buy_rect(i)
+		var label: String = ""
+		var disabled: bool = false
+		if sold_out:
+			label = "已售罄"
+			disabled = true
+		elif typ == "chest" or typ == "silver":
+			if gem_have >= price:
+				label = "買（%d 寶石）" % price
+			else:
+				label = "寶石不足"
+				disabled = true
+		elif price < 0:
+			label = "聯賽賽季獎"
+			disabled = true
+		elif owned:
+			if equipped:
+				label = "已裝備"
+				disabled = true
+			else:
+				label = "裝備"
+		elif currency == "silver":
+			if silver_have >= price:
+				label = "買（%s 銀幣）" % _fmt_thousands(price)
+			else:
+				label = "銀幣不足"
+				disabled = true
+		else:
+			if gem_have >= price:
+				label = "買（%d 寶石）" % price
+			else:
+				label = "寶石不足"
+				disabled = true
+		if disabled:
+			_style_button(buy, label, Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 13)
+		else:
+			_style_button(buy, label, Color("#8a6a25"), GameData.COL_GOLD, Color("#fff4d6"), Color("#a5812e"), Color("#6e541d"), true, 13)
+	# 裝備條
+	var eqbar := Rect2(348, 682, 904, 44)
+	draw_rect(eqbar, Color("#0f1626"))
+	draw_rect(eqbar, Color("#22304a"), false, 1.0)
+	_text("目前稱號", 364, 710, 12, GameData.COL_MUTED)
+	var cur_title_id: String = meta.equipped_cosmetic("title")
+	var cur_title: String = GameData.cosmetic_name(cur_title_id) if cur_title_id != "" else "無"
+	_text(cur_title, 450, 710, 13, GameData.COL_TEXT if cur_title_id != "" else GameData.COL_MUTED)
+	_button(_shop_title_cycle_rect(), "切換稱號（T）", Color("#3a4358"), true, 12)
+	_text("↑↓←→ 揀 · Enter 揀／買 · T 切換稱號 · Esc 關", 348, 762, 12, GameData.COL_MUTED)
+	if shop_message_timer > 0.0 and shop_message != "":
+		var alpha: float = clampf(shop_message_timer / 0.35, 0.0, 1.0)
+		var tw: float = minf(1100.0, _text_w(shop_message, 14) + 36.0)
+		var trect := Rect2(800.0 - tw * 0.5, 806.0, tw, 30.0)
+		draw_rect(trect, Color(0.04, 0.06, 0.1, 0.94 * alpha))
+		draw_rect(trect, _tint(shop_message_col, 0.7 * alpha), false, 1.5)
+		_text_center_in(shop_message, trect, 826.0, 14, _tint(shop_message_col, alpha))
+
+
+func _draw_gem_confirm() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), COL_CONFIRM_SCRIM)
+	var panel: Rect2 = _gem_confirm_panel_rect()
+	var info: Dictionary = _gem_confirm_info()
+	var is_silver: bool = bool(info.get("is_silver", false))
+	var accent: Color = Color("#c7d2e0") if is_silver else GameData.COL_GOLD
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(8.0), Color(accent, 0.07))
+	draw_rect(panel.grow(4.0), Color(accent, 0.13))
+	_panel(panel, GameData.COL_PANEL, accent, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), accent)
+	_text_center_at("確認購買", 800, 266, 20, GameData.COL_GOLD)
+	_text_center_at(_fit_text(str(info.get("item", "")), 472.0, 15), 800, 304, 15, GameData.COL_TEXT)
+	var sub_s: String = str(info.get("sub", ""))
+	if sub_s != "":
+		_text_center_at(_fit_text(sub_s, 472.0, 13), 800, 330, 13, GameData.COL_MUTED)
+	var price: int = int(info.get("price", 0))
+	var have: int = meta.get_silver() if is_silver else meta.get_gems()
+	var after: int = maxi(0, have - price)
+	var unit: String = "銀幣" if is_silver else "寶石"
+	var affordable: bool = _gem_confirm_affordable()
+	_text("價錢", 564, 394, 13, GameData.COL_MUTED)
+	_text_right(str(info.get("price_text", "")), 1036, 394, 15, Color("#c7d2e0") if is_silver else Color("#8be9fd"))
+	_text("餘額", 564, 420, 13, GameData.COL_MUTED)
+	if affordable:
+		if is_silver:
+			_text_right("剩 %s %s" % [_fmt_thousands(after), unit], 1036, 420, 13, GameData.COL_TEXT)
+		else:
+			_text_right("%s → %s %s" % [_fmt_thousands(have), _fmt_thousands(after), unit], 1036, 420, 13, GameData.COL_TEXT)
+	else:
+		_text_right("差 %s %s" % [_fmt_thousands(_gem_confirm_short()), unit], 1036, 420, 13, GameData.COL_BAD)
+	draw_rect(Rect2(564, 444, 472, 1), GameData.COL_BORDER)
+	_text_center_at("購買後即時入帳；冇退款。", 800, 470, 12, GameData.COL_MUTED)
+	_style_button(_gem_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
+	if affordable:
+		_style_button(_gem_confirm_ok_rect(), "確認購買（Enter）", COL_CONFIRM_OK_BG, COL_CONFIRM_OK_BORDER, COL_CONFIRM_OK_TEXT, COL_CONFIRM_OK_HOVER, COL_CONFIRM_OK_PRESSED, true, 14)
+	else:
+		_style_button(_gem_confirm_ok_rect(), "確認購買（Enter）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 14)
+
+
+func _draw_missions() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.02, 0.03, 0.07, 0.80))
+	var panel: Rect2 = _missions_panel_rect()
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), COL_UNLOCK)
+	_text("任務", 348, 158, 26, GameData.COL_GOLD)
+	_draw_balance_line(1252, 158, 15)
+	_button(_missions_close_rect(), "×", Color("#3a4358"), true, 16)
+	for period in ["daily", "weekly"]:
+		var trect: Rect2 = _missions_tab_rect(str(period))
+		var on: bool = missions_tab == str(period)
+		var hov: bool = trect.has_point(hover_pos)
+		var tlabel: String = "每日" if str(period) == "daily" else "每週"
+		if on:
+			draw_rect(trect, Color("#8a6a25"))
+			draw_rect(trect, GameData.COL_GOLD, false, 2.0)
+			_text_center_in(tlabel, trect, trect.position.y + 26.0, 15, Color("#fff4d6"))
+		else:
+			draw_rect(trect, Color("#4a5570") if hov else Color("#3a4358"))
+			draw_rect(trect, Color("#5a6888"), false, 1.5)
+			_text_center_in(tlabel, trect, trect.position.y + 26.0, 15, GameData.COL_TEXT)
+	var reset_note: String = "本地時間 00:00 重置" if missions_tab == "daily" else "本地時間逢週一 00:00 重置"
+	_text_right(reset_note, 1252, 206, 12, GameData.COL_MUTED)
+	var list: Array = meta.mission_list(missions_tab)
+	for i in range(mini(3, list.size())):
+		var m: Dictionary = list[i]
+		var row: Rect2 = _missions_row_rect(i)
+		var x: float = row.position.x
+		var y: float = row.position.y
+		var claimable: bool = bool(m.get("claimable", false))
+		var claimed: bool = bool(m.get("claimed", false))
+		var done: bool = bool(m.get("done", false))
+		draw_rect(row, Color("#111a2c") if i % 2 == 0 else GameData.COL_PANEL_LIGHT)
+		if claimable:
+			draw_rect(row, GameData.COL_GOLD, false, 1.2)
+		else:
+			draw_rect(row, GameData.COL_BORDER, false, 1.0)
+		_text(_fit_text(str(m.get("name", "")), 560.0, 17), x + 20, y + 34, 17, GameData.COL_TEXT)
+		_text(_fit_text(str(m.get("desc", "")), 560.0, 12), x + 20, y + 58, 12, GameData.COL_MUTED)
+		var goal: int = maxi(1, int(m.get("goal", 1)))
+		var prog: int = clampi(int(m.get("progress", 0)), 0, goal)
+		var bar := Rect2(x + 20, y + 76, 560, 10)
+		draw_rect(bar, Color("#0b1324"))
+		if prog > 0:
+			draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x * float(prog) / float(goal), bar.size.y), GameData.COL_GOLD if done else COL_UNLOCK)
+		_text_right("%d／%d" % [prog, goal], x + 596, y + 86, 12, GameData.COL_GOLD if done else Color("#a9b6cf"))
+		# 獎勵
+		var sx: float = x + 620.0
+		var sy: float = y + 30.0
+		_draw_silver_icon(Vector2(sx + 6.0, sy), 5.0)
+		var silver_txt: String = "+%d 銀幣" % int(m.get("silver", 0))
+		_text(silver_txt, sx + 16.0, sy + 4.0, 13, Color("#c7d2e0"))
+		var gx: float = sx + 16.0 + _text_w(silver_txt, 13) + 18.0
+		_draw_gem_icon(Vector2(gx + 6.0, sy), 5.5)
+		var gem_txt: String = "+%d 寶石" % int(m.get("gems", 0))
+		_text(gem_txt, gx + 16.0, sy + 4.0, 13, Color("#8be9fd"))
+		# 領取掣
+		var btn: Rect2 = _missions_claim_rect(i)
+		if claimable:
+			_style_button(btn, "領取", Color("#8a6a25"), GameData.COL_GOLD, Color("#fff4d6"), Color("#a5812e"), Color("#6e541d"), true, 15)
+		elif claimed:
+			_style_button(btn, "已領取", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 15)
+		else:
+			_style_button(btn, "未完成", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 15)
+	_text("1／2／3 領取 · Q／E 或 ←／→ 切換每日／每週 · Esc 關", 348, 762, 12, GameData.COL_MUTED)
+
+
+func _draw_forfeit_confirm() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), COL_CONFIRM_SCRIM)
+	var panel: Rect2 = _forfeit_confirm_panel_rect()
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(8.0), Color(GameData.COL_WARN, 0.07))
+	draw_rect(panel.grow(4.0), Color(GameData.COL_WARN, 0.13))
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), GameData.COL_WARN)
+	_text_center_at("中途離開？", 800, 342, 24, GameData.COL_GOLD)
+	var action_label: String = "返主選單" if forfeit_confirm_action == "menu" else "重新開始"
+	_text_center_at("%s：今場會當第 4 名。" % action_label, 800, 388, 15, GameData.COL_TEXT)
+	var placing: bool = int(meta.ranked.get("placement_left", 0)) > 0
+	var line2: String = "定級賽 −1 場（±0 分）；冇銀幣、冇寶箱。" if placing else "聯賽 −10 分（最低 0）；冇銀幣、冇寶箱。"
+	_text_center_at(line2, 800, 414, 14, GameData.COL_WARN)
+	_text_center_at("已淘汰而留低觀戰之後離開唔受罰。", 800, 446, 12, GameData.COL_MUTED)
+	_style_button(_forfeit_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
+	_style_button(_forfeit_confirm_ok_rect(), "離開（Enter）", COL_PRESET_DANGER_BG, COL_PRESET_DANGER_BORDER, Color("#fff0f0"), COL_PRESET_DANGER_HOVER, COL_PRESET_DANGER_PRESSED, true, 14)

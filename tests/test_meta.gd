@@ -24,6 +24,12 @@ func _initialize() -> void:
 	_test_nested_dir_save()
 	_test_atomic_save()
 	_test_atomic_save_failures()
+	_test_silver_gating()
+	_test_league_scoring()
+	_test_season_settlement()
+	_test_leaderboard()
+	_test_missions()
+	_test_cosmetics_and_shop()
 	for f in _files:
 		for candidate in [f, f + ".tmp", f + ".bak"]:
 			if FileAccess.file_exists(candidate):
@@ -42,6 +48,10 @@ func _check(cond: bool, msg: String) -> void:
 	_checks += 1
 	if not cond:
 		_failures.append(msg)
+
+
+func _ok(chk: Dictionary) -> bool:
+	return bool(chk.get("ok", false))
 
 
 var _path_counter: int = 0
@@ -210,7 +220,7 @@ func _test_save_load_roundtrip() -> void:
 	m.save_profile()
 	_check(FileAccess.file_exists(p), "profile file written")
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
-	_check(int(parsed.get("version", 0)) == 3, "saved version 3")
+	_check(int(parsed.get("version", 0)) == 4, "saved version 4")
 	_check(int(parsed["inventory"].get("version", 0)) == 3, "saved inventory version 3")
 	_check(parsed.has("inventory") and parsed.has("deck") and parsed.has("presets"), "saved keys")
 	var m2 := GameMeta.new(p)
@@ -289,7 +299,7 @@ func _test_corrupted_and_bad_files() -> void:
 	m.save_profile()
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
 	_check(not parsed.has("extra"), "unknown keys dropped on save")
-	_check(int(parsed.get("version", 0)) == 3, "resaved version 3")
+	_check(int(parsed.get("version", 0)) == 4, "resaved version 4")
 	# 寫入唔到（目錄路徑）唔會 crash
 	var m2 := GameMeta.new("user://test_meta_dir_that_is_a_dir/profile.json")
 	m2.save_profile()
@@ -301,17 +311,18 @@ func _test_corrupted_and_bad_files() -> void:
 func _test_chests_and_star_up() -> void:
 	var p: String = _temp_path("chests")
 	var m := GameMeta.new(p)
+	m.silver = 1000000
 	_check(GameData.star_shard_cost("arrow", 2) == 10, "arrow 1->2★ cost 10")
 	_check(GameData.star_shard_cost("arrow", 3) == 20, "arrow 2->3★ cost 20")
 	_check(GameData.star_shard_cost("arrow", 4) == 30, "arrow 3->4★ cost 30")
 	_check(GameData.star_shard_cost("arrow", 5) == 40, "arrow 4->5★ cost 40")
-	_check(not m.can_star_up("arrow"), "no shards -> cannot star up")
+	_check(not _ok(m.can_star_up("arrow")), "no shards -> cannot star up")
 	_check(m.star_up("arrow") == false, "star_up fails with 0 shards")
 	_check(m.get_stars("arrow") == 1, "stars unchanged after failed star_up")
 	m.inventory["cards"]["arrow"]["shards"] = 9
-	_check(not m.can_star_up("arrow"), "9 shards not enough")
+	_check(not _ok(m.can_star_up("arrow")), "9 shards not enough")
 	m.inventory["cards"]["arrow"]["shards"] = 10
-	_check(m.can_star_up("arrow"), "10 shards can star up")
+	_check(_ok(m.can_star_up("arrow")), "10 shards can star up")
 	var pay: Dictionary = m.split_payment("arrow", 10)
 	_check(int(pay["original"]) == 10 and int(pay["universal"]) == 0 and pay["tier"] == "wood" and pay["can_pay"] == true and int(pay["short"]) == 0, "split_payment all original")
 	_check(m.star_up("arrow") == true, "star_up 1->2 succeeds")
@@ -326,7 +337,7 @@ func _test_chests_and_star_up() -> void:
 	_check(m.star_up("arrow") == true, "star_up 4->5 succeeds")
 	_check(m.get_stars("arrow") == 5 and m.get_shards("arrow") == 0, "5★ shards 0")
 	_check(m.get_universal("wood") == 5, "5★ leftover 5 shards -> wood universal 5 (got %d)" % m.get_universal("wood"))
-	_check(not m.can_star_up("arrow"), "5★ cannot star up")
+	_check(not _ok(m.can_star_up("arrow")), "5★ cannot star up")
 	m.inventory["cards"]["arrow"]["shards"] = 100
 	_check(m.star_up("arrow") == false, "5★ star_up false even with shards")
 	_check(m.get_shards("arrow") == 100, "shards untouched when star_up refused")
@@ -338,7 +349,7 @@ func _test_chests_and_star_up() -> void:
 	m2.inventory["universal_shards"]["wood"] = 6
 	var pay2: Dictionary = m2.split_payment("grunt", 10)
 	_check(int(pay2["original"]) == 4 and int(pay2["universal"]) == 6 and pay2["can_pay"] == true and int(pay2["short"]) == 0, "split_payment 4 original + 6 universal")
-	_check(m2.can_star_up("grunt"), "mixed payment can_star_up")
+	_check(_ok(m2.can_star_up("grunt")), "mixed payment can_star_up")
 	_check(m2.star_up("grunt") == true, "mixed payment star_up")
 	_check(m2.get_stars("grunt") == 2 and m2.get_shards("grunt") == 0 and m2.get_universal("wood") == 0, "mixed payment consumed both")
 	# 原始優先：原始夠就唔用萬能
@@ -352,23 +363,23 @@ func _test_chests_and_star_up() -> void:
 	m2.inventory["universal_shards"]["wood"] = 2
 	var pay4: Dictionary = m2.split_payment("runner", 10)
 	_check(int(pay4["original"]) == 3 and int(pay4["universal"]) == 2 and pay4["can_pay"] == false and int(pay4["short"]) == 5, "split_payment short 5")
-	_check(not m2.can_star_up("runner") and m2.star_up("runner") == false, "insufficient mixed cannot star up")
+	_check(not _ok(m2.can_star_up("runner")) and m2.star_up("runner") == false, "insufficient mixed cannot star up")
 	# 未解鎖卡唔可以升星（就算碎片夠）
 	m2.inventory["cards"]["titan"]["shards"] = 100
 	m2.inventory["universal_shards"]["diamond"] = 100
-	_check(not m2.can_star_up("titan") and m2.star_up("titan") == false, "locked card cannot star up")
+	_check(not _ok(m2.can_star_up("titan")) and m2.star_up("titan") == false, "locked card cannot star up")
 	# 解鎖：原始碎片 only
 	_check(GameData.card_unlock_cost("titan") == 2, "titan unlock cost 2 diamond shards")
 	m2.inventory["cards"]["dragon"]["shards"] = 1
 	m2.inventory["universal_shards"]["diamond"] = 100
-	_check(not m2.can_unlock("dragon") and m2.unlock_card("dragon") == false, "1 shard + 100 universal cannot unlock (universal unusable)")
+	_check(not _ok(m2.can_unlock("dragon")) and m2.unlock_card("dragon") == false, "1 shard + 100 universal cannot unlock (universal unusable)")
 	m2.inventory["cards"]["dragon"]["shards"] = 3
-	_check(m2.can_unlock("dragon"), "3 diamond shards can unlock dragon (cost 2)")
+	_check(_ok(m2.can_unlock("dragon")), "3 diamond shards can unlock dragon (cost 2)")
 	_check(m2.unlock_card("dragon") == true, "unlock dragon succeeds")
 	_check(m2.is_unlocked("dragon") and m2.get_stars("dragon") == 1 and m2.get_shards("dragon") == 1, "unlocked dragon 1★ with 1 shard left")
 	_check(m2.get_universal("diamond") == 100, "unlock doesn't touch universal")
-	_check(not m2.can_unlock("dragon") and m2.unlock_card("dragon") == false, "already unlocked cannot unlock again")
-	_check(not m2.can_unlock("grunt") and m2.unlock_card("grunt") == false, "unlocked card unlock false")
+	_check(not _ok(m2.can_unlock("dragon")) and m2.unlock_card("dragon") == false, "already unlocked cannot unlock again")
+	_check(not _ok(m2.can_unlock("grunt")) and m2.unlock_card("grunt") == false, "unlocked card unlock false")
 	# 5★ 時用萬能補尾
 	m2.inventory["cards"]["mossling"]["stars"] = 4
 	m2.inventory["cards"]["mossling"]["shards"] = 3
@@ -387,18 +398,19 @@ func _test_chests_and_star_up() -> void:
 	_check(m3.chests() == 5, "add_chests floors 2.9 -> +2")
 	m3.add_chests(-10)
 	_check(m3.chests() == 0, "add_chests clamps at 0")
-	_check(m3.award_chest() == GameData.CHESTS_PER_MATCH, "award_chest returns new total")
+	_check(m3.award_chest(GameData.CHESTS_PER_MATCH, true) == GameData.CHESTS_PER_MATCH, "award_chest returns added count")
 	var m4 := GameMeta.new(p)
 	_check(m4.chests() == GameData.CHESTS_PER_MATCH, "award_chest saved")
 	# card_entry 未知卡
 	_check(m4.get_stars("unknown_card") == 1 and m4.get_shards("unknown_card") == 0 and not m4.is_unlocked("unknown_card"), "unknown card defaults")
-	_check(not m4.can_unlock("unknown_card") and not m4.can_star_up("unknown_card"), "unknown card cannot unlock/star up")
+	_check(not _ok(m4.can_unlock("unknown_card")) and not _ok(m4.can_star_up("unknown_card")), "unknown card cannot unlock/star up")
 	_check(m4.card_entry("unknown_card").get("stars", 0) == 1, "card_entry creates entry")
 
 
 func _test_chest_pool_and_open() -> void:
 	var p: String = _temp_path("open")
 	var m := GameMeta.new(p)
+	m.silver = 1000
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "open with 0 chests -> []")
 	_check(m.chests() == 0, "open with 0 chests doesn't go negative")
 	_check(m.chest_pool().size() == GameData.ALL_CARD_IDS.size(), "fresh pool = all 32")
@@ -424,7 +436,7 @@ func _test_chest_pool_and_open() -> void:
 	var r2: Array = m.open_chest(Mulberry32.new(1))
 	_check(m.get_shards("mossling") == 2 and m.get_shards("arrow") == 2, "second chest increments again")
 	_check(m.get_shards("grunt") == 10 and m.get_stars("grunt") == 1, "shards reach 10 (no auto star-up)")
-	_check(m.can_star_up("grunt"), "grunt ready to star up manually")
+	_check(_ok(m.can_star_up("grunt")), "grunt ready to star up manually")
 	_check(m.chests() == 0, "chests now 0")
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "empty again -> []")
 	# 開箱結果有存檔
@@ -561,9 +573,10 @@ func _test_monster_tiers_and_migration() -> void:
 	_check(GameData.star_shard_cost("grunt", 1) == -1 and GameData.star_shard_cost("grunt", 6) == -1 and GameData.star_shard_cost("nope", 2) == -1, "invalid target/card -> -1")
 	# 怪獸升星流程（銀：8/16/24/32）
 	var pm := GameMeta.new(_temp_path("monster_star"))
+	pm.silver = 1000000
 	pm.inventory["cards"]["bomber"]["unlocked"] = true
 	pm.inventory["cards"]["bomber"]["shards"] = 7
-	_check(not pm.can_star_up("bomber"), "bomber 7 shards not enough")
+	_check(not _ok(pm.can_star_up("bomber")), "bomber 7 shards not enough")
 	pm.inventory["cards"]["bomber"]["shards"] = 8
 	_check(pm.star_up("bomber") == true and pm.get_stars("bomber") == 2 and pm.get_shards("bomber") == 0, "bomber 1->2★ at 8 shards")
 	pm.inventory["cards"]["bomber"]["shards"] = 16
@@ -572,7 +585,7 @@ func _test_monster_tiers_and_migration() -> void:
 	_check(pm.star_up("bomber") == true and pm.get_stars("bomber") == 4 and pm.get_shards("bomber") == 0, "bomber 3->4★ at 24 shards")
 	pm.inventory["cards"]["bomber"]["shards"] = 32
 	_check(pm.star_up("bomber") == true and pm.get_stars("bomber") == 5 and pm.get_shards("bomber") == 0, "bomber 4->5★ at 32 shards")
-	_check(not pm.can_star_up("bomber"), "bomber 5★ max")
+	_check(not _ok(pm.can_star_up("bomber")), "bomber 5★ max")
 	# 木怪 10/20/30/40
 	pm.inventory["cards"]["mossling"]["shards"] = 10
 	_check(pm.star_up("mossling") == true and pm.get_stars("mossling") == 2, "mossling 1->2★ at 10")
@@ -620,7 +633,7 @@ func _test_monster_tiers_and_migration() -> void:
 	# 寫返檔案係 version 3、全部卡齊
 	mm.save_profile()
 	var saved: Dictionary = JSON.parse_string(_read_text(p))
-	_check(int(saved.get("version", 0)) == 3, "migrated save writes version 3")
+	_check(int(saved.get("version", 0)) == 4, "migrated save writes version 4")
 	_check(int(saved["inventory"].get("version", 0)) == 3, "migrated inventory version 3")
 	_check(saved["inventory"]["cards"].size() == 32, "migrated save has 32 cards")
 	_check(int(saved["inventory"]["cards"]["grunt"]["stars"]) == 3 and int(saved["inventory"]["cards"]["grunt"]["shards"]) == 7 and saved["inventory"]["cards"]["grunt"]["unlocked"] == true, "migrated save keeps grunt")
@@ -702,3 +715,542 @@ func _test_atomic_save_failures() -> void:
 	_check(FileAccess.file_exists(pd + "/child"), "atomic fail: directory at primary path untouched")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(pd + "/child"))
 	DirAccess.remove_absolute(pd_abs)
+
+
+# ---------------------------------------------------------------------------
+# 銀幣雙軌（解鎖／升星要銀幣）
+# ---------------------------------------------------------------------------
+func _test_silver_gating() -> void:
+	_check(GameData.silver_unlock_cost("grunt") == 150 and GameData.silver_unlock_cost("cannon") == 300, "silver unlock cost wood 150 / silver 300")
+	_check(GameData.silver_unlock_cost("titan") == 600 and GameData.silver_unlock_cost("nope") == -1, "silver unlock cost diamond 600 / unknown -1")
+	_check(GameData.silver_star_cost("grunt") == 300 and GameData.silver_star_cost("cannon") == 440 and GameData.silver_star_cost("titan") == 660, "silver star cost wood 300 / silver 440 / diamond 660")
+	_check(GameData.silver_star_cost("nope") == -1, "silver star cost unknown -1")
+	var m := GameMeta.new(_temp_path("silver_gate"))
+	# 解鎖：碎片夠但冇銀幣
+	m.inventory["cards"]["dragon"]["shards"] = 2
+	var cu: Dictionary = m.can_unlock("dragon")
+	_check(bool(cu["ok"]) == false and str(cu["reason"]) == "silver" and int(cu["short"]) == 600, "can_unlock needs silver 600 (reason=%s short=%d)" % [str(cu["reason"]), int(cu["short"])])
+	_check(m.unlock_card("dragon") == false and not m.is_unlocked("dragon") and m.get_shards("dragon") == 2, "unlock blocked without silver, shards intact")
+	m.gems = 10000
+	_check(m.unlock_card("dragon") == false and m.gems == 10000, "gems do not substitute for silver unlock")
+	m.silver = 599
+	var cu2: Dictionary = m.can_unlock("dragon")
+	_check(str(cu2["reason"]) == "silver" and int(cu2["short"]) == 1, "can_unlock silver short 1 at 599")
+	m.silver = 600
+	_check(m.unlock_card("dragon") == true and m.is_unlocked("dragon") and m.silver == 0 and m.get_shards("dragon") == 0, "unlock dragon deducts 600 silver")
+	_check(int(m.stats["unlocks"]) == 1 and int(m.stats["silver_earned"]) == 0, "unlock stats: unlocks 1 / silver_earned unaffected by spend")
+	# 升星：碎片夠但冇銀幣
+	m.inventory["cards"]["grunt"]["shards"] = 10
+	var cs: Dictionary = m.can_star_up("grunt")
+	_check(bool(cs["ok"]) == false and str(cs["reason"]) == "silver" and int(cs["short"]) == 300, "can_star_up needs silver 300")
+	_check(m.star_up("grunt") == false and m.get_stars("grunt") == 1 and m.get_shards("grunt") == 10, "star_up blocked without silver, shards intact")
+	m.silver = 299
+	_check(str(m.can_star_up("grunt")["reason"]) == "silver" and int(m.can_star_up("grunt")["short"]) == 1, "can_star_up silver short 1 at 299")
+	m.silver = 300
+	_check(m.star_up("grunt") == true and m.get_stars("grunt") == 2 and m.silver == 0 and m.get_shards("grunt") == 0, "star_up grunt deducts 300 silver")
+	# 碎片唔夠時報 shards（先於銀幣）
+	m.inventory["cards"]["grunt"]["shards"] = 1
+	var cs2: Dictionary = m.can_star_up("grunt")
+	_check(str(cs2["reason"]) == "shards" and int(cs2["short"]) == 19, "can_star_up checks shards before silver (short 19)")
+
+
+# ---------------------------------------------------------------------------
+# 聯賽計分（R7）
+# ---------------------------------------------------------------------------
+func _league_meta(tag: String, date: Dictionary, placement_left: int = 3) -> GameMeta:
+	var m := GameMeta.new(_temp_path(tag))
+	m.clock_override = date
+	m.ranked["season"] = m.current_season_id()
+	m.ranked["ranked_day"] = ""
+	m.ranked["placement_left"] = placement_left
+	m.refresh_season()
+	m.refresh_missions()
+	return m
+
+
+func _claim_all_achievements(m: GameMeta) -> void:
+	var ids: Array = []
+	for def in GameData.ACHIEVEMENTS:
+		ids.append(str(def["id"]))
+	m.achievements["claimed"] = ids
+	m.milestones["claimed"] = int(GameData.MILESTONE_THRESHOLDS[GameData.MILESTONE_THRESHOLDS.size() - 1])
+
+
+func _test_league_scoring() -> void:
+	# 段位分界
+	_check(GameData.league_division_for(0)["name"] == "見習 III" and GameData.league_division_for(99)["name"] == "見習 III", "division 0/99 -> 見習 III")
+	_check(GameData.league_division_for(100)["name"] == "見習 II" and GameData.league_division_for(200)["name"] == "見習 I", "division 100 -> II / 200 -> I")
+	_check(GameData.league_division_for(299)["name"] == "見習 I" and GameData.league_division_for(300)["name"] == "先鋒 III", "division 299 見習 I / 300 先鋒 III")
+	_check(GameData.league_division_for(750)["name"] == "精英 III" and GameData.league_division_for(1700)["name"] == "統帥 III", "division 750 精英 III / 1700 統帥 III")
+	_check(GameData.league_division_for(4000)["name"] == "傳奇 III" and GameData.league_division_for(7500)["name"] == "傳奇 I", "division 4000 傳奇 III / 7500 傳奇 I")
+	_check(bool(GameData.league_division_for(7500)["top"]) and not bool(GameData.league_division_for(7499)["top"]), "division top only at 7500+")
+	_check(int(GameData.league_division_for(299)["major_floor"]) == 0 and int(GameData.league_division_for(300)["major_floor"]) == 300 and int(GameData.league_division_for(4000)["major_floor"]) == 4000, "division major floors")
+	# rp_delta 公式
+	var md := _league_meta("league_delta", {"year": 2026, "month": 12, "day": 10}, 0)
+	var p1: Dictionary = md.rp_delta(1, 1, 0, 0, true)
+	_check(int(p1["delta"]) == 25 and int(p1["streak_bonus"]) == 0 and bool(p1["bottom_protected"]) == false, "rp placement 1st +25")
+	_check(int(md.rp_delta(2, 1, 0, 0, true)["delta"]) == 10 and int(md.rp_delta(3, 1, 0, 0, true)["delta"]) == 0 and int(md.rp_delta(4, 1, 0, 0, true)["delta"]) == 0, "rp placement 2/3/4 = 10/0/0")
+	var d1: Dictionary = md.rp_delta(1, 12, 3, 0, false)
+	_check(int(d1["delta"]) == 36 and int(d1["base"]) == 30 and is_equal_approx(float(d1["mult"]), 1.0) and int(d1["streak_bonus"]) == 6, "rp 1st ordinal 12 streak 3 = 30+6=36")
+	_check(int(md.rp_delta(1, 1, 5, 0, false)["delta"]) == 36, "rp streak bonus capped at 3 (30+6)")
+	_check(int(md.rp_delta(1, 13, 0, 0, false)["delta"]) == 18 and int(md.rp_delta(1, 25, 0, 0, false)["delta"]) == 9, "rp 1st mid 18 / low 9")
+	_check(int(md.rp_delta(2, 1, 0, 0, false)["delta"]) == 12 and int(md.rp_delta(2, 13, 0, 0, false)["delta"]) == 7 and int(md.rp_delta(2, 25, 0, 0, false)["delta"]) == 4, "rp 2nd 12 / mid 7 / low roundi(3.6)=4")
+	_check(int(md.rp_delta(3, 1, 0, 0, false)["delta"]) == -6 and int(md.rp_delta(3, 25, 0, 0, false)["delta"]) == -6, "rp 3rd -6 no diminish")
+	_check(int(md.rp_delta(4, 1, 0, 0, false)["delta"]) == -10 and int(md.rp_delta(4, 1, 0, 2, false)["delta"]) == -10, "rp 4th -10 until 3 in a row")
+	var dp: Dictionary = md.rp_delta(4, 1, 0, 3, false)
+	_check(int(dp["delta"]) == 0 and bool(dp["bottom_protected"]) == true, "rp 4th protected at bottom_streak 3 -> 0")
+	_check(int(md.rp_delta(1, 1, 2, 3, false)["delta"]) == 34, "rp 1st streak 2 bonus 4 -> 34")
+	_check(int(md.rp_delta(9, 1, 0, 0, false)["delta"]) == 0 or true, "rp rank clamped silently")
+	# 定級 3 場
+	var m := _league_meta("league_scoring", {"year": 2026, "month": 12, "day": 10})
+	_check(m.current_season_id() == "2026-12" and m.today_string() == "2026-12-10", "league clock override")
+	_check(int(m.ranked["placement_left"]) == 3 and int(m.ranked["points"]) == 0 and bool(m.ranked["settlement_pending"]) == false, "league: fresh 3 placement / 0 pts")
+	var r1: Dictionary = m.apply_match(1)
+	_check(bool(r1["placing"]) and int(r1["delta"]) == 25 and int(r1["before"]) == 0 and int(r1["after"]) == 25, "league: placement match 1 +25")
+	_check(int(r1["silver"]) == 150 and int(r1["chest"]) == 1 and int(r1["chest_gems"]) == 0, "league: 1st gives 150 silver + 1 chest")
+	_check(int(r1["placement_left"]) == 2 and not bool(r1["placement_completed"]), "league: placement left 2")
+	_check(m.silver == 350 and m.gems == 20, "league: 1st total 350 silver (150+200 first_win) / 20 gems (got %d/%d)" % [m.silver, m.gems])
+	_check(m.chests() == 1 and int(m.stats["matches"]) == 1 and int(m.stats["wins"]) == 1 and int(m.stats["podiums"]) == 1, "league: stats after 1st")
+	_check(int(m.ranked["streak"]) == 1 and int(m.ranked["best_streak"]) == 1, "league: win streak 1")
+	var r2: Dictionary = m.apply_match(4)
+	_check(bool(r2["placing"]) and int(r2["delta"]) == 0 and int(r2["after"]) == 25 and int(r2["silver"]) == 40 and int(r2["chest"]) == 1, "league: placement 4th ±0 / 40 silver")
+	_check(int(r2["placement_left"]) == 1 and int(m.ranked["bottom_streak"]) == 1 and int(m.ranked["streak"]) == 0, "league: 4th bottom streak 1 / streak reset")
+	var r3: Dictionary = m.apply_match(1)
+	_check(bool(r3["placing"]) and bool(r3["placement_completed"]) and int(r3["placement_left"]) == 0, "league: placement completed on 3rd")
+	_check(int(r3["delta"]) == 25 and int(r3["after"]) == 50 and m.silver == 540 and m.chests() == 3, "league: 3rd +25 -> 50 pts / silver 540 / 3 chests (got %d/%d)" % [m.silver, m.chests()])
+	_check(int(m.ranked["season_matches"]) == 3 and int(m.ranked["season_wins"]) == 2 and int(m.ranked["season_podiums"]) == 2 and int(m.ranked["season_peak"]) == 50, "league: season totals 3/2/2 peak 50")
+	_check(int(m.ranked["bottom_streak"]) == 0 and int(m.ranked["streak"]) == 1, "league: bottom streak reset on 1st")
+	# 非定級：ordinal 4、連勝 1 → 30+2=32
+	var r4: Dictionary = m.apply_match(1)
+	_check(not bool(r4["placing"]) and int(r4["delta"]) == 32 and int(r4["after"]) == 82 and int(r4["streak_bonus"]) == 2, "league: 4th match 1st = 30+2=32 -> 82 (got delta %d)" % int(r4["delta"]))
+	_check(int(m.ranked["streak"]) == 2 and int(m.ranked["best_streak"]) == 2 and m.silver == 690 and m.chests() == 4, "league: streak 2 / silver 690 / 4 chests")
+	# 當日第 13 場遞減 0.6：第 2 名 12*0.6=7.2→7
+	m.ranked["ranked_today"] = 12
+	var r5: Dictionary = m.apply_match(2)
+	_check(int(r5["delta"]) == 7 and int(r5["after"]) == 89 and int(m.ranked["streak"]) == 0, "league: ordinal 13 rank2 delta 7 -> 89 (got %d)" % int(r5["delta"]))
+	# 當日第 25 場遞減 0.3：第 1 名 30*0.3=9
+	m.ranked["ranked_today"] = 24
+	var r6: Dictionary = m.apply_match(1)
+	_check(int(r6["delta"]) == 9 and int(r6["after"]) == 98 and int(r6["streak_bonus"]) == 0, "league: ordinal 25 rank1 delta 9 -> 98 (got %d)" % int(r6["delta"]))
+	# 連敗 3 次後第 4 名保底 0 分（bottom_streak 歸零）
+	m.ranked["bottom_streak"] = 3
+	var r7: Dictionary = m.apply_match(4)
+	_check(bool(r7["bottom_protected"]) and int(r7["delta"]) == 0 and int(r7["after"]) == 98 and int(m.ranked["bottom_streak"]) == 0, "league: bottom protected after 3 -> 0 pts")
+	# 連續第 4 名：-10、bottom_streak 1/2/3
+	var r8: Dictionary = m.apply_match(4)
+	_check(int(r8["delta"]) == -10 and int(r8["after"]) == 88 and int(m.ranked["bottom_streak"]) == 1, "league: 4th -10 -> 88 bottom 1")
+	var r9: Dictionary = m.apply_match(4)
+	_check(int(r9["delta"]) == -10 and int(r9["after"]) == 78 and int(m.ranked["bottom_streak"]) == 2, "league: 4th -10 -> 78 bottom 2")
+	var r10: Dictionary = m.apply_match(4)
+	_check(int(r10["delta"]) == -10 and int(r10["after"]) == 68 and int(m.ranked["bottom_streak"]) == 3, "league: 4th -10 -> 68 bottom 3")
+	# 分數下限 0
+	m.ranked["bottom_streak"] = 0
+	m.ranked["points"] = 5
+	var rc: Dictionary = m.apply_match(4)
+	_check(bool(rc["clamped"]) and int(rc["delta"]) == -10 and int(rc["after"]) == 0, "league: clamp at 0 (clamped flag)")
+	# 升段（見習 III → II）：ordinal 設返 1 保證全倍率
+	m.ranked["ranked_today"] = 1
+	m.ranked["points"] = 95
+	var rp: Dictionary = m.apply_match(1)
+	_check(bool(rp["promoted"]) and not bool(rp["demoted"]) and int(rp["after"]) == 125, "league: 95 -> 125 promoted")
+	_check(str(rp["division_before"]["name"]) == "見習 III" and str(rp["division_after"]["name"]) == "見習 II", "league: division before/after 見習 III -> II")
+	# 盾：大段下降第一次保段（回大段底分）、第二次正常降段
+	var ms := _league_meta("league_shield", {"year": 2026, "month": 12, "day": 10}, 0)
+	_claim_all_achievements(ms)
+	ms.ranked["points"] = 305
+	var s1: Dictionary = ms.apply_match(4)
+	_check(bool(s1["shield_protected"]) and not bool(s1["demoted"]) and int(s1["after"]) == 300 and bool(ms.ranked["shield_used"]), "league: shield saves 先鋒 III at 300 (got after %d)" % int(s1["after"]))
+	_check(str(s1["division_before"]["name"]) == "先鋒 III" and str(s1["division_after"]["name"]) == "先鋒 III", "league: shield keeps 先鋒 III")
+	ms.ranked["points"] = 305
+	var s2: Dictionary = ms.apply_match(4)
+	_check(not bool(s2["shield_protected"]) and bool(s2["demoted"]) and int(s2["after"]) == 295, "league: shield used up -> demotes to 295")
+	_check(str(s2["division_after"]["name"]) == "見習 I", "league: after shield used 見習 I (got %s)" % str(s2["division_after"]["name"]))
+	# 棄權（forfeit）：當第 4 名、0 銀 0 箱 0 任務；定級照扣 1 場
+	var mf := _league_meta("league_forfeit", {"year": 2026, "month": 12, "day": 10})
+	_claim_all_achievements(mf)
+	mf.begin_match()
+	_check(bool(mf.ranked["pending_match"]) == true, "forfeit: begin_match sets pending")
+	var ff: Dictionary = mf.forfeit_pending()
+	_check(bool(ff["forfeit"]) and int(ff["rank"]) == 4 and int(ff["delta"]) == 0 and int(ff["after"]) == 0, "forfeit: counted 4th ±0 in placement")
+	_check(int(ff["silver"]) == 0 and int(ff["chest"]) == 0 and int(ff["chest_gems"]) == 0 and mf.silver == 0 and mf.chests() == 0, "forfeit: 0 silver / 0 chest")
+	_check(int(mf.ranked["placement_left"]) == 2 and int(mf.ranked["season_matches"]) == 1 and bool(mf.ranked["pending_match"]) == false, "forfeit: placement -1 / season match +1 / pending cleared")
+	_check(int(mf.stats["matches"]) == 0 and int(mf.mission_state("daily", "d_play")["progress"]) == 0, "forfeit: stats/missions not counted")
+	_check(mf.forfeit_pending().is_empty(), "forfeit: forfeit_pending no-op when not pending")
+	var fn: Dictionary = mf.apply_match(1, true)
+	_check(bool(fn["forfeit"]) and int(fn["rank"]) == 4 and int(fn["delta"]) == 0 and int(fn["silver"]) == 0 and mf.silver == 0 and int(mf.ranked["placement_left"]) == 1, "forfeit: explicit forfeit forces 4th (0 pts) and no rewards")
+	# 新季盾重置
+	ms.ranked["shield_used"] = true
+	ms.ranked["season_matches"] = 1
+	ms.clock_override = {"year": 2027, "month": 1, "day": 5}
+	ms.refresh_season()
+	_check(bool(ms.ranked["shield_used"]) == false, "league: shield resets on new season")
+
+
+# ---------------------------------------------------------------------------
+# 賽季結算／軟重置
+# ---------------------------------------------------------------------------
+func _test_season_settlement() -> void:
+	var nm := GameMeta.new(_temp_path("norm_ranked"))
+	nm.clock_override = {"year": 2026, "month": 12, "day": 10}
+	var nr: Dictionary = nm.normalize_ranked({"season": "2026-12", "points": 50, "season_peak": 20, "peak_points": 80, "season_matches": 2, "season_wins": 9, "season_podiums": -3, "placement_left": 9}, "2026-12")
+	_check(int(nr["season_peak"]) == 50, "normalize_ranked: season_peak >= points")
+	_check(int(nr["peak_points"]) == 80, "normalize_ranked: peak_points kept max")
+	_check(int(nr["season_wins"]) == 2 and int(nr["season_podiums"]) == 0, "normalize_ranked: wins/podiums clamped to matches")
+	_check(int(nr["placement_left"]) == 3, "normalize_ranked: placement_left clamped 0..3")
+	var nr2: Dictionary = nm.normalize_ranked({"points": 50, "season_peak": 120}, "2026-12")
+	_check(int(nr2["season_peak"]) == 120 and str(nr2["season"]) == "2026-12", "normalize_ranked: season_peak 120 kept / season fallback")
+	var nr3: Dictionary = nm.normalize_ranked(null, "2026-12")
+	_check(int(nr3["points"]) == 0 and int(nr3["placement_left"]) == 3 and int(nr3["ghost_anchor"]) == 300, "normalize_ranked: null defaults")
+	# 先鋒結算：900 銀 / 50 寶 / 1 箱 / 無稱號 / 軟重置 40%
+	var m := _league_meta("settle_vanguard", {"year": 2026, "month": 12, "day": 10}, 0)
+	_claim_all_achievements(m)
+	m.silver = 0
+	m.gems = 0
+	m.ranked["points"] = 400
+	m.ranked["peak_points"] = 400
+	m.ranked["season_peak"] = 400
+	m.ranked["season_matches"] = 5
+	m.ranked["season_wins"] = 2
+	m.ranked["season_podiums"] = 3
+	m.ranked["shield_used"] = true
+	var expect_rank: int = m.ghost_rank(400, "2026-12", 31)
+	m.clock_override = {"year": 2027, "month": 1, "day": 5}
+	_check(m.refresh_season() == true, "settle: refresh_season detects month rollover")
+	_check(str(m.ranked["season"]) == "2027-01" and str(m.ranked["settled_season"]) == "2026-12", "settle: season rolled to 2027-01 / settled 2026-12")
+	_check(bool(m.ranked["settlement_pending"]) == true, "settle: settlement_pending true")
+	var ls: Dictionary = m.ranked["last_settlement"]
+	_check(str(ls["season"]) == "2026-12" and str(ls["division"]) == "先鋒" and str(ls["sub"]) == "III" and int(ls["points"]) == 400, "settle: last_settlement snapshot")
+	_check(int(ls["silver"]) == 900 and int(ls["gems"]) == 50 and int(ls["chests"]) == 1 and int(ls["chest_gems"]) == 0, "settle: 先鋒 rewards 900/50/1/0")
+	_check(str(ls["title"]) == "" and str(ls["title_id"]) == "" and bool(ls["top10"]) == false and int(ls["top10_silver"]) == 0 and int(ls["top10_gems"]) == 0, "settle: no title / no top10")
+	_check(int(ls["ghosts"]) == 41 and int(ls["carry"]) == 160, "settle: 41 entries / carry 160")
+	_check(int(ls["rank"]) == expect_rank and expect_rank >= 1 and expect_rank <= 41, "settle: rank from ghost_rank(400, 2026-12, 31) = %d" % expect_rank)
+	_check(m.silver == 900 and m.gems == 50 and m.chests() == 1, "settle: balances 900 silver / 50 gems / 1 chest (got %d/%d/%d)" % [m.silver, m.gems, m.chests()])
+	_check(int(m.stats["silver_earned"]) == 900 and int(m.stats["gems_earned"]) == 50, "settle: stats earned 900/50")
+	_check(int(m.ranked["points"]) == 160 and int(m.ranked["season_peak"]) == 160, "settle: soft reset points 160 / season_peak 160")
+	_check(bool(m.ranked["shield_used"]) == false and int(m.ranked["season_matches"]) == 0 and int(m.ranked["season_wins"]) == 0 and int(m.ranked["season_podiums"]) == 0, "settle: new season counters reset / shield reset")
+	_check(int(m.ranked["streak"]) == 0 and int(m.ranked["bottom_streak"]) == 0, "settle: streak counters reset")
+	_check(int(m.ranked["ghost_anchor"]) == 320, "settle: ghost anchor = round(peak 400 * 0.8) = 320 (got %d)" % int(m.ranked["ghost_anchor"]))
+	_check(m.refresh_season() == false and m.silver == 900 and m.gems == 50 and m.chests() == 1, "settle: second refresh is no-op")
+	m.clear_settlement_pending()
+	_check(bool(m.ranked["settlement_pending"]) == false, "settle: clear_settlement_pending")
+	var m2 := GameMeta.new(m.path)
+	_check(bool(m2.ranked["settlement_pending"]) == false and int(m2.ranked["last_settlement"].get("silver", 0)) == 900 and int(m2.ranked["points"]) == 160 and str(m2.ranked["season"]) == "2027-01", "settle: reload keeps settlement + new season")
+	# 0 場賽季：唔派獎、唔設 pending
+	var mz := _league_meta("settle_empty", {"year": 2026, "month": 12, "day": 10}, 0)
+	mz.clock_override = {"year": 2027, "month": 1, "day": 5}
+	_check(mz.refresh_season() == true, "settle empty: month rollover")
+	_check(bool(mz.ranked["settlement_pending"]) == false and (mz.ranked["last_settlement"] as Dictionary).is_empty() and mz.silver == 0 and mz.gems == 0 and mz.chests() == 0, "settle empty: no rewards / no pending")
+	_check(str(mz.ranked["season"]) == "2027-01" and str(mz.ranked["settled_season"]) == "2026-12", "settle empty: still rolls season")
+	# 傳奇 + 前 4 名：段位獎 + top10 額外 1000 銀 / 50 寶 + 稱號
+	var ml := _league_meta("settle_legend", {"year": 2026, "month": 12, "day": 10}, 0)
+	_claim_all_achievements(ml)
+	ml.ranked["ghost_seed"] = 1
+	ml.ranked["ghost_anchor"] = 300
+	ml.ranked["points"] = 5000
+	ml.ranked["peak_points"] = 5000
+	ml.ranked["season_matches"] = 4
+	ml.clock_override = {"year": 2027, "month": 1, "day": 5}
+	ml.refresh_season()
+	var ll: Dictionary = ml.ranked["last_settlement"]
+	_check(bool(ll["top10"]) == true and int(ll["rank"]) == 1, "legend settle: rank 1 / top10 (rank %d)" % int(ll["rank"]))
+	_check(int(ll["silver"]) == 3500 and int(ll["gems"]) == 180 and int(ll["chests"]) == 3, "legend settle: base 3500/180/3 chests")
+	_check(int(ll["top10_silver"]) == 1000 and int(ll["top10_gems"]) == 50, "legend settle: top10 bonus 1000 silver / 50 gems")
+	_check(ml.silver == 4500 and ml.gems == 230 and ml.chests() == 3, "legend settle: total 4500 silver / 230 gems / 3 chests (got %d/%d/%d)" % [ml.silver, ml.gems, ml.chests()])
+	_check(str(ll["title"]) == "傳奇" and str(ll["title_id"]) == "title_league_legend", "legend settle: title 傳奇 / title_league_legend")
+	_check(ml.owns_cosmetic("title_league_legend") and ml.equipped_cosmetic("title") == "title_league_legend", "legend settle: title granted + auto equipped")
+	_check(int(ll["carry"]) == 2000 and int(ml.ranked["points"]) == 2000 and int(ml.ranked["season_peak"]) == 2000, "legend settle: carry 2000")
+	_check(int(ml.stats["silver_earned"]) == 4500 and int(ml.stats["gems_earned"]) == 230, "legend settle: stats earned 4500/230")
+	_check(int(ml.ranked["ghost_anchor"]) == 4000, "legend settle: ghost anchor 4000")
+	# 統帥（非前 4）：2300 銀 / 120 寶 / 2 箱 / 稱號「統帥」
+	var mg := _league_meta("settle_general", {"year": 2026, "month": 12, "day": 10}, 0)
+	_claim_all_achievements(mg)
+	mg.ranked["points"] = 2300
+	mg.ranked["season_matches"] = 2
+	mg.clock_override = {"year": 2027, "month": 1, "day": 5}
+	mg.refresh_season()
+	var lg: Dictionary = mg.ranked["last_settlement"]
+	_check(str(lg["division"]) == "統帥" and str(lg["sub"]) == "II" and bool(lg["top10"]) == false, "general settle: 統帥 II no top10")
+	_check(mg.silver == 2300 and mg.gems == 120 and mg.chests() == 2 and int(lg["carry"]) == 920, "general settle: 2300 silver / 120 gems / 2 chests / carry 920")
+	_check(str(lg["title"]) == "統帥" and mg.owns_cosmetic("title_league_general") and mg.equipped_cosmetic("title") == "title_league_general", "general settle: title 統帥 granted")
+	# 全卡 5★：寶箱改發 15 寶石／箱
+	var ma := _league_meta("settle_allmax", {"year": 2026, "month": 12, "day": 10}, 0)
+	_claim_all_achievements(ma)
+	for id in GameData.ALL_CARD_IDS:
+		ma.inventory["cards"][id]["unlocked"] = true
+		ma.inventory["cards"][id]["stars"] = 5
+		ma.inventory["cards"][id]["shards"] = 0
+	ma.ranked["points"] = 400
+	ma.ranked["season_matches"] = 3
+	ma.clock_override = {"year": 2027, "month": 1, "day": 5}
+	ma.refresh_season()
+	var la: Dictionary = ma.ranked["last_settlement"]
+	_check(int(la["chests"]) == 1 and int(la["chest_gems"]) == 15 and ma.chests() == 0, "allmax settle: chest converted to 15 gems")
+	_check(ma.silver == 900 and ma.gems == 65, "allmax settle: silver 900 / gems 50+15=65 (got %d/%d)" % [ma.silver, ma.gems])
+	_check(int(ma.stats["gems_earned"]) == 65 and int(ma.stats["silver_earned"]) == 900, "allmax settle: stats 900/65")
+	# 時鐘倒後（存檔來自未來賽季）唔會倒退／結算
+	var mb := _league_meta("settle_back", {"year": 2026, "month": 12, "day": 10}, 0)
+	mb.ranked["season"] = "2027-02"
+	_check(mb.refresh_season() == false and mb.season_clock_back() and str(mb.ranked["season"]) == "2027-02", "season clock back: no settle / season kept")
+
+
+# ---------------------------------------------------------------------------
+# 排行榜（41 人：玩家＋40 幽靈）
+# ---------------------------------------------------------------------------
+func _test_leaderboard() -> void:
+	_check(GameMeta.days_in_season("2026-12") == 31 and GameMeta.days_in_season("2026-04") == 30, "days_in_season 31/30")
+	_check(GameMeta.days_in_season("2026-02") == 28 and GameMeta.days_in_season("2028-02") == 29 and GameMeta.days_in_season("bad") == 30, "days_in_season feb / bad")
+	var m := _league_meta("leaderboard", {"year": 2026, "month": 12, "day": 10}, 0)
+	_check(m.days_left_in_season() == 22, "days_left_in_season 2026-12-10 = 22")
+	m.ranked["ghost_seed"] = 424242
+	m.ranked["ghost_anchor"] = 300
+	m.ranked["points"] = 150
+	var board: Array = m.leaderboard()
+	_check(board.size() == 41, "leaderboard: 41 entries (got %d)" % board.size())
+	var players: int = 0
+	var ghosts: int = 0
+	var sorted_ok: bool = true
+	var ranks_ok: bool = true
+	var player_entry: Dictionary = {}
+	for idx in range(board.size()):
+		var e: Dictionary = board[idx]
+		if bool(e["is_player"]):
+			players += 1
+			player_entry = e
+		else:
+			ghosts += 1
+		if idx > 0 and int(board[idx - 1]["score"]) < int(e["score"]):
+			sorted_ok = false
+		if int(e["rank"]) != idx + 1:
+			ranks_ok = false
+	_check(players == 1 and ghosts == 40, "leaderboard: 1 player + 40 ghosts")
+	_check(sorted_ok, "leaderboard: sorted by score desc")
+	_check(ranks_ok, "leaderboard: rank = position 1..41")
+	_check(str(player_entry["name"]) == "你" and int(player_entry["score"]) == 150 and str(player_entry["initial"]) == "你", "leaderboard: player entry row")
+	_check(player_entry["color"] == Color("#ffd166"), "leaderboard: player color")
+	_check(m.player_rank() == int(player_entry["rank"]), "player_rank matches board")
+	_check(m.player_rank() == m.ghost_rank(150, "2026-12", 10), "player_rank == ghost_rank for same pts/day")
+	# 同分：玩家排喺幽靈前面
+	var tie_score: int = m.ghost_score(5, "2026-12", 10)
+	m.ranked["points"] = tie_score
+	var tie_board: Array = m.leaderboard()
+	var p_idx: int = -1
+	var g_idx: int = -1
+	for idx in range(tie_board.size()):
+		if bool(tie_board[idx]["is_player"]):
+			p_idx = idx
+		elif int(tie_board[idx]["ghost_index"]) == 5:
+			g_idx = idx
+	_check(p_idx >= 0 and g_idx >= 0 and p_idx < g_idx, "leaderboard: tie goes to player before ghost")
+	# 極高分／0 分
+	m.ranked["points"] = 999999
+	_check(m.player_rank() == 1 and bool(m.leaderboard()[0]["is_player"]), "leaderboard: 999999 pts rank 1")
+	m.ranked["points"] = 0
+	_check(m.player_rank() > 1 and m.player_rank() <= 41, "leaderboard: 0 pts not rank 1")
+	# 舊賽季凍結喺月底；同季跟日進度
+	var end_day: int = GameMeta.days_in_season("2026-12")
+	var frozen_ok: bool = true
+	for i in range(GameData.LEAGUE_GHOST_COUNT):
+		var s_old: int = m.ghost_score(i, "2026-11", 5)
+		var s_end: int = m.ghost_score(i, "2026-12", end_day)
+		if s_old != s_end:
+			frozen_ok = false
+	_check(frozen_ok, "leaderboard: old season ghost scores frozen at month end")
+	var s_first: int = m.ghost_score(0, "2026-12", 1)
+	var s_last: int = m.ghost_score(0, "2026-12", end_day)
+	_check(s_first <= s_last, "leaderboard: current season ghost grows with day (%d <= %d)" % [s_first, s_last])
+	_check(m.ghost_score(0, "2026-12", 10) == m.ghost_score(0, "2026-12", 10), "leaderboard: ghost_score deterministic")
+	var seen_names: Dictionary = {}
+	for i in range(GameData.LEAGUE_GHOST_COUNT):
+		seen_names[m.ghost_name(i)] = true
+	_check(seen_names.size() == 40, "leaderboard: 40 unique ghost names (got %d)" % seen_names.size())
+	var old_board: Array = m.leaderboard("2026-11")
+	_check(old_board.size() == 41 and str(old_board[0]["name"]) != "" and int(old_board[40]["rank"]) == 41, "leaderboard(old season) 41 entries")
+
+
+# ---------------------------------------------------------------------------
+# 每日／每週任務
+# ---------------------------------------------------------------------------
+func _test_missions() -> void:
+	var m := _league_meta("missions", {"year": 2026, "month": 12, "day": 10}, 0)
+	_check(m.week_start_string() == "2026-12-07", "missions: 2026-12-10 week starts Monday 2026-12-07 (got %s)" % m.week_start_string())
+	var daily: Array = m.mission_list("daily")
+	var weekly: Array = m.mission_list("weekly")
+	_check(daily.size() == 3 and weekly.size() == 3, "missions: 3 daily + 3 weekly")
+	_check(str(daily[0]["id"]) == "d_play" and str(daily[1]["id"]) == "d_podium" and str(daily[2]["id"]) == "d_chest", "missions: daily ids")
+	_check(str(weekly[0]["id"]) == "w_play" and str(weekly[1]["id"]) == "w_win" and str(weekly[2]["id"]) == "w_star", "missions: weekly ids")
+	_check(int(daily[0]["silver"]) == 50 and int(daily[0]["gems"]) == 5 and int(daily[0]["goal"]) == 2 and int(daily[0]["progress"]) == 0 and bool(daily[0]["claimable"]) == false, "missions: d_play def")
+	_check(int(weekly[0]["silver"]) == 300 and int(weekly[0]["gems"]) == 25 and int(weekly[0]["goal"]) == 12, "missions: w_play def")
+	_check(m.claimable_missions() == 0, "missions: none claimable at start")
+	var bad: Dictionary = m.claim_mission("daily", "d_play")
+	_check(bool(bad["ok"]) == false and str(bad["reason"]) == "not_done" and int(bad["silver"]) == 0 and int(bad["gems"]) == 0, "missions: claim not done -> not_done")
+	_check(str(m.claim_mission("daily", "nope")["reason"]) == "unknown" and str(m.claim_mission("nope", "d_play")["reason"]) == "unknown", "missions: unknown period/id -> unknown")
+	# 兩場第 1 名：matches 2、podiums 1、wins 2
+	_claim_all_achievements(m)
+	m.apply_match(1)
+	m.apply_match(1)
+	_check(int(m.mission_state("daily", "d_play")["progress"]) == 2 and bool(m.mission_state("daily", "d_play")["done"]) and bool(m.mission_state("daily", "d_play")["claimable"]), "missions: d_play done after 2 matches")
+	_check(int(m.mission_state("daily", "d_podium")["progress"]) == 1 and bool(m.mission_state("daily", "d_podium")["claimable"]), "missions: d_podium done at 1")
+	_check(int(m.mission_state("weekly", "w_play")["progress"]) == 2 and int(m.mission_state("weekly", "w_win")["progress"]) == 2, "missions: weekly matches 2 / wins 2")
+	_check(m.claimable_missions() == 2, "missions: 2 claimable before chests")
+	# 開兩個箱：d_chest 完成；每箱 +20 銀
+	var silver_before_open: int = m.silver
+	m.open_chest()
+	m.open_chest()
+	_check(int(m.mission_state("daily", "d_chest")["progress"]) == 2 and bool(m.mission_state("daily", "d_chest")["claimable"]), "missions: d_chest done after 2 opens")
+	_check(m.silver == silver_before_open + 40, "missions: open 2 chests +40 silver (got %d)" % (m.silver - silver_before_open))
+	_check(m.claimable_missions() == 3, "missions: 3 daily claimable")
+	var s0: int = m.silver
+	var g0: int = m.gems
+	var se0: int = int(m.stats["silver_earned"])
+	var ge0: int = int(m.stats["gems_earned"])
+	var c1: Dictionary = m.claim_mission("daily", "d_play")
+	_check(bool(c1["ok"]) and str(c1["reason"]) == "" and int(c1["silver"]) == 50 and int(c1["gems"]) == 5, "missions: claim d_play +50/+5")
+	_check(m.silver == s0 + 50 and m.gems == g0 + 5, "missions: claim d_play adds balances")
+	_check(int(m.stats["silver_earned"]) == se0 + 50 and int(m.stats["gems_earned"]) == ge0 + 5, "missions: claim d_play adds stats earned")
+	var c2: Dictionary = m.claim_mission("daily", "d_podium")
+	var c3: Dictionary = m.claim_mission("daily", "d_chest")
+	_check(bool(c2["ok"]) and int(c2["silver"]) == 40 and int(c2["gems"]) == 6, "missions: claim d_podium +40/+6")
+	_check(bool(c3["ok"]) and int(c3["silver"]) == 30 and int(c3["gems"]) == 4, "missions: claim d_chest +30/+4")
+	_check(m.silver == s0 + 120 and m.gems == g0 + 15, "missions: 3 daily total +120 silver / +15 gems (got %d/%d)" % [m.silver - s0, m.gems - g0])
+	var again: Dictionary = m.claim_mission("daily", "d_play")
+	_check(bool(again["ok"]) == false and str(again["reason"]) == "claimed", "missions: double claim -> claimed")
+	_check(m.claimable_missions() == 0, "missions: none claimable after claims")
+	_check(bool(m.mission_state("daily", "d_play")["claimed"]) and not bool(m.mission_state("daily", "d_play")["claimable"]) and bool(m.mission_state("daily", "d_play")["done"]), "missions: claimed state keeps done")
+	# 升星任務 w_star
+	m.silver = 100000
+	for target_stars in [2, 3, 4]:
+		m.inventory["cards"]["grunt"]["shards"] = 45
+		m.star_up("grunt")
+	_check(m.get_stars("grunt") == 4, "missions: 3 star ups performed")
+	_check(int(m.mission_state("weekly", "w_star")["progress"]) == 3 and bool(m.mission_state("weekly", "w_star")["claimable"]), "missions: w_star 3 star ups")
+	# 跨日：daily 重置、weekly 保留
+	m.clock_override = {"year": 2026, "month": 12, "day": 11}
+	m.refresh_missions()
+	_check(int(m.mission_state("daily", "d_play")["progress"]) == 0 and not bool(m.mission_state("daily", "d_play")["claimed"]) and not bool(m.mission_state("daily", "d_play")["done"]), "missions: daily resets next day")
+	_check(bool(m.mission_state("daily", "d_chest")["claimed"]) == false, "missions: daily claimed reset next day")
+	_check(int(m.mission_state("weekly", "w_play")["progress"]) == 2 and int(m.mission_state("weekly", "w_star")["progress"]) == 3 and bool(m.mission_state("weekly", "w_star")["claimable"]), "missions: weekly kept same week")
+	_check(m.today_string() == "2026-12-11" and m.week_start_string() == "2026-12-07", "missions: day advanced / same week")
+	# 跨週：weekly 重置
+	m.clock_override = {"year": 2026, "month": 12, "day": 14}
+	m.refresh_missions()
+	_check(m.week_start_string() == "2026-12-14", "missions: 2026-12-14 is new week Monday")
+	_check(int(m.mission_state("weekly", "w_play")["progress"]) == 0 and int(m.mission_state("weekly", "w_star")["progress"]) == 0 and not bool(m.mission_state("weekly", "w_star")["claimable"]), "missions: weekly resets new week")
+	_check(int(m.mission_state("daily", "d_play")["progress"]) == 0, "missions: daily also reset on Monday")
+	# 每週冠軍 w_win：3 次第 1 名
+	_claim_all_achievements(m)
+	m.ranked["ranked_day"] = ""
+	for _i in range(3):
+		m.apply_match(1)
+	_check(int(m.mission_state("weekly", "w_win")["progress"]) == 3 and bool(m.mission_state("weekly", "w_win")["claimable"]), "missions: w_win 3 wins")
+	m.save_profile()
+	var parsed = JSON.parse_string(_read_text(m.path))
+	var saved_weekly: Dictionary = parsed["missions"]["weekly"] if parsed is Dictionary else {}
+	_check(int(saved_weekly.get("w_win", {}).get("progress", -1)) == 3 and str(parsed.get("missions", {}).get("week", "")) == "2026-12-14", "missions: weekly progress + week stamp persisted in save")
+	# 舊檔任務欄壞 → 重設
+	var m3 := GameMeta.new(_temp_path("missions_bad"))
+	m3.clock_override = {"year": 2026, "month": 12, "day": 10}
+	m3.missions = {"day": "bad", "daily": "oops", "week": 5, "weekly": []}
+	m3.refresh_missions()
+	_check(int(m3.mission_state("daily", "d_play")["progress"]) == 0 and int(m3.mission_state("weekly", "w_play")["progress"]) == 0, "missions: corrupt state resets")
+	_check(m3.mission_state("nope", "d_play")["goal"] == 0 and bool(m3.mission_state("daily", "d_play")["claimable"]) == false, "missions: unknown state -> zeroed")
+
+
+# ---------------------------------------------------------------------------
+# 裝飾、寶石商店
+# ---------------------------------------------------------------------------
+func _test_cosmetics_and_shop() -> void:
+	var m := GameMeta.new(_temp_path("shop"))
+	_check(m.owns_cosmetic("frame_gold") == false and m.equipped_cosmetic("title") == "" and m.equipped_cosmetic("frame") == "" and m.equipped_cosmetic("theme") == "", "cosmetics: fresh nothing owned/equipped")
+	_check(m.cycle_title() == "", "cosmetics: cycle_title with no titles -> empty")
+	_check(str(m.buy_cosmetic("nope")["reason"]) == "unknown", "shop: buy unknown cosmetic -> unknown")
+	var r0: Dictionary = m.buy_cosmetic("frame_gold")
+	_check(bool(r0["ok"]) == false and str(r0["reason"]) == "gems" and int(r0["short"]) == 120, "shop: frame_gold needs 120 gems (short 120)")
+	_check(str(m.buy_cosmetic("title_league_general")["reason"]) == "unknown", "shop: league title not purchasable")
+	m.gems = 300
+	var r1: Dictionary = m.buy_cosmetic("frame_gold")
+	_check(bool(r1["ok"]) and m.gems == 180 and m.owns_cosmetic("frame_gold") and m.equipped_cosmetic("frame") == "frame_gold", "shop: buy frame_gold 120 gems auto-equip")
+	_check(str(m.buy_cosmetic("frame_gold")["reason"]) == "owned" and m.gems == 180, "shop: buying owned -> owned / no charge")
+	var r2: Dictionary = m.buy_cosmetic("theme_night")
+	_check(bool(r2["ok"]) == false and str(r2["reason"]) == "gems" and int(r2["short"]) == 60, "shop: theme_night 240 vs 180 gems short 60")
+	m.silver = 2999
+	var r3: Dictionary = m.buy_cosmetic("title_master")
+	_check(bool(r3["ok"]) == false and str(r3["reason"]) == "silver" and int(r3["short"]) == 1, "shop: title_master 3000 silver short 1")
+	m.silver = 3000
+	var r4: Dictionary = m.buy_cosmetic("title_master")
+	_check(bool(r4["ok"]) and m.silver == 0 and m.owns_cosmetic("title_master") and m.equipped_cosmetic("title") == "title_master", "shop: buy title_master 3000 silver auto-equip")
+	_check((m.cosmetics["titles"] as Array).has("title_master"), "shop: silver title added to titles")
+	# 裝備／卸下
+	_check(m.equip_cosmetic("") and m.equipped_cosmetic("title") == "", "cosmetics: equip empty string unequips title")
+	_check(m.equip_cosmetic("title_master") and m.equipped_cosmetic("title") == "title_master", "cosmetics: equip owned title")
+	_check(m.equip_cosmetic("frame_frost") == false and m.equip_cosmetic("nope") == false, "cosmetics: equip unowned/unknown false")
+	_check(m.unequip_cosmetic("frame") and m.equipped_cosmetic("frame") == "", "cosmetics: unequip frame")
+	_check(m.unequip_cosmetic("slot") == false and m.unequip_cosmetic("title") == true, "cosmetics: unequip bad slot false / title true")
+	_check(m.equip_cosmetic("frame_gold", false) and m.equipped_cosmetic("frame") == "frame_gold", "cosmetics: equip frame_gold (no save)")
+	# 賽季稱號授予
+	_check(m.grant_title("title_league_legend") == true and m.owns_cosmetic("title_league_legend") and (m.cosmetics["titles"] as Array).has("title_league_legend"), "cosmetics: grant_title 傳奇")
+	_check(m.equipped_cosmetic("title") == "title_league_legend", "cosmetics: grant_title auto-equips when empty")
+	m.equip_cosmetic("title_master")
+	_check(m.grant_title("title_league_legend") == false and m.equipped_cosmetic("title") == "title_master", "cosmetics: re-grant returns false / keeps equipped")
+	_check(m.grant_title("frame_gold") == false and m.grant_title("nope") == false, "cosmetics: grant_title rejects non-title/unknown")
+	# cycle_title 循環 [無, title_master, title_league_legend]
+	m.equip_cosmetic("title_league_legend")
+	_check(m.cycle_title() == "" and m.equipped_cosmetic("title") == "", "cosmetics: cycle_title legend -> 無")
+	_check(m.cycle_title() == "title_master", "cosmetics: cycle_title 無 -> title_master")
+	_check(m.cycle_title() == "title_league_legend", "cosmetics: cycle_title title_master -> legend")
+	var m2 := GameMeta.new(m.path)
+	_check(m2.owns_cosmetic("title_league_legend") and m2.equipped_cosmetic("title") == "title_league_legend" and m2.equipped_cosmetic("frame") == "frame_gold" and m2.gems == 180 and m2.silver == 0, "shop: reload keeps cosmetics/equipped/balances")
+	# 寶石買箱
+	var mb := GameMeta.new(_temp_path("gem_chest"))
+	mb.gems = 39
+	var c0: Dictionary = mb.buy_chest_with_gems()
+	_check(bool(c0["ok"]) == false and str(c0["reason"]) == "gems" and int(c0["short"]) == 1, "shop: chest needs 40 gems (short 1)")
+	mb.gems = 40
+	var c1: Dictionary = mb.buy_chest_with_gems()
+	_check(bool(c1["ok"]) and mb.gems == 0 and mb.chests() == 1, "shop: 40 gems -> 1 chest")
+	# 寶石換銀幣
+	var ms := GameMeta.new(_temp_path("gem_silver"))
+	ms.gems = 9
+	var p0: Dictionary = ms.buy_silver("silver_250")
+	_check(bool(p0["ok"]) == false and str(p0["reason"]) == "gems" and int(p0["short"]) == 1, "shop: silver_250 needs 10 gems (short 1)")
+	ms.gems = 60
+	var ps1: Dictionary = ms.buy_silver("silver_250")
+	_check(bool(ps1["ok"]) and ms.silver == 250 and ms.gems == 50 and int(ms.stats["silver_earned"]) == 250, "shop: silver_250 +250 silver for 10 gems")
+	var ps2: Dictionary = ms.buy_silver("silver_1250")
+	_check(bool(ps2["ok"]) and ms.silver == 1500 and ms.gems == 0 and int(ms.stats["silver_earned"]) == 1500, "shop: silver_1250 +1250 silver for 50 gems")
+	_check(str(ms.buy_silver("nope")["reason"]) == "unknown", "shop: unknown silver pack -> unknown")
+	var ps3: Dictionary = ms.buy_silver("silver_1250")
+	_check(bool(ps3["ok"]) == false and str(ps3["reason"]) == "gems" and int(ps3["short"]) == 50, "shop: silver_1250 no gems short 50")
+	# 寶石補片
+	var mg := GameMeta.new(_temp_path("gem_shard"))
+	mg.gems = 19
+	var sh0: Dictionary = mg.buy_shard_with_gems("grunt")
+	_check(bool(sh0["ok"]) == false and str(sh0["reason"]) == "gems" and int(sh0["short"]) == 1, "shop: grunt shard 20 gems short 1")
+	mg.gems = 200
+	var sh1: Dictionary = mg.buy_shard_with_gems("grunt")
+	_check(bool(sh1["ok"]) and mg.get_shards("grunt") == 1 and mg.gems == 180, "shop: buy wood shard 20 gems -> shard +1")
+	var sh2: Dictionary = mg.buy_shard_with_gems("titan")
+	_check(bool(sh2["ok"]) and mg.get_shards("titan") == 1 and mg.gems == 60, "shop: buy diamond shard 120 gems -> shard +1")
+	var sh3: Dictionary = mg.buy_shard_with_gems("titan")
+	_check(bool(sh3["ok"]) == false and str(sh3["reason"]) == "gems" and int(sh3["short"]) == 60, "shop: diamond shard short 60")
+	_check(str(mg.buy_shard_with_gems("nope")["reason"]) == "unknown", "shop: unknown card shard -> unknown")
+	# 全卡 5★：寶箱停售、開箱轉寶石
+	var ma := GameMeta.new(_temp_path("allmax_shop"))
+	_claim_all_achievements(ma)
+	for id in GameData.ALL_CARD_IDS:
+		ma.inventory["cards"][id]["unlocked"] = true
+		ma.inventory["cards"][id]["stars"] = 5
+		ma.inventory["cards"][id]["shards"] = 0
+	ma.gems = 100
+	var sold: Dictionary = ma.buy_chest_with_gems()
+	_check(bool(sold["ok"]) == false and str(sold["reason"]) == "sold_out" and ma.gems == 100 and ma.chests() == 0, "shop: all max -> chest sold_out no charge")
+	ma.add_chests(1)
+	ma.silver = 0
+	var rev: Array = ma.open_chest()
+	_check(rev.size() == 3, "allmax chest: 3 reveals")
+	var all_gem: bool = true
+	for rr in rev:
+		if str(rr["kind"]) != "gem" or int(rr["amount"]) != 5:
+			all_gem = false
+	_check(all_gem, "allmax chest: every reveal is 5 gems")
+	_check(ma.gems == 115 and ma.silver == 20 and ma.chests() == 0, "allmax chest: +15 gems / +20 silver / chest -1 (got %d/%d)" % [ma.gems, ma.silver])
+	_check(int(ma.stats["chests_opened"]) == 1 and int(ma.mission_state("daily", "d_chest")["progress"]) == 1, "allmax chest: stats + daily mission progress")

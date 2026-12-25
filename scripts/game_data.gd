@@ -206,6 +206,117 @@ const DEFAULT_TOWER_DECK := ["arrow", "cannon", "frost", "watcher", "tesla", "ve
 const DEFAULT_MONSTER_DECK := ["grunt", "runner", "mossling", "shield", "shade", "ram"]
 const STARTER_CARD_IDS := DEFAULT_TOWER_DECK + DEFAULT_MONSTER_DECK
 
+# ---------------------------------------------------------------------------
+# 帳號經濟：銀幣、寶石、聯賽、任務、裝飾（design-pack-selected.md）
+# ---------------------------------------------------------------------------
+const SILVER_U := {"wood": 150, "bronze": 200, "silver": 300, "gold": 450, "diamond": 600}
+const SILVER_STAR := {"wood": 300, "bronze": 360, "silver": 440, "gold": 540, "diamond": 660}
+const SILVER_COST_SCALE := 1.0
+const SILVER_OPEN_CHEST := 20
+const RANK_SILVER := {1: 150, 2: 100, 3: 60, 4: 40}
+const LEGACY_GIFT_SILVER := 3000
+const GEM_CHEST_PRICE := 40
+const GEM_CHEST_ALLMAX_REFUND := 15
+const GEM_OPEN_CHEST_ALLMAX := 5
+const GEM_SHARD_PRICE := {"wood": 20, "bronze": 25, "silver": 40, "gold": 70, "diamond": 120}
+const GEM_SILVER_PACKS := [{"id": "silver_250", "silver": 250, "gems": 10}, {"id": "silver_1250", "silver": 1250, "gems": 50}]
+
+const MILESTONE_THRESHOLDS := [20, 40, 60, 80, 100, 120, 140, 160]
+const MILESTONE_SILVER := [300, 400, 500, 600, 700, 800, 900, 1000]
+const MILESTONE_GEMS := [15, 20, 30, 45, 60, 80, 100, 100]
+
+const ACHIEVEMENTS := [
+	{"id": "first_win", "name": "初勝", "desc": "首次第 1 名", "silver": 200, "gems": 20},
+	{"id": "first_star", "name": "初次升星", "desc": "首次升星", "silver": 0, "gems": 15},
+	{"id": "first_5star", "name": "首張 5★", "desc": "任何卡到 5★", "silver": 300, "gems": 30},
+	{"id": "unlock_4", "name": "新面孔", "desc": "解鎖至 16 張", "silver": 0, "gems": 25},
+	{"id": "unlock_32", "name": "全員到齊", "desc": "32 張全解鎖", "silver": 500, "gems": 60},
+	{"id": "matches_50", "name": "50 場", "desc": "完成 50 場對局", "silver": 400, "gems": 40},
+	{"id": "matches_200", "name": "200 場", "desc": "完成 200 場對局", "silver": 600, "gems": 60},
+	{"id": "league_elite", "name": "精英", "desc": "首次到精英段位", "silver": 0, "gems": 50},
+	{"id": "all_5star", "name": "全員 5★", "desc": "32 張全 5★", "silver": 1000, "gems": 100},
+]
+const ACHIEVEMENT_STATUS_IDS := ["first_5star", "unlock_4", "unlock_32", "all_5star"]
+
+const LEAGUE_BASE := {1: 30, 2: 12, 3: -6, 4: -10}
+const LEAGUE_PLACEMENT := {1: 25, 2: 10, 3: 0, 4: 0}
+const LEAGUE_PLACEMENT_MATCHES := 3
+const LEAGUE_STREAK_PER := 2
+const LEAGUE_STREAK_CAP := 3
+const LEAGUE_DIMINISH_FULL := 12
+const LEAGUE_DIMINISH_MID := 24
+const LEAGUE_DIMINISH_MID_MULT := 0.6
+const LEAGUE_DIMINISH_LOW_MULT := 0.3
+const LEAGUE_SOFT_RESET := 0.4
+const LEAGUE_BOTTOM_PROTECT_AFTER := 3
+const LEAGUE_GHOST_COUNT := 40
+const LEAGUE_TOP10_NAMES := 4
+const LEAGUE_TOP10_SILVER := 1000
+const LEAGUE_TOP10_GEMS := 50
+const LEAGUE_MAJORS := ["見習", "先鋒", "精英", "統帥", "傳奇"]
+const LEAGUE_MAJOR_COLORS := {
+	"見習": Color("#a3b18a"),
+	"先鋒": Color("#c98b5a"),
+	"精英": Color("#c7d2e0"),
+	"統帥": Color("#ffd166"),
+	"傳奇": Color("#8be9fd"),
+}
+const LEAGUE_MAJOR_FLOORS := [0, 300, 750, 1700, 4000]
+const LEAGUE_SUB_FLOORS := [
+	[0, 100, 200],
+	[300, 450, 600],
+	[750, 1050, 1350],
+	[1700, 2300, 3000],
+	[4000, 5500, 7500],
+]
+const LEAGUE_SUB_NAMES := ["III", "II", "I"]
+const SEASON_REWARDS := {
+	"見習": {"silver": 500, "gems": 30, "chests": 1, "title": "", "title_id": ""},
+	"先鋒": {"silver": 900, "gems": 50, "chests": 1, "title": "", "title_id": ""},
+	"精英": {"silver": 1500, "gems": 80, "chests": 2, "title": "", "title_id": ""},
+	"統帥": {"silver": 2300, "gems": 120, "chests": 2, "title": "統帥", "title_id": "title_league_general"},
+	"傳奇": {"silver": 3500, "gems": 180, "chests": 3, "title": "傳奇", "title_id": "title_league_legend"},
+}
+const GHOST_PREFIXES := [
+	"赤羽", "灰石", "夜鷹", "鐵砧", "霜牙", "青磚", "白浪", "金穗", "墨松", "紅纓",
+	"雲豹", "石橋", "火鈴", "寒鴉", "風箏", "砂丘", "竹影", "雷紋", "霧港", "星塵",
+]
+const GHOST_SUFFIXES := ["守衛", "弓手", "工匠", "旅人", "哨兵", "船長"]
+
+const COSMETICS := {
+	"frame_gold": {"type": "frame", "name": "金環", "price": 120, "currency": "gems", "desc": "頭像框 · 聯賽榜你嘅頭像外環"},
+	"frame_frost": {"type": "frame", "name": "霜環", "price": 180, "currency": "gems", "desc": "頭像框 · 聯賽榜你嘅頭像外環"},
+	"theme_night": {"type": "theme", "name": "夜幕", "price": 240, "currency": "gems", "desc": "收藏底色 · 收藏頁背景"},
+	"theme_dawn": {"type": "theme", "name": "晨曦", "price": 260, "currency": "gems", "desc": "收藏底色 · 收藏頁背景"},
+	"title_master": {"type": "title", "name": "塔主", "price": 3000, "currency": "silver", "desc": "稱號 · 主選單顯示"},
+	"title_veteran": {"type": "title", "name": "百戰", "price": 5000, "currency": "silver", "desc": "稱號 · 主選單顯示"},
+	"title_league_general": {"type": "title", "name": "統帥", "price": -1, "currency": "", "desc": "聯賽統帥段位賽季獎"},
+	"title_league_legend": {"type": "title", "name": "傳奇", "price": -1, "currency": "", "desc": "聯賽傳奇段位賽季獎"},
+}
+const SHOP_LAYOUT := [
+	["frame_gold", "frame_frost", "theme_night"],
+	["theme_dawn", "title_master", "title_veteran"],
+	["chest", "silver_250", "silver_1250"],
+]
+const SHOP_DISPLAY := {
+	"chest": {"type": "chest", "name": "寶箱 ×1", "price": GEM_CHEST_PRICE, "currency": "gems", "desc": "3 抽碎片＋銀幣 20"},
+	"silver_250": {"type": "silver", "name": "銀幣 250", "price": 10, "currency": "gems", "desc": "1 寶石＝25 銀幣", "silver": 250},
+	"silver_1250": {"type": "silver", "name": "銀幣 1,250", "price": 50, "currency": "gems", "desc": "1 寶石＝25 銀幣", "silver": 1250},
+}
+
+const MISSIONS := {
+	"daily": [
+		{"id": "d_play", "name": "熱身", "stat": "matches", "goal": 2, "silver": 50, "gems": 5, "desc": "完成 2 場對局（棄權唔計）"},
+		{"id": "d_podium", "name": "上頒獎台", "stat": "podiums", "goal": 1, "silver": 40, "gems": 6, "desc": "任一對局入頭 3 名"},
+		{"id": "d_chest", "name": "開箱手氣", "stat": "chests_opened", "goal": 2, "silver": 30, "gems": 4, "desc": "打開 2 個寶箱"},
+	],
+	"weekly": [
+		{"id": "w_play", "name": "每週活躍", "stat": "matches", "goal": 12, "silver": 300, "gems": 25, "desc": "本週完成 12 場對局（棄權唔計）"},
+		{"id": "w_win", "name": "每週冠軍", "stat": "wins", "goal": 3, "silver": 250, "gems": 20, "desc": "本週第 1 名 3 次"},
+		{"id": "w_star", "name": "穩步成長", "stat": "star_ups", "goal": 3, "silver": 150, "gems": 15, "desc": "本週升星 3 次"},
+	],
+}
+
 const TOWER_ORDER := [
 	"arrow", "cannon", "frost", "watcher", "tesla", "venom",
 	"sniper", "flame", "amplifier", "armorBreaker", "vault", "twin",
@@ -304,7 +415,7 @@ const TOWERS := {
 		"name": "金庫塔", "short": "金", "tier": "gold", "cost": 75, "hp": 120.0, "damage": 0.0,
 		"interval": 0.0, "range": 0.0, "income_bonus": 5, "targeting": "first",
 		"color": Color("#ffd166"),
-		"desc": "每次收入結算額外 +5 金，升級再 +2。",
+		"desc": "每次收入結算額外 +5 資，升級再 +2。",
 	},
 	"twin": {
 		"name": "雙管塔", "short": "雙", "tier": "gold", "cost": 90, "hp": 130.0, "damage": 9.0,
@@ -476,7 +587,7 @@ const ACTION_MESSAGES := {
 	"occupied": "呢格已經有塔",
 	"notOwner": "唔可以喺對手嘅賽道起塔",
 	"wouldBlock": "無法封死路線",
-	"gold": "金幣不足",
+	"gold": "資金不足",
 	"noTarget": "冇合法目標",
 	"notFound": "搵唔到目標",
 	"maxLevel": "已達最高等級",
@@ -556,8 +667,8 @@ const LEVEL_EFFECTS := {
 		"lvl5": {"range_bonus": 1.0, "shred_bonus": 2.0, "armor_floor": -10.0, "text": "護甲崩解：光環半徑 +1 格、破甲 +2，護甲下限降至 −10。"},
 	},
 	"vault": {
-		"lvl3": {"compound_every": 5, "compound_bonus": 8, "text": "複利：每 5 次收入結算額外 +8 金。"},
-		"lvl5": {"compound_every": 3, "compound_bonus": 12, "text": "金庫網絡：每 3 次收入結算額外 +12 金。"},
+		"lvl3": {"compound_every": 5, "compound_bonus": 8, "text": "複利：每 5 次收入結算額外 +8 資。"},
+		"lvl5": {"compound_every": 3, "compound_bonus": 12, "text": "金庫網絡：每 3 次收入結算額外 +12 資。"},
 	},
 	"twin": {
 		"lvl3": {"focus": true, "text": "集中射擊：少過 2 個目標時，兩管集中打同一目標（傷害 ×2）。"},
@@ -1023,7 +1134,7 @@ static func tower_trait_lines(type: String) -> Array:
 	if def.has("shred"):
 		special.append("周圍地面敵人護甲 −%s" % _num(float(def["shred"]["armor"])))
 	if def.has("income_bonus"):
-		special.append("每次結算 +%d 金" % int(def["income_bonus"]))
+		special.append("每次結算 +%d 資" % int(def["income_bonus"]))
 	if str(def.get("targeting", "")) == "strongest":
 		special.append("優先攻擊最高 HP 目標")
 	if special.is_empty():
@@ -1034,7 +1145,7 @@ static func tower_trait_lines(type: String) -> Array:
 static func tower_tip(type: String, star: int = 1) -> Array:
 	var def: Dictionary = TOWERS[type]
 	var lines: Array = []
-	lines.append("%s · %d 金" % [def["name"], int(def["cost"])])
+	lines.append("%s · %d 資" % [def["name"], int(def["cost"])])
 	if float(def.get("damage", 0.0)) > 0.0:
 		lines.append("傷害 %s ／ %ss · 射程 %s 格" % [
 			_num(float(def["damage"])), _num(float(def["interval"])), _num(float(def["range"])),
@@ -1068,14 +1179,14 @@ static func monster_tip(type: String, level: int, max_level: int, star: int, upg
 	var count: int = monster_count(type)
 	var lines: Array = []
 	lines.append("%s · %s階 · %s" % [def["name"], tier_name(tier_id), stars_text(star)])
-	lines.append("每次派出：%d 隻 × %d 金 ＝ %d 金" % [count, unit_cost, unit_cost * count])
+	lines.append("每次派出：%d 隻 × %d 資 ＝ %d 資" % [count, unit_cost, unit_cost * count])
 	lines.append("收入 +%d（每次派出）" % int(def["income_gain"]))
 	lines.append("每隻：%s HP · 速度 %s 格／s · 裝甲 %s" % [
 		_num(float(def["hp"])), _num(float(def["speed"])), _num(float(def["armor"])),
 	])
 	lines.append("擊殺賞金 %d／隻 · 漏怪 −%d 生命" % [int(def["bounty"]), int(def["leak_damage"])])
 	if level < max_level and upgrade_cost >= 0:
-		lines.append("局內 Lv%d／%d · 升級 %d 金（點中央「＋」）" % [level, max_level, upgrade_cost])
+		lines.append("局內 Lv%d／%d · 升級 %d 資（點中央「＋」）" % [level, max_level, upgrade_cost])
 	else:
 		lines.append("局內 Lv%d／%d（已滿級）" % [level, max_level])
 	for trait_id in def["traits"]:
@@ -1096,3 +1207,99 @@ static func _num(value: float) -> String:
 	if is_equal_approx(value, round(value)):
 		return str(int(round(value)))
 	return String.num(value, 2)
+
+
+# ---------------------------------------------------------------------------
+# 帳號經濟 helper
+# ---------------------------------------------------------------------------
+static func _silver_round(base: float) -> int:
+	return int(round(base * SILVER_COST_SCALE / 10.0) * 10)
+
+
+static func silver_unlock_cost(card_id: String) -> int:
+	if not ALL_CARD_IDS.has(card_id):
+		return -1
+	return _silver_round(float(SILVER_U.get(card_tier(card_id), 150)))
+
+
+static func silver_star_cost(card_id: String) -> int:
+	if not ALL_CARD_IDS.has(card_id):
+		return -1
+	return _silver_round(float(SILVER_STAR.get(card_tier(card_id), 300)))
+
+
+static func gem_shard_price(card_id: String) -> int:
+	if not ALL_CARD_IDS.has(card_id):
+		return -1
+	return int(GEM_SHARD_PRICE.get(card_tier(card_id), 20))
+
+
+static func cosmetic_def(item_id: String) -> Dictionary:
+	if SHOP_DISPLAY.has(item_id):
+		return SHOP_DISPLAY[item_id]
+	if COSMETICS.has(item_id):
+		return COSMETICS[item_id]
+	return {}
+
+
+static func cosmetic_name(item_id: String) -> String:
+	if item_id == "":
+		return ""
+	return str(cosmetic_def(item_id).get("name", ""))
+
+
+static func league_division_name(index: int) -> String:
+	var i: int = clampi(index, 0, LEAGUE_MAJORS.size() * 3 - 1)
+	return "%s %s" % [LEAGUE_MAJORS[i / 3], LEAGUE_SUB_NAMES[i % 3]]
+
+
+## 由聯賽分導出段位（唔另存）。回傳 major_index／sub_index／floor／ceil／next_at 等。
+static func league_division_for(points: int) -> Dictionary:
+	var p: int = max(0, points)
+	var major_index: int = 0
+	for i in range(LEAGUE_MAJORS.size()):
+		if p >= int(LEAGUE_MAJOR_FLOORS[i]):
+			major_index = i
+	var floors: Array = LEAGUE_SUB_FLOORS[major_index]
+	var sub_index: int = 0
+	for s in range(3):
+		if p >= int(floors[s]):
+			sub_index = s
+	var floor_v: int = int(floors[sub_index])
+	var last_major: int = LEAGUE_MAJORS.size() - 1
+	var top: bool = major_index == last_major and sub_index == 2
+	var ceil_v: int = -1
+	if not top:
+		if sub_index < 2:
+			ceil_v = int(floors[sub_index + 1]) - 1
+		else:
+			ceil_v = int(LEAGUE_MAJOR_FLOORS[major_index + 1]) - 1
+	var index: int = major_index * 3 + sub_index
+	var next_name: String = ""
+	var next_at: int = -1
+	if not top:
+		next_at = ceil_v + 1
+		next_name = league_division_name(index + 1)
+	return {
+		"index": index,
+		"major_index": major_index,
+		"sub_index": sub_index,
+		"major": str(LEAGUE_MAJORS[major_index]),
+		"sub": str(LEAGUE_SUB_NAMES[sub_index]),
+		"name": "%s %s" % [LEAGUE_MAJORS[major_index], LEAGUE_SUB_NAMES[sub_index]],
+		"floor": floor_v,
+		"ceil": ceil_v,
+		"major_floor": int(LEAGUE_MAJOR_FLOORS[major_index]),
+		"color": LEAGUE_MAJOR_COLORS.get(LEAGUE_MAJORS[major_index], COL_TIER_NEUTRAL),
+		"next_at": next_at,
+		"next_name": next_name,
+		"top": top,
+	}
+
+
+static func mission_def(period: String, id: String) -> Dictionary:
+	var list: Array = MISSIONS.get(period, [])
+	for m in list:
+		if str(m.get("id", "")) == id:
+			return m
+	return {}

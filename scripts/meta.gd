@@ -1,9 +1,12 @@
 class_name GameMeta
 extends RefCounted
-## 局外成長：卡牌收藏（解鎖／星級／碎片／萬能碎片）、寶箱、牌組、預設、教學／音效設定。
-## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，存成單一 user://profile.json（v3）。
+## 局外成長：卡牌收藏（解鎖／星級／碎片／萬能碎片）、銀幣／寶石、里程碑、成就、
+## 寶箱、聯賽、每日／每週任務、裝飾、牌組、預設、教學／音效設定。
+## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，存成單一 user://profile.json（v4）。
+## 規格：docs/design/economy-ranked/design-pack.md、design-pack-ranked.md、design-pack-selected.md
 
-const PROFILE_VERSION := 3
+const PROFILE_VERSION := 4
+const INVENTORY_VERSION := 3
 const DEFAULT_PATH := "user://profile.json"
 
 var path: String = DEFAULT_PATH
@@ -12,6 +15,18 @@ var deck: Dictionary = {}
 var presets: Dictionary = {}
 var tutorial_seen: bool = false
 var muted: bool = false
+var silver: int = 0
+var gems: int = 0
+var stats: Dictionary = {}
+var milestones: Dictionary = {}
+var achievements: Dictionary = {}
+var cosmetics: Dictionary = {}
+var ranked: Dictionary = {}
+var missions: Dictionary = {}
+## 載入舊檔（v1–v3）並完成遷移時設 true（用嚟決定要唔要即刻原子寫入）。
+var migrated_from_legacy: bool = false
+## 測試用：唔為 null 時取代系統日期（{year, month, day}）；正常遊玩設 null。
+var clock_override = null
 
 
 func _init(profile_path: String = DEFAULT_PATH) -> void:
@@ -34,11 +49,42 @@ static func create_initial_inventory() -> Dictionary:
 	for tier in GameData.UNIVERSAL_TIERS:
 		universal[tier] = 0
 	return {
-		"version": PROFILE_VERSION,
+		"version": INVENTORY_VERSION,
 		"cards": cards,
 		"chests": 0,
 		"universal_shards": universal,
 	}
+
+
+static func create_initial_stats() -> Dictionary:
+	return {
+		"matches": 0, "wins": 0, "podiums": 0, "chests_opened": 0,
+		"silver_earned": 0, "gems_earned": 0, "star_ups": 0, "unlocks": 0,
+	}
+
+
+static func create_initial_cosmetics() -> Dictionary:
+	return {"titles": [], "owned": [], "equipped": {"title": "", "frame": "", "theme": ""}}
+
+
+static func create_initial_ranked(season: String = "", seed_value: int = 0) -> Dictionary:
+	return {
+		"season": season, "points": 0, "peak_points": 0, "season_peak": 0,
+		"placement_left": GameData.LEAGUE_PLACEMENT_MATCHES,
+		"season_matches": 0, "season_wins": 0, "season_podiums": 0,
+		"streak": 0, "best_streak": 0, "bottom_streak": 0, "shield_used": false,
+		"ranked_day": "", "ranked_today": 0,
+		"ghost_seed": seed_value, "ghost_anchor": 300,
+		"pending_match": false, "settled_season": "",
+		"settlement_pending": false, "last_settlement": {},
+	}
+
+
+static func _empty_mission_period(period: String) -> Dictionary:
+	var out: Dictionary = {}
+	for m in GameData.MISSIONS.get(period, []):
+		out[str(m["id"])] = {"progress": 0, "claimed": false}
+	return out
 
 
 static func _to_float(value, fallback: float) -> float:
@@ -50,13 +96,17 @@ static func _to_float(value, fallback: float) -> float:
 	return fallback
 
 
+static func _to_int(value, fallback: int = 0) -> int:
+	return int(floor(_to_float(value, float(fallback))))
+
+
 static func normalize_inventory(raw) -> Dictionary:
 	var base: Dictionary = create_initial_inventory()
 	if not (raw is Dictionary):
 		return base
 	var data: Dictionary = raw
 	var raw_version: int = int(floor(_to_float(data.get("version", 2), 2.0)))
-	var legacy: bool = raw_version < PROFILE_VERSION
+	var legacy: bool = raw_version < INVENTORY_VERSION
 	var cards_raw = data.get("cards", null)
 	var universal: Dictionary = {}
 	var universal_raw = data.get("universal_shards", null)
@@ -106,7 +156,7 @@ static func normalize_inventory(raw) -> Dictionary:
 	var chests: float = _to_float(data.get("chests", 0), 0.0)
 	base["chests"] = max(0, int(floor(chests)))
 	base["universal_shards"] = universal
-	base["version"] = PROFILE_VERSION
+	base["version"] = INVENTORY_VERSION
 	return base
 
 
@@ -189,6 +239,200 @@ static func normalize_presets(raw) -> Dictionary:
 	return base
 
 
+static func normalize_stats(raw) -> Dictionary:
+	var base: Dictionary = create_initial_stats()
+	if not (raw is Dictionary):
+		return base
+	for key in base.keys():
+		base[key] = max(0, _to_int(raw.get(key, 0), 0))
+	return base
+
+
+static func normalize_milestones(raw) -> Dictionary:
+	var claimed: int = 0
+	if raw is Dictionary:
+		var c: int = max(0, _to_int(raw.get("claimed", 0), 0))
+		for th in GameData.MILESTONE_THRESHOLDS:
+			if c >= int(th):
+				claimed = int(th)
+	return {"claimed": claimed}
+
+
+static func normalize_achievements(raw) -> Dictionary:
+	var known: Array = []
+	for def in GameData.ACHIEVEMENTS:
+		known.append(str(def["id"]))
+	var claimed: Array = []
+	if raw is Dictionary and raw.get("claimed", null) is Array:
+		for id in raw["claimed"]:
+			if id is String and known.has(id) and not claimed.has(id):
+				claimed.append(id)
+	return {"claimed": claimed}
+
+
+static func normalize_cosmetics(raw) -> Dictionary:
+	var base: Dictionary = create_initial_cosmetics()
+	if not (raw is Dictionary):
+		return base
+	var data: Dictionary = raw
+	var owned: Array = []
+	if data.get("owned", null) is Array:
+		for id in data["owned"]:
+			if id is String and GameData.COSMETICS.has(id) and not owned.has(id):
+				owned.append(id)
+	var titles: Array = []
+	if data.get("titles", null) is Array:
+		for id in data["titles"]:
+			if id is String and GameData.COSMETICS.has(id) and str(GameData.COSMETICS[id].get("type", "")) == "title" and not titles.has(id):
+				titles.append(id)
+				if not owned.has(id):
+					owned.append(id)
+	var eq_raw = data.get("equipped", null)
+	var equipped: Dictionary = {"title": "", "frame": "", "theme": ""}
+	for slot in ["title", "frame", "theme"]:
+		var id: String = ""
+		if eq_raw is Dictionary:
+			var v = eq_raw.get(slot, "")
+			if v is String:
+				id = v
+		if id == "":
+			continue
+		if slot == "title":
+			if titles.has(id):
+				equipped["title"] = id
+		elif owned.has(id) and str(GameData.COSMETICS.get(id, {}).get("type", "")) == slot:
+			equipped[slot] = id
+	base["owned"] = owned
+	base["titles"] = titles
+	base["equipped"] = equipped
+	return base
+
+
+func normalize_ranked(raw, season: String) -> Dictionary:
+	var base: Dictionary = create_initial_ranked(season, 0)
+	if not (raw is Dictionary):
+		base["ghost_seed"] = _new_ghost_seed()
+		return base
+	var d: Dictionary = raw
+	var saved_season: String = str(d.get("season", "")) if d.get("season", null) is String else ""
+	base["season"] = saved_season if saved_season != "" else season
+	base["points"] = max(0, _to_int(d.get("points", 0), 0))
+	base["peak_points"] = max(int(base["points"]), _to_int(d.get("peak_points", 0), 0))
+	base["season_peak"] = max(int(base["points"]), _to_int(d.get("season_peak", 0), 0))
+	base["placement_left"] = clampi(_to_int(d.get("placement_left", GameData.LEAGUE_PLACEMENT_MATCHES), GameData.LEAGUE_PLACEMENT_MATCHES), 0, GameData.LEAGUE_PLACEMENT_MATCHES)
+	base["season_matches"] = max(0, _to_int(d.get("season_matches", 0), 0))
+	base["season_wins"] = clampi(_to_int(d.get("season_wins", 0), 0), 0, int(base["season_matches"]))
+	base["season_podiums"] = clampi(_to_int(d.get("season_podiums", 0), 0), 0, int(base["season_matches"]))
+	base["streak"] = max(0, _to_int(d.get("streak", 0), 0))
+	base["best_streak"] = max(int(base["streak"]), _to_int(d.get("best_streak", 0), 0))
+	base["bottom_streak"] = max(0, _to_int(d.get("bottom_streak", 0), 0))
+	base["shield_used"] = d.get("shield_used", false) == true
+	base["ranked_day"] = str(d.get("ranked_day", "")) if d.get("ranked_day", null) is String else ""
+	base["ranked_today"] = max(0, _to_int(d.get("ranked_today", 0), 0))
+	base["ghost_seed"] = _to_int(d.get("ghost_seed", 0), 0)
+	base["ghost_anchor"] = max(0, _to_int(d.get("ghost_anchor", 300), 300))
+	base["pending_match"] = d.get("pending_match", false) == true
+	base["settled_season"] = str(d.get("settled_season", "")) if d.get("settled_season", null) is String else ""
+	base["settlement_pending"] = d.get("settlement_pending", false) == true
+	var ls = d.get("last_settlement", null)
+	base["last_settlement"] = ls.duplicate(true) if ls is Dictionary else {}
+	return base
+
+
+static func _normalize_mission_period(period: String, raw) -> Dictionary:
+	var out: Dictionary = _empty_mission_period(period)
+	if not (raw is Dictionary):
+		return out
+	for m in GameData.MISSIONS.get(period, []):
+		var id: String = str(m["id"])
+		var entry = raw.get(id, null)
+		if entry is Dictionary:
+			out[id] = {
+				"progress": clampi(_to_int(entry.get("progress", 0), 0), 0, int(m["goal"])),
+				"claimed": entry.get("claimed", false) == true,
+			}
+	return out
+
+
+# ---------------------------------------------------------------------------
+# 日期（本地時間；測試可設 clock_override）
+# ---------------------------------------------------------------------------
+func _now_date_dict() -> Dictionary:
+	if clock_override is Dictionary:
+		return clock_override
+	var d: Dictionary = Time.get_date_dict_from_system()
+	return {"year": int(d.get("year", 2026)), "month": int(d.get("month", 1)), "day": int(d.get("day", 1))}
+
+
+func current_season_id() -> String:
+	var d: Dictionary = _now_date_dict()
+	return "%04d-%02d" % [int(d["year"]), int(d["month"])]
+
+
+func today_string() -> String:
+	var d: Dictionary = _now_date_dict()
+	return "%04d-%02d-%02d" % [int(d["year"]), int(d["month"]), int(d["day"])]
+
+
+func week_start_string() -> String:
+	var d: Dictionary = _now_date_dict()
+	var y: int = int(d["year"])
+	var m: int = int(d["month"])
+	var day: int = int(d["day"])
+	var unix: int = int(Time.get_unix_time_from_datetime_dict({
+		"year": y, "month": m, "day": day, "hour": 12, "minute": 0, "second": 0,
+	}))
+	var unix_day: int = int(floor(float(unix) / 86400.0))
+	var weekday: int = posmod(unix_day + 4, 7)  # 0=Sunday, 1=Monday, ...（1970-01-01 係星期四）
+	var back: int = (weekday + 6) % 7
+	return Time.get_date_string_from_unix_time(unix - back * 86400)
+
+
+static func days_in_month(year: int, month: int) -> int:
+	var days := [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	if month < 1 or month > 12:
+		return 30
+	if month == 2 and ((year % 4 == 0 and year % 100 != 0) or year % 400 == 0):
+		return 29
+	return int(days[month - 1])
+
+
+static func days_in_season(season: String) -> int:
+	var parts: PackedStringArray = season.split("-")
+	if parts.size() != 2:
+		return 30
+	if not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return 30
+	return days_in_month(int(parts[0]), int(parts[1]))
+
+
+func days_left_in_season() -> int:
+	var d: Dictionary = _now_date_dict()
+	var total: int = days_in_month(int(d["year"]), int(d["month"]))
+	return max(1, total - int(d["day"]) + 1)
+
+
+func season_clock_back() -> bool:
+	return str(ranked.get("season", "")) > current_season_id()
+
+
+func normalize_missions(raw) -> Dictionary:
+	var day: String = today_string()
+	var week: String = week_start_string()
+	var out: Dictionary = {
+		"day": day, "daily": _empty_mission_period("daily"),
+		"week": week, "weekly": _empty_mission_period("weekly"),
+	}
+	if not (raw is Dictionary):
+		return out
+	var data: Dictionary = raw
+	if str(data.get("day", "")) == day and data.get("daily", null) is Dictionary:
+		out["daily"] = _normalize_mission_period("daily", data["daily"])
+	if str(data.get("week", "")) == week and data.get("weekly", null) is Dictionary:
+		out["weekly"] = _normalize_mission_period("weekly", data["weekly"])
+	return out
+
+
 # ---------------------------------------------------------------------------
 # 存檔（原子寫入：temp → backup → rename；主檔壞／唔見就讀 .bak）
 # ---------------------------------------------------------------------------
@@ -200,12 +444,60 @@ func temp_path() -> String:
 	return path + ".tmp"
 
 
+func _reset_defaults() -> void:
+	inventory = create_initial_inventory()
+	deck = normalize_deck(null)
+	presets = create_default_presets()
+	tutorial_seen = false
+	muted = false
+	silver = 0
+	gems = 0
+	stats = create_initial_stats()
+	milestones = {"claimed": 0}
+	achievements = {"claimed": []}
+	cosmetics = create_initial_cosmetics()
+	ranked = create_initial_ranked(current_season_id(), _new_ghost_seed())
+	missions = normalize_missions(null)
+	migrated_from_legacy = false
+
+
 func _apply_profile(data: Dictionary) -> void:
 	inventory = normalize_inventory(data.get("inventory", null))
 	deck = normalize_deck(data.get("deck", null), inventory)
 	presets = normalize_presets(data.get("presets", null))
 	tutorial_seen = data.get("tutorial_seen", false) == true
 	muted = data.get("muted", false) == true
+	migrated_from_legacy = false
+	var raw_version: int = int(floor(_to_float(data.get("version", 3), 3.0)))
+	if raw_version >= PROFILE_VERSION:
+		silver = max(0, _to_int(data.get("silver", 0), 0))
+		gems = max(0, _to_int(data.get("gems", 0), 0))
+		stats = normalize_stats(data.get("stats", null))
+		milestones = normalize_milestones(data.get("milestones", null))
+		achievements = normalize_achievements(data.get("achievements", null))
+		cosmetics = normalize_cosmetics(data.get("cosmetics", null))
+		ranked = normalize_ranked(data.get("ranked", null), current_season_id())
+		missions = normalize_missions(data.get("missions", null))
+	else:
+		_migrate_v3_to_v4()
+	if int(ranked.get("ghost_seed", 0)) == 0:
+		ranked["ghost_seed"] = _new_ghost_seed()
+
+
+## v1／v2 → v3 normalizer 之後嘅舊檔：送 3,000 銀幣＋追溯里程碑＋4 項狀態成就；聯賽全新。
+## 逐個未領里程碑派銀幣＋寶石；其餘計數（首勝／首星／場數／精英）由 0 起。
+func _migrate_v3_to_v4() -> void:
+	migrated_from_legacy = true
+	silver = GameData.LEGACY_GIFT_SILVER
+	gems = 0
+	stats = create_initial_stats()
+	milestones = {"claimed": 0}
+	achievements = {"claimed": []}
+	cosmetics = create_initial_cosmetics()
+	ranked = create_initial_ranked(current_season_id(), _new_ghost_seed())
+	missions = normalize_missions(null)
+	_check_milestones()
+	_check_achievements()
 
 
 func _load_from(candidate: String) -> bool:
@@ -227,15 +519,16 @@ func _load_from(candidate: String) -> bool:
 
 
 func load_profile() -> void:
-	inventory = create_initial_inventory()
-	deck = normalize_deck(null)
-	presets = create_default_presets()
-	tutorial_seen = false
-	muted = false
+	_reset_defaults()
+	migrated_from_legacy = false
 	# 主檔唔存在／讀唔到／JSON 壞咗 → 試 .bak；再唔得就維持預設值。
 	if _load_from(path):
-		return
-	_load_from(backup_path())
+		pass
+	elif _load_from(backup_path()):
+		pass
+	if migrated_from_legacy:
+		# 遷移後即刻原子寫入（舊檔自動轉 .bak）。
+		save_profile()
 
 
 ## 回傳 true 表示新檔已經成功成為主檔；失敗時主檔（如有）維持不變。
@@ -255,6 +548,14 @@ func save_profile() -> bool:
 		"presets": presets,
 		"tutorial_seen": tutorial_seen,
 		"muted": muted,
+		"silver": silver,
+		"gems": gems,
+		"stats": stats,
+		"milestones": milestones,
+		"achievements": achievements,
+		"cosmetics": cosmetics,
+		"ranked": ranked,
+		"missions": missions,
 	}
 	# 1) 先寫完整內容去 .tmp（未掂過主檔）
 	var file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
@@ -282,6 +583,33 @@ func save_profile() -> bool:
 		DirAccess.remove_absolute(global_tmp)
 		return false
 	return true
+
+
+# ---------------------------------------------------------------------------
+# 通貨（銀幣／寶石）＋統計
+# ---------------------------------------------------------------------------
+func get_silver() -> int:
+	return silver
+
+
+func get_gems() -> int:
+	return gems
+
+
+func add_silver(amount: int) -> void:
+	if amount == 0:
+		return
+	silver = max(0, silver + amount)
+	if amount > 0:
+		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + amount
+
+
+func add_gems(amount: int) -> void:
+	if amount == 0:
+		return
+	gems = max(0, gems + amount)
+	if amount > 0:
+		stats["gems_earned"] = int(stats.get("gems_earned", 0)) + amount
 
 
 # ---------------------------------------------------------------------------
@@ -322,6 +650,37 @@ func _set_universal(tier_id: String, value: int) -> void:
 	inventory["universal_shards"][tier_id] = max(0, value)
 
 
+func unlocked_count() -> int:
+	var n: int = 0
+	for id in GameData.ALL_CARD_IDS:
+		if is_unlocked(id):
+			n += 1
+	return n
+
+
+func _any_card_max() -> bool:
+	for id in GameData.ALL_CARD_IDS:
+		if is_unlocked(id) and get_stars(id) >= GameData.MAX_STARS:
+			return true
+	return false
+
+
+func all_cards_max() -> bool:
+	for id in GameData.ALL_CARD_IDS:
+		if not is_unlocked(id) or get_stars(id) < GameData.MAX_STARS:
+			return false
+	return true
+
+
+## S = 已解鎖卡數 + Σ max(0, stars − 1)（新檔起始 12；全 32 5★ = 160）。
+func cards_progress_s() -> int:
+	var s: int = 0
+	for id in GameData.ALL_CARD_IDS:
+		if is_unlocked(id):
+			s += 1 + max(0, get_stars(id) - 1)
+	return s
+
+
 func chests() -> int:
 	return int(inventory.get("chests", 0))
 
@@ -330,27 +689,53 @@ func add_chests(count: int) -> void:
 	inventory["chests"] = max(0, chests() + int(floor(float(count))))
 
 
-func award_chest() -> int:
-	add_chests(GameData.CHESTS_PER_MATCH)
-	save_profile()
-	return chests()
+## 派箱：全 32 5★ 時自動轉 15 寶石／箱。回傳實際加入收藏嘅箱數（全部轉寶石＝0）。
+## 唔會自己 save（由 caller 一次過 save）。
+func award_chest(count: int = 1, do_save: bool = false) -> int:
+	var n: int = max(0, int(floor(float(count))))
+	if n <= 0:
+		return 0
+	var added: int = 0
+	if all_cards_max():
+		add_gems(GameData.GEM_CHEST_ALLMAX_REFUND * n)
+		added = 0
+	else:
+		add_chests(n)
+		added = n
+	if do_save:
+		save_profile()
+	return added
 
 
-func can_unlock(card_id: String) -> bool:
+## 解鎖檢查：先碎片、再銀幣。回傳 {ok, reason: ""|"shards"|"silver", short}。
+func can_unlock(card_id: String) -> Dictionary:
 	if not GameData.ALL_CARD_IDS.has(card_id) or is_unlocked(card_id):
-		return false
+		return {"ok": false, "reason": "", "short": 0}
 	var cost: int = GameData.card_unlock_cost(card_id)
-	return cost >= 0 and get_shards(card_id) >= cost
+	if cost < 0:
+		return {"ok": false, "reason": "", "short": 0}
+	var shard_short: int = max(0, cost - get_shards(card_id))
+	if shard_short > 0:
+		return {"ok": false, "reason": "shards", "short": shard_short}
+	var silver_cost: int = GameData.silver_unlock_cost(card_id)
+	var silver_short: int = max(0, silver_cost - silver)
+	if silver_short > 0:
+		return {"ok": false, "reason": "silver", "short": silver_short}
+	return {"ok": true, "reason": "", "short": 0}
 
 
 func unlock_card(card_id: String) -> bool:
-	if not can_unlock(card_id):
+	if not bool(can_unlock(card_id).get("ok", false)):
 		return false
 	var cost: int = GameData.card_unlock_cost(card_id)
+	var silver_cost: int = GameData.silver_unlock_cost(card_id)
 	var entry: Dictionary = card_entry(card_id)
 	entry["shards"] = get_shards(card_id) - cost
 	entry["unlocked"] = true
 	entry["stars"] = 1
+	silver = max(0, silver - silver_cost)
+	stats["unlocks"] = int(stats.get("unlocks", 0)) + 1
+	_check_progress()
 	save_profile()
 	return true
 
@@ -372,38 +757,138 @@ func split_payment(card_id: String, cost: int) -> Dictionary:
 	}
 
 
-func can_star_up(card_id: String) -> bool:
+## 升星檢查：先碎片（原始＋萬用）、再銀幣。回傳 {ok, reason, short}。
+func can_star_up(card_id: String) -> Dictionary:
 	if not GameData.ALL_CARD_IDS.has(card_id) or not is_unlocked(card_id):
-		return false
+		return {"ok": false, "reason": "", "short": 0}
 	var stars: int = get_stars(card_id)
 	if stars >= GameData.MAX_STARS:
-		return false
+		return {"ok": false, "reason": "", "short": 0}
 	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
 	if cost < 0:
-		return false
-	return bool(split_payment(card_id, cost).get("can_pay", false))
+		return {"ok": false, "reason": "", "short": 0}
+	var payment: Dictionary = split_payment(card_id, cost)
+	if not bool(payment.get("can_pay", false)):
+		return {"ok": false, "reason": "shards", "short": int(payment.get("short", 0))}
+	var silver_cost: int = GameData.silver_star_cost(card_id)
+	var silver_short: int = max(0, silver_cost - silver)
+	if silver_short > 0:
+		return {"ok": false, "reason": "silver", "short": silver_short}
+	return {"ok": true, "reason": "", "short": 0}
 
 
 func star_up(card_id: String) -> bool:
-	if not can_star_up(card_id):
+	if not bool(can_star_up(card_id).get("ok", false)):
 		return false
 	var entry: Dictionary = card_entry(card_id)
 	var stars: int = get_stars(card_id)
 	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
+	var silver_cost: int = GameData.silver_star_cost(card_id)
 	var payment: Dictionary = split_payment(card_id, cost)
 	if not bool(payment.get("can_pay", false)):
 		return false
 	var tier_id: String = GameData.card_tier(card_id)
 	entry["shards"] = get_shards(card_id) - int(payment["original"])
 	_set_universal(tier_id, get_universal(tier_id) - int(payment["universal"]))
+	silver = max(0, silver - silver_cost)
 	entry["stars"] = stars + 1
 	if int(entry["stars"]) >= GameData.MAX_STARS:
 		var leftover: int = get_shards(card_id)
 		if leftover > 0:
 			_set_universal(tier_id, get_universal(tier_id) + leftover)
 			entry["shards"] = 0
+	stats["star_ups"] = int(stats.get("star_ups", 0)) + 1
+	_mission_add("star_ups", 1)
+	_check_progress()
 	save_profile()
 	return true
+
+
+## 寶石補片／其他來源加碎片：5★ 卡 1:1 轉同階萬能碎片。唔 save。
+func add_shards(card_id: String, count: int = 1) -> void:
+	if not GameData.ALL_CARD_IDS.has(card_id) or count <= 0:
+		return
+	var tier_id: String = GameData.card_tier(card_id)
+	if get_stars(card_id) >= GameData.MAX_STARS:
+		_set_universal(tier_id, get_universal(tier_id) + count)
+	else:
+		var entry: Dictionary = card_entry(card_id)
+		entry["shards"] = get_shards(card_id) + count
+
+
+## 里程碑（S 門檻）＋成就檢查；自動派獎。回傳今次新增嘅 {silver, gems}。
+func _check_progress() -> Dictionary:
+	var s0: int = silver
+	var g0: int = gems
+	_check_milestones()
+	_check_achievements()
+	return {"silver": silver - s0, "gems": gems - g0}
+
+
+func _check_milestones() -> Dictionary:
+	var s: int = cards_progress_s()
+	var before_claimed: int = int(milestones.get("claimed", 0))
+	var claimed: int = before_claimed
+	var s_add: int = 0
+	var g_add: int = 0
+	for i in range(GameData.MILESTONE_THRESHOLDS.size()):
+		var th: int = int(GameData.MILESTONE_THRESHOLDS[i])
+		if th > claimed and s >= th:
+			s_add += int(GameData.MILESTONE_SILVER[i])
+			g_add += int(GameData.MILESTONE_GEMS[i])
+			claimed = th
+	if claimed != before_claimed:
+		milestones["claimed"] = claimed
+		silver += s_add
+		gems += g_add
+		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + s_add
+		stats["gems_earned"] = int(stats.get("gems_earned", 0)) + g_add
+		return {"silver": s_add, "gems": g_add}
+	return {"silver": 0, "gems": 0}
+
+
+func _achievement_condition(id: String) -> bool:
+	match id:
+		"first_win":
+			return int(stats.get("wins", 0)) >= 1
+		"first_star":
+			return int(stats.get("star_ups", 0)) >= 1
+		"first_5star":
+			return _any_card_max()
+		"unlock_4":
+			return unlocked_count() >= 16
+		"unlock_32":
+			return unlocked_count() >= GameData.ALL_CARD_IDS.size()
+		"matches_50":
+			return int(stats.get("matches", 0)) >= 50
+		"matches_200":
+			return int(stats.get("matches", 0)) >= 200
+		"league_elite":
+			return int(GameData.league_division_for(int(ranked.get("peak_points", 0)))["major_index"]) >= 2
+		"all_5star":
+			return all_cards_max()
+	return false
+
+
+func _check_achievements() -> Array:
+	var gained: Array = []
+	var claimed: Array = achievements.get("claimed", [])
+	for def in GameData.ACHIEVEMENTS:
+		var id: String = str(def["id"])
+		if claimed.has(id):
+			continue
+		if not _achievement_condition(id):
+			continue
+		claimed.append(id)
+		var s_add: int = int(def["silver"])
+		var g_add: int = int(def["gems"])
+		silver += s_add
+		gems += g_add
+		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + s_add
+		stats["gems_earned"] = int(stats.get("gems_earned", 0)) + g_add
+		gained.append(id)
+	achievements["claimed"] = claimed
+	return gained
 
 
 ## 寶箱池＝全 32 張（滿星卡再中會轉同階萬能碎片）。
@@ -427,14 +912,24 @@ static func pick_weighted(pool: Array, r: float) -> String:
 	return str(pool[pool.size() - 1])
 
 
-## 開一個寶箱：扣 1 箱，抽 CARDS_PER_CHEST 張；滿 5★ 轉同階萬能碎片。
+## 開一個寶箱：扣 1 箱，抽 CARDS_PER_CHEST 張；滿 5★ 轉同階萬能碎片；
+## 全 32 5★ 時每抽 +5 寶石；每次 +20 銀幣；計任務同統計。
 ## rng 可以係 Mulberry32（有 next_float()）；傳 null 就用 randf()。
 func open_chest(rng = null) -> Array:
 	if chests() <= 0:
 		return []
 	inventory["chests"] = chests() - 1
+	var maxed: bool = all_cards_max()
 	var reveals: Array = []
 	for _i in range(GameData.CARDS_PER_CHEST):
+		if maxed:
+			gems += GameData.GEM_OPEN_CHEST_ALLMAX
+			stats["gems_earned"] = int(stats.get("gems_earned", 0)) + GameData.GEM_OPEN_CHEST_ALLMAX
+			reveals.append({
+				"card_id": "", "kind": "gem", "amount": GameData.GEM_OPEN_CHEST_ALLMAX,
+				"tier": "", "stars": 0, "after_gems": gems,
+			})
+			continue
 		var pool: Array = chest_pool()
 		var r: float = rng.next_float() if rng != null else randf()
 		var card_id: String = pick_weighted(pool, r)
@@ -443,25 +938,596 @@ func open_chest(rng = null) -> Array:
 		if get_stars(card_id) >= GameData.MAX_STARS:
 			_set_universal(tier_id, get_universal(tier_id) + 1)
 			reveals.append({
-				"card_id": card_id,
-				"kind": "universal",
-				"amount": 1,
-				"tier": tier_id,
-				"stars": get_stars(card_id),
-				"after_universal": get_universal(tier_id),
+				"card_id": card_id, "kind": "universal", "amount": 1, "tier": tier_id,
+				"stars": get_stars(card_id), "after_universal": get_universal(tier_id),
 			})
 		else:
 			entry["shards"] = get_shards(card_id) + 1
 			reveals.append({
-				"card_id": card_id,
-				"kind": "shard",
-				"amount": 1,
-				"tier": tier_id,
-				"stars": get_stars(card_id),
-				"after": get_shards(card_id),
+				"card_id": card_id, "kind": "shard", "amount": 1, "tier": tier_id,
+				"stars": get_stars(card_id), "after": get_shards(card_id),
 			})
+	silver += GameData.SILVER_OPEN_CHEST
+	stats["silver_earned"] = int(stats.get("silver_earned", 0)) + GameData.SILVER_OPEN_CHEST
+	stats["chests_opened"] = int(stats.get("chests_opened", 0)) + 1
+	_mission_add("chests_opened", 1)
+	_check_progress()
 	save_profile()
 	return reveals
+
+
+# ---------------------------------------------------------------------------
+# 每日／每週任務（C5-C）
+# ---------------------------------------------------------------------------
+func refresh_missions() -> void:
+	missions = normalize_missions(missions)
+
+
+func _mission_add(stat: String, n: int) -> void:
+	if n <= 0:
+		return
+	refresh_missions()
+	for period in ["daily", "weekly"]:
+		if not (missions.get(period, null) is Dictionary):
+			continue
+		for m in GameData.MISSIONS.get(period, []):
+			if str(m.get("stat", "")) != stat:
+				continue
+			var id: String = str(m["id"])
+			var entry = missions[period].get(id, null)
+			if not (entry is Dictionary):
+				continue
+			entry["progress"] = clampi(int(entry.get("progress", 0)) + n, 0, int(m["goal"]))
+
+
+func mission_state(period: String, id: String) -> Dictionary:
+	refresh_missions()
+	var def: Dictionary = GameData.mission_def(period, id)
+	var entry = (missions.get(period, {}) as Dictionary).get(id, null) if missions.get(period, null) is Dictionary else null
+	if def.is_empty() or not (entry is Dictionary):
+		return {"progress": 0, "goal": 0, "claimed": false, "done": false, "claimable": false}
+	var prog: int = clampi(int(entry.get("progress", 0)), 0, int(def["goal"]))
+	var claimed: bool = bool(entry.get("claimed", false))
+	return {
+		"progress": prog, "goal": int(def["goal"]), "claimed": claimed,
+		"done": prog >= int(def["goal"]), "claimable": prog >= int(def["goal"]) and not claimed,
+	}
+
+
+func mission_list(period: String) -> Array:
+	refresh_missions()
+	var out: Array = []
+	for m in GameData.MISSIONS.get(period, []):
+		var st: Dictionary = mission_state(period, str(m["id"]))
+		out.append({
+			"id": str(m["id"]), "name": str(m["name"]), "desc": str(m["desc"]),
+			"stat": str(m["stat"]), "goal": int(m["goal"]),
+			"silver": int(m["silver"]), "gems": int(m["gems"]),
+			"progress": int(st["progress"]), "claimed": bool(st["claimed"]),
+			"done": bool(st["done"]), "claimable": bool(st["claimable"]),
+		})
+	return out
+
+
+## 手動領取；成功回 {ok:true, reason:"", silver, gems}；否則 {ok:false, reason:"unknown"|"claimed"|"not_done"}。
+func claim_mission(period: String, id: String) -> Dictionary:
+	refresh_missions()
+	var def: Dictionary = GameData.mission_def(period, id)
+	if def.is_empty() or not (missions.get(period, null) is Dictionary):
+		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0}
+	var entry = missions[period].get(id, null)
+	if not (entry is Dictionary):
+		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0}
+	if bool(entry.get("claimed", false)):
+		return {"ok": false, "reason": "claimed", "silver": 0, "gems": 0}
+	if int(entry.get("progress", 0)) < int(def["goal"]):
+		return {"ok": false, "reason": "not_done", "silver": 0, "gems": 0}
+	var s_add: int = int(def["silver"])
+	var g_add: int = int(def["gems"])
+	entry["claimed"] = true
+	silver += s_add
+	gems += g_add
+	stats["silver_earned"] = int(stats.get("silver_earned", 0)) + s_add
+	stats["gems_earned"] = int(stats.get("gems_earned", 0)) + g_add
+	save_profile()
+	return {"ok": true, "reason": "", "silver": s_add, "gems": g_add}
+
+
+func claimable_missions() -> int:
+	refresh_missions()
+	var n: int = 0
+	for period in ["daily", "weekly"]:
+		for m in GameData.MISSIONS.get(period, []):
+			if bool(mission_state(period, str(m["id"])).get("claimable", false)):
+				n += 1
+	return n
+
+
+# ---------------------------------------------------------------------------
+# 裝飾（C6-C）
+# ---------------------------------------------------------------------------
+func owns_cosmetic(item_id: String) -> bool:
+	return (cosmetics.get("owned", []) as Array).has(item_id)
+
+
+func equipped_cosmetic(slot: String) -> String:
+	var eq = cosmetics.get("equipped", null)
+	if not (eq is Dictionary):
+		return ""
+	return str(eq.get(slot, ""))
+
+
+func _add_owned_cosmetic(item_id: String) -> void:
+	if not GameData.COSMETICS.has(item_id):
+		return
+	if not cosmetics.has("owned") or not (cosmetics["owned"] is Array):
+		cosmetics["owned"] = []
+	if not (cosmetics["owned"] as Array).has(item_id):
+		(cosmetics["owned"] as Array).append(item_id)
+	if str(GameData.COSMETICS[item_id].get("type", "")) == "title":
+		if not cosmetics.has("titles") or not (cosmetics["titles"] is Array):
+			cosmetics["titles"] = []
+		if not (cosmetics["titles"] as Array).has(item_id):
+			(cosmetics["titles"] as Array).append(item_id)
+
+
+func _ensure_equipped_slots() -> void:
+	if not cosmetics.has("equipped") or not (cosmetics["equipped"] is Dictionary):
+		cosmetics["equipped"] = {"title": "", "frame": "", "theme": ""}
+	for slot in ["title", "frame", "theme"]:
+		if not cosmetics["equipped"].has(slot):
+			cosmetics["equipped"][slot] = ""
+
+
+## 購買裝飾（寶石或銀幣）；成功自動裝備。回 {ok, reason:""|"unknown"|"owned"|"gems"|"silver", short}。
+func buy_cosmetic(item_id: String) -> Dictionary:
+	if not GameData.COSMETICS.has(item_id):
+		return {"ok": false, "reason": "unknown", "short": 0}
+	var def: Dictionary = GameData.COSMETICS[item_id]
+	var price: int = int(def.get("price", -1))
+	if price < 0:
+		return {"ok": false, "reason": "unknown", "short": 0}
+	if owns_cosmetic(item_id):
+		return {"ok": false, "reason": "owned", "short": 0}
+	var currency: String = str(def.get("currency", ""))
+	if currency == "gems":
+		if gems < price:
+			return {"ok": false, "reason": "gems", "short": price - gems}
+		gems -= price
+	elif currency == "silver":
+		if silver < price:
+			return {"ok": false, "reason": "silver", "short": price - silver}
+		silver -= price
+	else:
+		return {"ok": false, "reason": "unknown", "short": 0}
+	_add_owned_cosmetic(item_id)
+	_ensure_equipped_slots()
+	var type: String = str(def.get("type", ""))
+	if ["title", "frame", "theme"].has(type):
+		cosmetics["equipped"][type] = item_id
+	save_profile()
+	return {"ok": true, "reason": "", "short": 0}
+
+
+func equip_cosmetic(item_id: String, do_save: bool = true) -> bool:
+	if item_id == "":
+		# 向後兼容設計文件：空字串＝卸下稱號（主選單 pill）。
+		_ensure_equipped_slots()
+		cosmetics["equipped"]["title"] = ""
+		if do_save:
+			save_profile()
+		return true
+	if not GameData.COSMETICS.has(item_id) or not owns_cosmetic(item_id):
+		return false
+	var type: String = str(GameData.COSMETICS[item_id].get("type", ""))
+	if not ["title", "frame", "theme"].has(type):
+		return false
+	_ensure_equipped_slots()
+	cosmetics["equipped"][type] = item_id
+	if do_save:
+		save_profile()
+	return true
+
+
+func unequip_cosmetic(slot: String) -> bool:
+	if not ["title", "frame", "theme"].has(slot):
+		return false
+	_ensure_equipped_slots()
+	cosmetics["equipped"][slot] = ""
+	save_profile()
+	return true
+
+
+## 聯賽賽季獎稱號：自動入 owned／titles；若目前冇稱號就自動裝備。唔 save。
+func grant_title(item_id: String) -> bool:
+	if not GameData.COSMETICS.has(item_id):
+		return false
+	if str(GameData.COSMETICS[item_id].get("type", "")) != "title":
+		return false
+	var was_owned: bool = owns_cosmetic(item_id)
+	_add_owned_cosmetic(item_id)
+	_ensure_equipped_slots()
+	if not was_owned and str(cosmetics["equipped"].get("title", "")) == "":
+		cosmetics["equipped"]["title"] = item_id
+	return not was_owned
+
+
+## 循環已擁有稱號：[無] + titles；回傳新裝備 id（"" = 無稱號）。
+func cycle_title() -> String:
+	var list: Array = [""]
+	var titles = cosmetics.get("titles", [])
+	if titles is Array:
+		for t in titles:
+			if t is String:
+				list.append(t)
+	var cur: String = equipped_cosmetic("title")
+	var idx: int = list.find(cur)
+	var nxt: String = str(list[(idx + 1) % list.size()]) if list.size() > 0 else ""
+	_ensure_equipped_slots()
+	cosmetics["equipped"]["title"] = nxt
+	save_profile()
+	return nxt
+
+
+# ---------------------------------------------------------------------------
+# 商店消耗（寶石）
+# ---------------------------------------------------------------------------
+func buy_chest_with_gems() -> Dictionary:
+	if all_cards_max():
+		return {"ok": false, "reason": "sold_out", "short": 0}
+	if gems < GameData.GEM_CHEST_PRICE:
+		return {"ok": false, "reason": "gems", "short": GameData.GEM_CHEST_PRICE - gems}
+	gems -= GameData.GEM_CHEST_PRICE
+	add_chests(1)
+	save_profile()
+	return {"ok": true, "reason": "", "short": 0}
+
+
+func buy_silver(pack_id: String) -> Dictionary:
+	var pack: Dictionary = {}
+	for p in GameData.GEM_SILVER_PACKS:
+		if str(p.get("id", "")) == pack_id:
+			pack = p
+			break
+	if pack.is_empty():
+		return {"ok": false, "reason": "unknown", "short": 0}
+	var price: int = int(pack["gems"])
+	if gems < price:
+		return {"ok": false, "reason": "gems", "short": price - gems}
+	gems -= price
+	add_silver(int(pack["silver"]))
+	save_profile()
+	return {"ok": true, "reason": "", "short": 0}
+
+
+func buy_shard_with_gems(card_id: String) -> Dictionary:
+	var price: int = GameData.gem_shard_price(card_id)
+	if price < 0:
+		return {"ok": false, "reason": "unknown", "short": 0}
+	if gems < price:
+		return {"ok": false, "reason": "gems", "short": price - gems}
+	gems -= price
+	add_shards(card_id, 1)
+	save_profile()
+	return {"ok": true, "reason": "", "short": 0}
+
+
+# ---------------------------------------------------------------------------
+# 聯賽（B1–B8；R7／R8）
+# ---------------------------------------------------------------------------
+static func _new_ghost_seed() -> int:
+	var s: int = int(randi() & 0x7fffffff)
+	return s if s != 0 else 1
+
+
+## 開季／換季檢查。回傳 true 表示今次有換季。
+func refresh_season() -> bool:
+	refresh_missions()
+	var cur: String = current_season_id()
+	var season: String = str(ranked.get("season", ""))
+	if season == cur or season > cur:
+		return false
+	if season != "" and str(ranked.get("settled_season", "")) != season:
+		settle_season(season)
+		ranked["settled_season"] = season
+	ranked["season"] = cur
+	ranked["shield_used"] = false
+	ranked["ghost_seed"] = _new_ghost_seed()
+	ranked["ghost_anchor"] = max(300, roundi(float(int(ranked.get("peak_points", 0))) * 0.8))
+	ranked["season_matches"] = 0
+	ranked["season_wins"] = 0
+	ranked["season_podiums"] = 0
+	ranked["streak"] = 0
+	ranked["bottom_streak"] = 0
+	ranked["season_peak"] = int(ranked.get("points", 0))
+	return true
+
+
+## 結算指定賽季（自動派獎、軟重置、設 settlement_pending）。回傳 last_settlement（0 場＝{}）。
+func settle_season(season: String) -> Dictionary:
+	if int(ranked.get("season_matches", 0)) <= 0:
+		return {}
+	var pts: int = int(ranked.get("points", 0))
+	var div: Dictionary = GameData.league_division_for(pts)
+	var day: int = days_in_season(season)
+	var rank: int = ghost_rank(pts, season, day)
+	var major: String = str(div["major"])
+	var top10: bool = major == "傳奇" and rank <= GameData.LEAGUE_TOP10_NAMES
+	var rewards: Dictionary = GameData.SEASON_REWARDS.get(major, GameData.SEASON_REWARDS["見習"])
+	var base_silver: int = int(rewards["silver"])
+	var base_gems: int = int(rewards["gems"])
+	var chests_add: int = int(rewards["chests"])
+	var title: String = str(rewards.get("title", ""))
+	var title_id: String = str(rewards.get("title_id", ""))
+	var top10_silver: int = GameData.LEAGUE_TOP10_SILVER if top10 else 0
+	var top10_gems: int = GameData.LEAGUE_TOP10_GEMS if top10 else 0
+	var silver_add: int = base_silver + top10_silver
+	var gems_add: int = base_gems + top10_gems
+	silver += silver_add
+	stats["silver_earned"] = int(stats.get("silver_earned", 0)) + silver_add
+	gems += gems_add
+	stats["gems_earned"] = int(stats.get("gems_earned", 0)) + gems_add
+	var chests_gems: int = 0
+	if chests_add > 0:
+		if all_cards_max():
+			chests_gems = GameData.GEM_CHEST_ALLMAX_REFUND * chests_add
+			gems += chests_gems
+			stats["gems_earned"] = int(stats.get("gems_earned", 0)) + chests_gems
+		else:
+			add_chests(chests_add)
+	if title_id != "":
+		grant_title(title_id)
+	var carry: int = floori(float(pts) * GameData.LEAGUE_SOFT_RESET)
+	ranked["points"] = carry
+	ranked["shield_used"] = false
+	ranked["last_settlement"] = {
+		"season": season,
+		"division": major,
+		"sub": str(div["sub"]),
+		"points": pts,
+		"rank": rank,
+		"ghosts": 1 + GameData.LEAGUE_GHOST_COUNT,
+		"silver": base_silver,
+		"gems": base_gems,
+		"chests": chests_add,
+		"chest_gems": chests_gems,
+		"title": title,
+		"title_id": title_id,
+		"top10": top10,
+		"top10_silver": top10_silver,
+		"top10_gems": top10_gems,
+		"carry": carry,
+	}
+	ranked["settlement_pending"] = true
+	return (ranked["last_settlement"] as Dictionary).duplicate(true)
+
+
+func clear_settlement_pending() -> void:
+	ranked["settlement_pending"] = false
+	save_profile()
+
+
+func _ghost_factor(r: float) -> float:
+	if r < 0.20:
+		return lerpf(0.40, 0.70, r / 0.20)
+	if r < 0.50:
+		return lerpf(0.70, 1.00, (r - 0.20) / 0.30)
+	if r < 0.80:
+		return lerpf(1.00, 1.30, (r - 0.50) / 0.30)
+	if r < 0.95:
+		return lerpf(1.30, 1.60, (r - 0.80) / 0.15)
+	return lerpf(1.60, 2.20, (r - 0.95) / 0.05)
+
+
+## 幽靈 i 喺賽季第 day 日嘅分數（決定性；同季用進度、舊季凍結月底）。
+func ghost_score(i: int, season: String, day: int) -> int:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(ranked.get("ghost_seed", 1)) + i * 7919
+	var factor: float = _ghost_factor(rng.randf())
+	var target: int = roundi(float(int(ranked.get("ghost_anchor", 300))) * factor)
+	var t: float = 1.0
+	if season == str(ranked.get("season", "")):
+		t = clampf(float(day) / float(max(1, days_in_season(season))), 0.0, 1.0)
+	return roundi(float(target) * t)
+
+
+func ghost_suffix_index(i: int) -> int:
+	var p: int = i % GameData.GHOST_PREFIXES.size()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(ranked.get("ghost_seed", 1)) + p * 7919
+	rng.randf()  # 同 ghost_score 嘅 factor 抽對齊
+	var s0: int = rng.randi_range(0, GameData.GHOST_SUFFIXES.size() - 1)
+	if i < GameData.GHOST_PREFIXES.size():
+		return s0
+	return (s0 + 3) % GameData.GHOST_SUFFIXES.size()
+
+
+func ghost_name(i: int) -> String:
+	var p: int = i % GameData.GHOST_PREFIXES.size()
+	return str(GameData.GHOST_PREFIXES[p]) + str(GameData.GHOST_SUFFIXES[ghost_suffix_index(i)])
+
+
+func ghost_avatar_color(i: int) -> Color:
+	var p: int = i % GameData.GHOST_PREFIXES.size()
+	return Color.from_hsv(float(absi(hash(GameData.GHOST_PREFIXES[p])) % 360) / 360.0, 0.45, 0.55)
+
+
+func ghost_rank(points: int, season: String, day: int) -> int:
+	var better: int = 0
+	for i in range(GameData.LEAGUE_GHOST_COUNT):
+		if ghost_score(i, season, day) > points:
+			better += 1
+	return 1 + better
+
+
+## 41 人榜（玩家＋40 幽靈）；分數高→低，同分玩家先，其餘按幽靈 index。
+func leaderboard(season: String = "", day: int = -1) -> Array:
+	var cur_season: String = str(ranked.get("season", ""))
+	if season == "":
+		season = cur_season
+	if day < 0:
+		var d: Dictionary = _now_date_dict()
+		day = int(d["day"])
+		if season != cur_season:
+			day = days_in_season(season)
+	var pts: int = int(ranked.get("points", 0))
+	var entries: Array = []
+	entries.append({
+		"is_player": true, "name": "你", "score": pts, "ghost_index": -1,
+		"color": Color("#ffd166"), "initial": "你",
+	})
+	for i in range(GameData.LEAGUE_GHOST_COUNT):
+		var s: int = ghost_score(i, season, day)
+		var nm: String = ghost_name(i)
+		entries.append({
+			"is_player": false, "name": nm, "score": s, "ghost_index": i,
+			"color": ghost_avatar_color(i), "initial": nm.substr(0, 1),
+		})
+	entries.sort_custom(func(a, b):
+		if int(a["score"]) != int(b["score"]):
+			return int(a["score"]) > int(b["score"])
+		if bool(a["is_player"]) != bool(b["is_player"]):
+			return bool(a["is_player"])
+		return int(a["ghost_index"]) < int(b["ghost_index"])
+	)
+	for idx in range(entries.size()):
+		entries[idx]["rank"] = idx + 1
+	return entries
+
+
+func player_rank(season: String = "", day: int = -1) -> int:
+	for e in leaderboard(season, day):
+		if bool(e["is_player"]):
+			return int(e["rank"])
+	return 1 + GameData.LEAGUE_GHOST_COUNT
+
+
+## 計分（R7）。回 {delta, base, mult, streak_bonus, bottom_protected}。
+func rp_delta(rank: int, today_ordinal: int, streak_before: int, bottom_before: int, placing: bool) -> Dictionary:
+	var r: int = clampi(rank, 1, 4)
+	if placing:
+		var d0: int = int(GameData.LEAGUE_PLACEMENT.get(r, 0))
+		return {"delta": d0, "base": d0, "mult": 1.0, "streak_bonus": 0, "bottom_protected": false}
+	var base: int = int(GameData.LEAGUE_BASE.get(r, 0))
+	if base < 0 and r == 4 and bottom_before >= GameData.LEAGUE_BOTTOM_PROTECT_AFTER:
+		return {"delta": 0, "base": 0, "mult": 1.0, "streak_bonus": 0, "bottom_protected": true}
+	var mult: float = 1.0
+	if base > 0:
+		if today_ordinal <= GameData.LEAGUE_DIMINISH_FULL:
+			mult = 1.0
+		elif today_ordinal <= GameData.LEAGUE_DIMINISH_MID:
+			mult = GameData.LEAGUE_DIMINISH_MID_MULT
+		else:
+			mult = GameData.LEAGUE_DIMINISH_LOW_MULT
+	var bonus: int = 0
+	if r == 1:
+		bonus = GameData.LEAGUE_STREAK_PER * min(streak_before, GameData.LEAGUE_STREAK_CAP)
+	return {"delta": roundi(float(base) * mult) + bonus, "base": base, "mult": mult, "streak_bonus": bonus, "bottom_protected": false}
+
+
+func begin_match() -> void:
+	refresh_season()
+	ranked["pending_match"] = true
+	save_profile()
+
+
+## 就算中途離開／關窗：當第 4 名，0 銀幣 0 箱（定級就消耗 1 場 ±0）。
+func forfeit_pending() -> Dictionary:
+	if not bool(ranked.get("pending_match", false)):
+		return {}
+	return apply_match(4, true)
+
+
+## 套用一場對局結果（R7 七步）。回傳結算 overlay 需要嘅全部資料。
+func apply_match(rank: int, forfeit: bool = false) -> Dictionary:
+	refresh_season()
+	var r: int = 4 if forfeit else clampi(rank, 1, 4)
+	var today: String = today_string()
+	if str(ranked.get("ranked_day", "")) != today:
+		ranked["ranked_day"] = today
+		ranked["ranked_today"] = 0
+	var ordinal: int = int(ranked.get("ranked_today", 0)) + 1
+	var before_pts: int = int(ranked.get("points", 0))
+	var before_div: Dictionary = GameData.league_division_for(before_pts)
+	var placing: bool = int(ranked.get("placement_left", 0)) > 0
+	var bottom_before: int = int(ranked.get("bottom_streak", 0))
+	var streak_before: int = int(ranked.get("streak", 0))
+	var calc: Dictionary = rp_delta(r, ordinal, streak_before, bottom_before, placing)
+	var delta: int = int(calc["delta"])
+	var raw_pts: int = before_pts + delta
+	var clamped: bool = raw_pts < 0
+	var new_pts: int = clampi(raw_pts, 0, 999999)
+	var new_div: Dictionary = GameData.league_division_for(new_pts)
+	var shield_protected: bool = false
+	if int(new_div["major_index"]) < int(before_div["major_index"]) and not bool(ranked.get("shield_used", false)):
+		new_pts = int(before_div["major_floor"])
+		ranked["shield_used"] = true
+		shield_protected = true
+		new_div = GameData.league_division_for(new_pts)
+	ranked["points"] = new_pts
+	var promoted: bool = int(new_div["index"]) > int(before_div["index"])
+	var demoted: bool = int(new_div["index"]) < int(before_div["index"])
+	if placing:
+		ranked["placement_left"] = max(0, int(ranked.get("placement_left", 0)) - 1)
+	var placement_completed: bool = placing and int(ranked.get("placement_left", 0)) == 0
+	if r == 1:
+		ranked["streak"] = streak_before + 1
+		ranked["best_streak"] = max(int(ranked.get("best_streak", 0)), int(ranked["streak"]))
+	else:
+		ranked["streak"] = 0
+	if bool(calc["bottom_protected"]):
+		ranked["bottom_streak"] = 0
+	elif r == 4:
+		ranked["bottom_streak"] = bottom_before + 1
+	else:
+		ranked["bottom_streak"] = 0
+	ranked["ranked_today"] = ordinal
+	ranked["season_matches"] = int(ranked.get("season_matches", 0)) + 1
+	if r == 1:
+		ranked["season_wins"] = int(ranked.get("season_wins", 0)) + 1
+	if r <= 3:
+		ranked["season_podiums"] = int(ranked.get("season_podiums", 0)) + 1
+	ranked["peak_points"] = max(int(ranked.get("peak_points", 0)), new_pts)
+	ranked["season_peak"] = max(int(ranked.get("season_peak", 0)), new_pts)
+	ranked["pending_match"] = false
+	var rank_silver: int = 0
+	var chest_gems: int = 0
+	var chest_added: int = 0
+	if not forfeit:
+		rank_silver = int(GameData.RANK_SILVER.get(r, 0))
+		silver += rank_silver
+		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + rank_silver
+		if all_cards_max():
+			chest_gems = GameData.GEM_CHEST_ALLMAX_REFUND
+			gems += chest_gems
+			stats["gems_earned"] = int(stats.get("gems_earned", 0)) + chest_gems
+		else:
+			add_chests(1)
+			chest_added = 1
+		stats["matches"] = int(stats.get("matches", 0)) + 1
+		if r == 1:
+			stats["wins"] = int(stats.get("wins", 0)) + 1
+		if r <= 3:
+			stats["podiums"] = int(stats.get("podiums", 0)) + 1
+		_mission_add("matches", 1)
+		if r <= 3:
+			_mission_add("podiums", 1)
+		if r == 1:
+			_mission_add("wins", 1)
+	_check_progress()
+	save_profile()
+	return {
+		"rank": r, "forfeit": forfeit,
+		"silver": rank_silver, "chest": chest_added, "chest_gems": chest_gems,
+		"delta": delta, "before": before_pts, "after": new_pts,
+		"placing": placing, "placement_completed": placement_completed,
+		"placement_left": int(ranked.get("placement_left", 0)),
+		"streak_bonus": int(calc["streak_bonus"]),
+		"bottom_protected": bool(calc["bottom_protected"]),
+		"shield_protected": shield_protected, "clamped": clamped,
+		"promoted": promoted, "demoted": demoted,
+		"division_before": before_div, "division_after": new_div,
+	}
 
 
 # ---------------------------------------------------------------------------

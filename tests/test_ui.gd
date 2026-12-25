@@ -139,43 +139,224 @@ func _run() -> void:
 	_key(main, KEY_M)
 	_check(main.meta.muted == false, "再按 M 開聲")
 
-	# --- 屬性表 ---
-	_check(main._menu_table_rect().position.y > main._menu_mute_rect().end.y, "屬性表掣喺音效掣下面")
-	_click(main, _center(main._menu_table_rect()))
-	_check(main.screen == main.SCREEN_TABLE and main.overlay == "", "主選單撳屬性表開啟")
-	_check(main.table_tab == 0 and main.table_sel_tower == 0, "屬性表預設塔分頁、第一行")
-	main.queue_redraw()
-	await process_frame
-	_click(main, _center(main._table_tab_rect(1)))
-	_check(main.table_tab == 1, "撳怪獸 tab 切換")
-	_click(main, _center(main._table_row_rect(1, 3)))
-	_check(main.table_sel_monster == 3, "撳怪獸第 4 行選取")
-	_key(main, KEY_UP)
-	_check(main.table_sel_monster == 2, "↑ 上移一行")
-	_key(main, KEY_DOWN)
-	_key(main, KEY_DOWN)
-	_check(main.table_sel_monster == 4, "↓ 下移一行")
-	main.queue_redraw()
-	await process_frame
-	_key(main, KEY_1)
-	_check(main.table_tab == 0, "數字 1 切返防禦塔")
-	_click(main, _center(main._table_row_rect(0, 5)))
-	_check(main.table_sel_tower == 5, "撳塔第 6 行選取")
-	main.table_sel_tower = 0
-	_key(main, KEY_UP)
-	_check(main.table_sel_tower == GameData.TOWER_ORDER.size() - 1, "↑ 由第一行循環去最後一行")
-	_key(main, KEY_TAB)
-	_check(main.table_tab == 1, "Tab 切去怪獸")
-	_key(main, KEY_TAB)
-	_check(main.table_tab == 0, "Tab 再切返塔")
-	main.queue_redraw()
-	await process_frame
-	_click(main, _center(main._table_back_rect()))
-	_check(main.screen == main.SCREEN_MENU, "屬性表撳返回主選單")
+	# --- 任務捷徑（取代舊屬性表 T） ---
 	_key(main, KEY_T)
-	_check(main.screen == main.SCREEN_TABLE, "主選單按 T 開屬性表")
+	_check(main.screen == main.SCREEN_MENU and main.overlay == "missions", "主選單按 T 開任務")
 	_key(main, KEY_ESCAPE)
-	_check(main.screen == main.SCREEN_MENU, "屬性表按 Esc 返主選單")
+	_check(main.screen == main.SCREEN_MENU and main.overlay == "", "Esc 關任務返主選單")
+
+	# --- 任務 overlay：Q／E 切 tab、1–3 領取、滑鼠領取／關閉 ---
+	_key(main, KEY_T)
+	_check(main.overlay == "missions" and main.missions_tab == "daily", "T 開任務，預設每日 tab")
+	main.meta.missions["daily"]["d_play"]["progress"] = 2
+	main.meta.missions["daily"]["d_podium"]["progress"] = 1
+	var m_silver0: int = main.meta.silver
+	var m_gems0: int = main.meta.gems
+	_key(main, KEY_1)
+	_check(bool(main.meta.mission_state("daily", "d_play")["claimed"]) and main.meta.silver == m_silver0 + 50 and main.meta.gems == m_gems0 + 5, "任務按 1 領取 d_play +50 銀 +5 寶石")
+	_check(main.toast_text.contains("已領取") and main.toast_text.contains("50"), "領取任務有 toast")
+	_key(main, KEY_1)
+	_check(main.meta.silver == m_silver0 + 50, "再按 1 唔會重複領")
+	_key(main, KEY_3)
+	_check(main.meta.silver == m_silver0 + 50 and not bool(main.meta.mission_state("daily", "d_chest")["claimed"]), "未完成任務撳 3 冇反應")
+	_click(main, _center(main._missions_claim_rect(1)))
+	_check(bool(main.meta.mission_state("daily", "d_podium")["claimed"]) and main.meta.silver == m_silver0 + 90 and main.meta.gems == m_gems0 + 11, "滑鼠撳領取 d_podium +40 銀 +6 寶石")
+	_key(main, KEY_E)
+	_check(main.missions_tab == "weekly", "E 切每週 tab")
+	_key(main, KEY_Q)
+	_check(main.missions_tab == "daily", "Q 切每日 tab")
+	_key(main, KEY_RIGHT)
+	_check(main.missions_tab == "weekly", "→ 切每週 tab")
+	_key(main, KEY_A)
+	_check(main.missions_tab == "daily", "A 切每日 tab")
+	_click(main, _center(main._missions_tab_rect("weekly")))
+	_check(main.missions_tab == "weekly", "滑鼠撳每週 tab")
+	main.meta.missions["weekly"]["w_play"]["progress"] = 12
+	main.meta.missions["weekly"]["w_win"]["progress"] = 3
+	_key(main, KEY_2)
+	_check(bool(main.meta.mission_state("weekly", "w_win")["claimed"]) and main.meta.silver == m_silver0 + 340 and main.meta.gems == m_gems0 + 31, "每週按 2 領取 w_win +250 銀 +20 寶石")
+	_key(main, KEY_3)
+	_check(not bool(main.meta.mission_state("weekly", "w_star")["claimed"]) and main.meta.silver == m_silver0 + 340, "未完成 w_star 撳 3 冇反應")
+	_click(main, _center(main._missions_row_rect(0)))
+	_check(main.overlay == "missions", "撳任務行本體唔會關閉")
+	_key(main, KEY_T)
+	_check(main.overlay == "", "T 關任務")
+	_key(main, KEY_T)
+	_click(main, _center(main._missions_close_rect()))
+	_check(main.overlay == "", "任務 × 掣關閉")
+	_key(main, KEY_T)
+	_click(main, Vector2(100.0, 400.0))
+	_check(main.overlay == "", "撳任務面板外關閉")
+
+	# --- 聯賽頁（L）：捲動／返回／開始對戰 ---
+	_click(main, _center(main._menu_league_rect()))
+	_check(main.screen == main.SCREEN_LEAGUE and main.overlay == "", "撳聯賽掣入聯賽頁")
+	_check(main.league_scroll >= 0 and main.league_scroll <= 26, "聯賽頁捲動位置合法")
+	_key(main, KEY_END)
+	_check(main.league_scroll == 26, "End 捲到底")
+	_key(main, KEY_HOME)
+	_check(main.league_scroll == 0, "Home 捲到頂")
+	_key(main, KEY_DOWN)
+	_check(main.league_scroll == 1, "↓ 捲一行")
+	_key(main, KEY_UP)
+	_check(main.league_scroll == 0, "↑ 捲返頂")
+	_key(main, KEY_PAGEDOWN)
+	_check(main.league_scroll == 10, "PageDown 捲 10 行")
+	_key(main, KEY_PAGEUP)
+	_check(main.league_scroll == 0, "PageUp 捲返")
+	_mb(main, Vector2(800.0, 400.0), MOUSE_BUTTON_WHEEL_DOWN, true)
+	_mb(main, Vector2(800.0, 400.0), MOUSE_BUTTON_WHEEL_DOWN, false)
+	_check(main.league_scroll == 2, "滑輪向下捲 2 行")
+	_mb(main, Vector2(800.0, 400.0), MOUSE_BUTTON_WHEEL_UP, true)
+	_mb(main, Vector2(800.0, 400.0), MOUSE_BUTTON_WHEEL_UP, false)
+	_check(main.league_scroll == 0, "滑輪向上捲返")
+	_click(main, _center(main._league_play_rect()))
+	_check(main.screen == main.SCREEN_DECK and main.overlay == "", "聯賽頁撳開始對戰 → 揀牌")
+	_key(main, KEY_ESCAPE)
+	_check(main.screen == main.SCREEN_MENU, "Esc 由揀牌返主選單")
+	_key(main, KEY_L)
+	_check(main.screen == main.SCREEN_LEAGUE, "主選單 L 入聯賽")
+	_key(main, KEY_L)
+	_check(main.screen == main.SCREEN_MENU, "聯賽頁 L 返主選單")
+	_key(main, KEY_L)
+	_click(main, _center(main._league_back_rect()))
+	_check(main.screen == main.SCREEN_MENU, "聯賽頁返回掣返主選單")
+
+	# --- 商店（B）：導航／提示／寶石確認／購買／稱號切換 ---
+	main.meta.gems = 0
+	main.meta.silver = 0
+	_key(main, KEY_B)
+	_check(main.overlay == "shop" and main.shop_index == 0, "主選單 B 開商店，預設第 0 格")
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.shop_message.contains("寶石不足") and main.shop_message.contains("120"), "冇寶石撳金環 → 提示仲差 120 寶石（%s）" % main.shop_message)
+	_key(main, KEY_RIGHT)
+	_check(main.shop_index == 1, "→ 去第 1 格")
+	_key(main, KEY_DOWN)
+	_check(main.shop_index == 4, "↓ 去第 4 格")
+	_key(main, KEY_LEFT)
+	_check(main.shop_index == 3, "← 去第 3 格")
+	_key(main, KEY_UP)
+	_check(main.shop_index == 0, "↑ 返第 0 格")
+	main.meta.gems = 300
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "gem_confirm" and main.gem_confirm_kind == "cosmetic" and main.gem_confirm_arg == "frame_gold" and main.gem_confirm_return == "shop", "撳金環開寶石確認")
+	_check(main._gem_confirm_affordable() and int(main._gem_confirm_info()["price"]) == 120, "確認窗資訊 120 寶石")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "shop" and main.meta.gems == 300 and not main.meta.owns_cosmetic("frame_gold"), "Esc 取消購買，冇扣寶石")
+	_key(main, KEY_ENTER)
+	_click(main, _center(main._gem_confirm_cancel_rect()))
+	_check(main.overlay == "shop" and main.meta.gems == 300 and not main.meta.owns_cosmetic("frame_gold"), "取消掣唔買")
+	_key(main, KEY_ENTER)
+	_key(main, KEY_ENTER)
+	_check(main.meta.gems == 180 and main.meta.owns_cosmetic("frame_gold") and main.meta.equipped_cosmetic("frame") == "frame_gold", "確認買金環：-120 寶石、自動裝備")
+	_check(main.overlay == "shop" and main.shop_message.contains("已購買"), "買完返商店有提示（%s）" % main.shop_message)
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.shop_message.contains("已裝備") and main.meta.gems == 180, "已裝備再撳 → 提示已裝備、唔扣錢")
+	main.shop_index = 2
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.shop_message.contains("仲差 60"), "主題 240 vs 180 → 提示仲差 60（%s）" % main.shop_message)
+	main.meta.gems = 300
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "gem_confirm" and main.gem_confirm_kind == "cosmetic" and main.gem_confirm_arg == "theme_night", "夠寶石開主題確認")
+	main.meta.gems = 100
+	_click(main, _center(main._gem_confirm_ok_rect()))
+	_check(main.overlay == "gem_confirm" and main.meta.gems == 100 and not main.meta.owns_cosmetic("theme_night"), "確認窗內寶石變少 → 撳確定只提示唔買")
+	_check(main.shop_message.contains("寶石不足") and main.shop_message.contains("140"), "不足提示同步上商店 message（%s）" % main.shop_message)
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "shop", "Esc 由確認窗返商店")
+	main.meta.gems = 0
+	main.meta.silver = 2000
+	main.shop_index = 4
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.shop_message.contains("仲差 1000"), "銀幣不足 → 提示仲差 1000 銀幣（%s）" % main.shop_message)
+	main.meta.silver = 3000
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "gem_confirm" and main.gem_confirm_kind == "title" and main.gem_confirm_arg == "title_master", "買稱號開確認")
+	_check(bool(main._gem_confirm_info()["is_silver"]) and str(main._gem_confirm_info()["price_text"]) == "−3,000 銀幣", "稱號確認以銀幣顯示 −3,000 銀幣")
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.meta.silver == 0 and main.meta.owns_cosmetic("title_master") and main.meta.equipped_cosmetic("title") == "title_master", "確認買稱號：-3000 銀幣、自動裝備")
+	_key(main, KEY_T)
+	_check(main.meta.equipped_cosmetic("title") == "" and main.shop_message.contains("已卸下稱號"), "T 切稱號：卸下（%s）" % main.shop_message)
+	_key(main, KEY_T)
+	_check(main.meta.equipped_cosmetic("title") == "title_master" and main.shop_message.contains("塔主"), "T 再切：裝備「塔主」")
+	main.shop_index = 6
+	main.meta.gems = 0
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.shop_message.contains("仲差 40"), "0 寶石買箱提示仲差 40（%s）" % main.shop_message)
+	main.meta.gems = 50
+	var chests_before: int = main.meta.chests()
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "gem_confirm" and main.gem_confirm_kind == "chest", "買箱開確認")
+	_click(main, _center(main._gem_confirm_ok_rect()))
+	_check(main.meta.gems == 10 and main.meta.chests() == chests_before + 1 and main.overlay == "shop" and main.shop_message.contains("寶箱 ×1"), "確認買箱：-40 寶石、+1 箱")
+	main.shop_index = 7
+	_click(main, _center(main._shop_buy_rect(7)))
+	_check(main.overlay == "gem_confirm" and main.gem_confirm_kind == "silver" and main.gem_confirm_arg == "silver_250", "撳買掣開銀幣包確認")
+	_key(main, KEY_ENTER)
+	_check(main.overlay == "shop" and main.meta.gems == 0 and main.meta.silver == 250 and main.shop_message.contains("銀幣 250"), "確認買銀幣 250：-10 寶石、+250 銀幣（%s）" % main.shop_message)
+	_click(main, _center(main._shop_cell_rect(1)))
+	_check(main.shop_index == 1 and main.overlay == "shop", "撳格仔本體只選取")
+	_key(main, KEY_B)
+	_check(main.overlay == "", "B 關商店")
+	_key(main, KEY_B)
+	_click(main, _center(main._shop_close_rect()))
+	_check(main.overlay == "", "× 掣關商店")
+	_key(main, KEY_B)
+	_click(main, Vector2(100.0, 400.0))
+	_check(main.overlay == "", "撳商店面板外關閉")
+	main.meta.gems = 0
+	main.meta.silver = 0
+
+	# --- 賽季結算 overlay：跨月後返主選單自動彈出 ---
+	main.meta.clock_override = {"year": 2026, "month": 12, "day": 10}
+	main.meta.ranked["season"] = "2026-12"
+	main.meta.ranked["ranked_day"] = "2026-12-10"
+	main.meta.ranked["points"] = 400
+	main.meta.ranked["peak_points"] = 400
+	main.meta.ranked["season_peak"] = 400
+	main.meta.ranked["season_matches"] = 4
+	main.meta.ranked["season_wins"] = 2
+	main.meta.ranked["season_podiums"] = 3
+	main.meta.ranked["placement_left"] = 0
+	main.meta.ranked["settled_season"] = ""
+	main.meta.ranked["settlement_pending"] = false
+	main.meta.ranked["last_settlement"] = {}
+	main.meta.silver = 0
+	main.meta.gems = 0
+	var chests_s0: int = main.meta.chests()
+	main.meta.clock_override = {"year": 2027, "month": 1, "day": 5}
+	main._back_to_menu()
+	_check(main.screen == main.SCREEN_MENU and main.overlay == "season_settle", "跨月返主選單自動彈賽季結算")
+	_check(str(main.meta.ranked["season"]) == "2027-01" and str(main.meta.ranked["last_settlement"]["season"]) == "2026-12", "結算後轉新賽季 2027-01")
+	_check(main.meta.silver == 900 and main.meta.gems == 50 and main.meta.chests() == chests_s0 + 1, "先鋒結算派 900 銀／50 寶／1 箱（%d/%d/%d）" % [main.meta.silver, main.meta.gems, main.meta.chests()])
+	_check(int(main.meta.ranked["points"]) == 160 and bool(main.meta.ranked["settlement_pending"]), "軟重置 160 分／pending")
+	_check(str(main.meta.ranked["last_settlement"]["division"]) == "先鋒" and str(main.meta.ranked["last_settlement"]["sub"]) == "III", "結算快照 先鋒 III")
+	_click(main, _center(main._season_settle_btn_rect()))
+	_check(main.overlay == "" and not bool(main.meta.ranked["settlement_pending"]), "撳繼續關結算並清 pending")
+	var settled_silver: int = main.meta.silver
+	main._back_to_menu()
+	_check(main.overlay == "", "已清 pending 唔會再彈結算")
+	# 重開遊戲：pending 仍會彈結算，唔會重複派獎
+	main.meta.ranked["settlement_pending"] = true
+	main.meta.save_profile()
+	var main_s = load("res://scripts/main.gd").new()
+	main_s.profile_path = TEST_PROFILE
+	main_s.fixed_seed = 424242
+	get_root().add_child(main_s)
+	await process_frame
+	_check(main_s.overlay == "season_settle", "重開時 pending 彈賽季結算")
+	_check(main_s.meta.silver == settled_silver, "重開唔會重複派獎")
+	_key(main_s, KEY_ENTER)
+	_check(main_s.overlay == "" and not bool(main_s.meta.ranked["settlement_pending"]), "重開後 Enter 關結算並清 pending")
+	main_s.queue_free()
+	await process_frame
+	main.meta.clock_override = null
+	main.meta.ranked["season"] = main.meta.current_season_id()
+	main.meta.ranked["settled_season"] = ""
+	main.meta.ranked["settlement_pending"] = false
+	# 清返本段造成嘅寶箱，畀後面收藏／開箱段落由 0 開始
+	main.meta.add_chests(-main.meta.chests())
+	main.meta.save_profile()
 
 	# --- 揀選牌組 ---
 	_click(main, _center(main._menu_play_rect()))
@@ -696,16 +877,26 @@ func _run() -> void:
 	_check(main.tutorial_active == false, "第二場唔再彈教學")
 	_check(main.meta.chests() == 1, "重開唔影響寶箱")
 	_check(main.sim.state.status == "running", "新一場 running")
-	# 暫停 → 重開
+	# 暫停 → 重開（經棄權確認）
 	_key(main, KEY_SPACE)
 	_click(main, _center(main._pause_restart_rect()))
-	_check(main.overlay == "" and main.sim.state.status == "running", "暫停撳重新開始")
-	# 暫停 → 返主選單
+	_check(main.overlay == "forfeit_confirm" and main.forfeit_confirm_action == "restart", "暫停撳重新開始 → 棄權確認")
+	_click(main, _center(main._forfeit_confirm_cancel_rect()))
+	_check(main.overlay == "pause" and main.sim.state.status == "running", "取消棄權返暫停、sim 仲行")
+	_click(main, _center(main._pause_restart_rect()))
+	_click(main, _center(main._forfeit_confirm_ok_rect()))
+	_check(main.overlay == "" and main.sim.state.status == "running", "確認重新開始 → 新一場 running")
+	_check(main.toast_text.contains("中途離開"), "棄權有提示")
+	# 暫停 → 返主選單（經棄權確認）
 	_key(main, KEY_SPACE)
 	_click(main, _center(main._pause_menu_rect()))
-	_check(main.screen == main.SCREEN_MENU and main.sim == null, "暫停撳返主選單")
+	_check(main.overlay == "forfeit_confirm" and main.forfeit_confirm_action == "menu", "暫停撳返主選單 → 棄權確認")
+	_click(main, _center(main._forfeit_confirm_ok_rect()))
+	_check(main.screen == main.SCREEN_MENU and main.sim == null, "確認棄權返主選單")
 
 	# --- 卡牌收藏：開箱／篩選／快速篩選／升星確認／混合支付／萬用轉化 ---
+	# 解鎖／升星而家要銀幣（雙軌）；測試直接俾足銀幣，專注收藏流程。
+	main.meta.silver = 100000
 	_key(main, KEY_C)
 	_check(main.screen == main.SCREEN_COLLECTION, "C 入卡牌收藏")
 	_check(main.collection_filter == "all" and main.overlay == "", "入收藏預設全部 filter")
@@ -892,13 +1083,13 @@ func _run() -> void:
 		if GameData.TOWERS.has(aid):
 			var tcost: int = int(GameData.TOWERS[aid]["cost"])
 			_check(str(hot_tile.get("label", "")) == "局內1級造塔", "塔詳情首格標籤係局內1級造塔：" + aid)
-			_check(str(hot_tile.get("value", "")) == "%d 金" % tcost, "塔詳情首格金額 = 局內 Lv1 造塔費 %d：" % tcost + aid)
-			_check(asub.contains("局內 Lv1 造塔 %d 金" % tcost), "塔副標題有局內 Lv1 造塔金額：" + aid)
+			_check(str(hot_tile.get("value", "")) == "%d 資" % tcost, "塔詳情首格金額 = 局內 Lv1 造塔費 %d：" % tcost + aid)
+			_check(asub.contains("局內 Lv1 造塔 %d 資" % tcost), "塔副標題有局內 Lv1 造塔金額：" + aid)
 		else:
 			var mcost: int = GameData.monster_total_cost(aid)
 			_check(str(hot_tile.get("label", "")) == "局內1級放怪", "怪詳情首格標籤係局內1級放怪：" + aid)
-			_check(str(hot_tile.get("value", "")) == "%d 金" % mcost, "怪詳情首格金額 = 局內 Lv1 放怪總額 %d：" % mcost + aid)
-			_check(asub.contains("局內 Lv1 放怪") and asub.contains("%d 金" % mcost), "怪副標題有局內 Lv1 放怪金額：" + aid)
+			_check(str(hot_tile.get("value", "")) == "%d 資" % mcost, "怪詳情首格金額 = 局內 Lv1 放怪總額 %d：" % mcost + aid)
+			_check(asub.contains("局內 Lv1 放怪") and asub.contains("%d 資" % mcost), "怪副標題有局內 Lv1 放怪金額：" + aid)
 	# 彈窗尺寸經過收細
 	var detail_r: Rect2 = main._collection_detail_rect()
 	_check(detail_r.size.x <= 470.0 and detail_r.size.y <= 640.0, "詳情彈窗已收細 (%dx%d)" % [int(detail_r.size.x), int(detail_r.size.y)])
@@ -1023,10 +1214,12 @@ func _run() -> void:
 	_click(main2, _center(main2._mute_btn_rect()))
 	_check(main2.meta.muted != muted_before and main2.sfx.muted == main2.meta.muted, "對戰撳靜音掣同步")
 	_click(main2, _center(main2._mute_btn_rect()))
-	# 撳重開掣
+	# 撳重開掣（經棄權確認）
 	var t_old: float = float(main2.sim.state.t)
 	_click(main2, _center(main2._restart_btn_rect()))
-	_check(main2.screen == main2.SCREEN_BATTLE and main2.overlay == "", "對戰撳重開掣重開")
+	_check(main2.overlay == "forfeit_confirm" and main2.forfeit_confirm_action == "restart", "對戰撳重開掣 → 棄權確認")
+	_click(main2, _center(main2._forfeit_confirm_ok_rect()))
+	_check(main2.screen == main2.SCREEN_BATTLE and main2.overlay == "", "確認重開掣重開")
 	_check(float(main2.sim.state.t) < t_old + 0.5, "重開 sim 時間歸零")
 	# 攻擊特效：飛行＋命中段有時長；擊殺有衝擊環＋更多粒子
 	main2.effects.clear()
