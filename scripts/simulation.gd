@@ -108,8 +108,8 @@ var _cast_seq: int = 1
 var _events: Array = []
 # 有光環嘅怪（warlord）；每 tick 重建一次，_aura_buffs 只需掃呢啲 source。
 var _aura_sources: Array = []
-# 入口出場閘：lane_index → 下一個可出場嘅絕對時間（state.t 基準）。只係排「幾時
-# 喺入口出現」，出場之後照舊冇碰撞體積，可以重疊／超越。
+# 入口出場閘：lane_index → 下一個可出場嘅絕對時間（state.t 基準）。只用喺基礎波；
+# 玩家召喚每批自己錯開，漏怪傳送就即刻出場。
 var _spawn_gate: Dictionary = {}
 
 
@@ -613,11 +613,13 @@ func _action_summon(player: PlayerState, action: Dictionary) -> Dictionary:
 
 	player.gold -= total_cost
 	player.income += int(def["income_gain"])
+	# 每批怪自己按 stagger 錯開；唔經入口閘，所以連續派多批會各自同時進行。
 	var level: int = int(player.monster_levels.get(monster_type, 1))
 	var stagger: float = GameData.monster_spawn_stagger(monster_type, level)
 	for i in range(count):
 		spawn_monster(player.id, lane_index, monster_type, {
 			"spawn_delay": float(i) * stagger,
+			"queue_at_entry": false,
 		})
 	_emit({
 		"event": "summoned", "player": player.id, "victim": lane_player.id,
@@ -723,12 +725,13 @@ func spawn_monster(owner_id: String, lane_index: int, type: String, options: Dic
 	var x: float = min(float(GameData.COLS - 1), float(GameData.ENTRY.x) + 0.5 + rng.next_float() * 0.2)
 	var y: float = max(0.0, min(float(GameData.ROWS - 1), float(GameData.ENTRY.y) + 0.5 + rng.range_float(-0.3, 0.3)))
 	var m: MonsterState = spawn_monster_at(owner_id, lane_index, type, x, y, options)
-	_queue_at_entry(m, lane_index, float(options.get("spawn_delay", 0.0)))
+	if bool(options.get("queue_at_entry", true)):
+		_queue_at_entry(m, lane_index, float(options.get("spawn_delay", 0.0)))
 	return m
 
 
-## 怪獸真正喺賽道入口出場時用（召喚、基礎波、漏怪傳送返入口）；分裂／召喚物
-## 喺死亡位置出現，唔經呢度。
+## 入口閘（只用喺基礎波）；召喚設 queue_at_entry=false，唔會排喺其他批次後面。
+## 分裂／召喚物喺死亡位置出現，唔經呢度。
 func _spawn_gap_for(m: MonsterState) -> float:
 	var eff: Dictionary = GameData.level_effect(m.type, m.level)
 	return GameData.monster_spawn_stagger(m.type, m.level, m.speed_mult * float(eff.get("speed_mult", 1.0)))
@@ -948,8 +951,8 @@ func _leave_lane(monster: MonsterState) -> void:
 	monster.y = clampf(float(GameData.ENTRY.y) + 0.5 + rng.range_float(-0.35, 0.35), 0.0, float(GameData.ROWS - 1))
 	monster.target_tower_id = -1
 	monster.attack_cooldown = 0.0
-	# 經入口閘排隊，幾隻同時漏入同一條賽道都唔會喺入口疊埋。
-	_queue_at_entry(monster, next_lane, 0.0)
+	# 漏怪唔排隊：一漏就即刻喺下一條賽道入口出現，就算一秒內累積十幾隻都一樣。
+	monster.spawn_delay = 0.0
 	_emit({
 		"event": "teleport", "monster_id": monster.id, "monster_type": monster.type,
 		"owner": monster.owner, "from_lane": from_lane, "to_lane": next_lane,

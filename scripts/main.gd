@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.10.0"
+const VERSION := "v0.11.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -80,11 +80,11 @@ const HELP_TEXTS := [
 	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
 	"升級／拆除：左鍵揀自己座塔，塔左右會彈出兩個圓圈——左邊「升級」（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5）、右邊「拆除」（賣塔，只可賣未升級塔，退一半資金）。亦可以用 U 升級、X 拆除。撳場上怪獸（要睇得見）打開屬性面板；滑鼠停留右下角放怪卡都會彈出完整屬性面板。",
-	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。短時間內連續撳多批，每批各自同時進行同樣嘅出場節奏，唔會後一批排喺前一批後面。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
-	"卡牌收藏：每場完結送寶箱 ×1＋銀幣（按名次 150／100／60／40）＋每箱 +20 銀幣；每箱抽 3 份碎片（全 32 張：怪獸按階權重 45／27／16／9／3，塔每張 25）。每張卡用自己嘅原始碎片（木／銅 5、銀 4、金 3、鑽 2）＋銀幣解鎖；解鎖後用碎片＋銀幣升星（最高 5★；碎片成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1），銀幣成本按階遞增）。5★ 後再抽到會 1:1 轉同階萬用碎片（只可補升星、唔可解鎖、唔跨階）；全 5★ 時寶箱改派寶石。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
+	"卡牌收藏：每場完結送寶箱 ×1＋銀幣（按名次 150／100／60／40）＋每箱 +20 銀幣；每箱抽 3 份碎片（分池：塔池 1 抽＋怪池 2 抽；塔池 12 張均等，怪池按階權重 45／27／16／9／3）。每張卡用自己嘅原始碎片（木／銅 5、銀 4、金 3、鑽 2）＋銀幣解鎖；解鎖後用碎片＋銀幣升星（最高 5★；碎片成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1），銀幣成本按階遞增）。5★ 後再抽到會 1:1 轉同階同類碎片（塔卡→塔碎片、怪卡→怪碎片，兩類唔互通、只可補升星）；多餘碎片可喺「碎片工坊」10:1 升階，或用塔碎片買對應階塔皮膚；全 5★ 時寶箱改派寶石。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
 	"銀幣、寶石、聯賽、任務：銀幣（帳號）嚟自對戰名次（150／100／60／40）＋每箱 +20＋每日／每週任務＋賽季獎勵＋聯賽前 10%，用嚟解鎖／升星／買稱號；寶石嚟自任務、賽季獎勵、聯賽前 10% 同全 5★ 寶箱轉化，用嚟寶石補 1 片、買寶箱（40）、銀幣包、裝飾。主選單 L 聯賽（5 大段×3 小段、每月 1 號 00:00 結算、軟重置 ×0.4、頭 3 場定級）；T 任務（每日／每週）；B 商店。",
 	"對手：藍 普通、綠 困難、橙 簡單，座位固定（同 line-td 一樣）。",
 ]
@@ -383,6 +383,17 @@ func _card_kind(card_id: String) -> String:
 	return ""
 
 
+## 呢張卡而家裝備緊嘅塔皮膚（怪卡／冇皮膚回 ""）。
+func _tower_skin_for(card_id: String) -> String:
+	if not GameData.TOWERS.has(card_id):
+		return ""
+	return meta.equipped_tower_skin(GameData.card_tier(card_id))
+
+
+func _shard_tier_label(kind: String, tier_id: String) -> String:
+	return "%s階%s碎片" % [GameData.tier_name(tier_id), GameData.shard_kind_name(kind)]
+
+
 func _style_button(rect: Rect2, label: String, fill: Color, border: Color, text_col: Color, hover_fill: Color, pressed_fill: Color, enabled: bool = true, size: int = 13, border_w: float = 1.5) -> void:
 	var hovered: bool = enabled and rect.has_point(hover_pos)
 	var pressed: bool = hovered and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
@@ -449,30 +460,42 @@ func _collection_counts() -> Dictionary:
 
 
 func _draw_universal_row(right_x: float, baseline_y: float) -> void:
+	# 右上角一次過顯示兩類碎片：塔碎片（金）｜怪碎片（銅），各自五階。
 	var size: int = 12
-	var lead: String = "萬能碎片　"
-	var parts: Array = []
-	var total_w: float = _text_w(lead, size)
-	for i in range(GameData.UNIVERSAL_TIERS.size()):
-		var tier_id: String = str(GameData.UNIVERSAL_TIERS[i])
-		var label: String = "%s %d" % [GameData.tier_name(tier_id), meta.get_universal(tier_id)]
-		var w: float = 10.0 + _text_w(label, size)
-		if i > 0:
-			w += _text_w(" · ", size)
-		parts.append({"tier": tier_id, "label": label, "w": w})
-		total_w += w
+	var blocks: Array = []
+	var total_w: float = 0.0
+	for k in range(GameData.SHARD_KINDS.size()):
+		var kind: String = str(GameData.SHARD_KINDS[k])
+		var lead: String = "%s碎片" % GameData.shard_kind_name(kind)
+		var parts: Array = []
+		var bw: float = _text_w(lead, size) + 7.0
+		for i in range(GameData.UNIVERSAL_TIERS.size()):
+			var tier_id: String = str(GameData.UNIVERSAL_TIERS[i])
+			var label: String = "%s%d" % [GameData.tier_name(tier_id), meta.get_universal(kind, tier_id)]
+			var w: float = 10.0 + _text_w(label, size)
+			parts.append({"tier": tier_id, "label": label, "w": w})
+			bw += w
+		blocks.append({"kind": kind, "lead": lead, "parts": parts, "w": bw})
+		total_w += bw
+	var sep_txt: String = "　"
+	var sep_w: float = _text_w(sep_txt, size)
+	total_w += sep_w
 	var x: float = right_x - total_w
-	_text(lead, x, baseline_y, size, GameData.COL_MUTED)
-	x += _text_w(lead, size)
-	for i in range(parts.size()):
-		var tcol: Color = GameData.tier_color(str(parts[i]["tier"]))
-		if i > 0:
-			_text(" · ", x, baseline_y, size, GameData.COL_MUTED)
-			x += _text_w(" · ", size)
-		_draw_diamond(Vector2(x + 3.0, baseline_y - 4.0), 3.0, tcol)
-		x += 10.0
-		_text(str(parts[i]["label"]), x, baseline_y, size, tcol)
-		x += _text_w(str(parts[i]["label"]), size)
+	for bi in range(blocks.size()):
+		var b: Dictionary = blocks[bi]
+		if bi > 0:
+			_text(sep_txt, x, baseline_y, size, GameData.COL_MUTED)
+			x += sep_w
+		var lead_col: Color = GameData.COL_GOLD if str(b["kind"]) == GameData.SHARD_KIND_TOWER else Color("#f0a875")
+		_text(str(b["lead"]), x, baseline_y, size, lead_col)
+		x += _text_w(str(b["lead"]), size) + 7.0
+		var parts2: Array = b["parts"]
+		for i in range(parts2.size()):
+			var tcol: Color = GameData.tier_color(str(parts2[i]["tier"]))
+			_draw_diamond(Vector2(x + 3.0, baseline_y - 4.0), 3.0, tcol)
+			x += 10.0
+			_text(str(parts2[i]["label"]), x, baseline_y, size, tcol)
+			x += _text_w(str(parts2[i]["label"]), size)
 
 
 func _draw_trait_chip(x: float, baseline_y: float, tag: String, col: Color, tag_w: float = 26.0) -> void:
@@ -699,7 +722,7 @@ func _gem_confirm_info() -> Dictionary:
 		out["price_text"] = "−%d 寶石" % price
 	elif kind == "chest":
 		out["item"] = "寶箱 ×1"
-		out["sub"] = "3 抽碎片＋銀幣 20"
+		out["sub"] = "塔 1 抽＋怪 2 抽＋銀幣 20"
 		out["price"] = GameData.GEM_CHEST_PRICE
 		out["price_text"] = "−%d 寶石" % GameData.GEM_CHEST_PRICE
 	elif kind == "silver":
@@ -1253,6 +1276,219 @@ func _cancel_preset_confirm() -> void:
 
 
 # ---------------------------------------------------------------------------
+# 收藏：碎片工坊（同類碎片 10:1 升階／塔皮膚）
+# ---------------------------------------------------------------------------
+func _open_shard_lab() -> void:
+	if overlay != "":
+		return
+	star_confirm_card_id = ""
+	unlock_confirm_card_id = ""
+	overlay = "shard_lab"
+	sfx.play("click")
+
+
+func _close_shard_lab() -> void:
+	if overlay == "shard_lab":
+		overlay = ""
+	sfx.play("click")
+
+
+func _do_shard_upgrade(kind: String, from_tier: String, all_times: bool) -> void:
+	var chk: Dictionary = meta.can_upgrade_universal(kind, from_tier)
+	if not bool(chk.get("ok", false)):
+		sfx.play("error")
+		match str(chk.get("reason", "")):
+			"max":
+				_toast("鑽石碎片已經係最高階，唔可以再升", GameData.COL_WARN)
+			"short":
+				_toast("%s唔夠 10 張（仲差 %d）" % [_shard_tier_label(kind, from_tier), int(chk.get("short", 0))], GameData.COL_WARN)
+			_:
+				_toast("呢款碎片唔可以升階", GameData.COL_WARN)
+		return
+	var times: int = int(chk.get("can_times", 1)) if all_times else 1
+	if times <= 0:
+		times = 1
+	var res: Dictionary = meta.upgrade_universal(kind, from_tier, times)
+	if not bool(res.get("ok", false)):
+		sfx.play("error")
+		_toast("%s唔夠（仲差 %d）" % [_shard_tier_label(kind, from_tier), int(res.get("short", 0))], GameData.COL_WARN)
+		return
+	sfx.play("star_up")
+	var converted: int = int(res.get("converted", times))
+	var to_tier: String = str(res.get("to_tier", ""))
+	_toast("升級成功：%d 張%s → %d 張%s" % [converted * GameData.SHARD_UPGRADE_RATE, _shard_tier_label(kind, from_tier), converted, _shard_tier_label(kind, to_tier)], GameData.COL_GOOD)
+
+
+func _do_shard_skin_action(tier_idx: int) -> void:
+	if tier_idx < 0 or tier_idx >= GameData.UNIVERSAL_TIERS.size():
+		return
+	var tier_id: String = str(GameData.UNIVERSAL_TIERS[tier_idx])
+	var skin_id: String = GameData.tower_skin_id(tier_id)
+	var def: Dictionary = GameData.tower_skin_def(skin_id)
+	if def.is_empty():
+		return
+	var skin_name: String = str(def.get("name", skin_id))
+	if meta.owns_cosmetic(skin_id):
+		if meta.equipped_tower_skin(tier_id) == skin_id:
+			meta.unequip_tower_skin(tier_id)
+			sfx.play("click")
+			_toast("已卸下%s（%s階塔用返原版外觀）" % [skin_name, GameData.tier_name(tier_id)], GameData.COL_TEXT)
+		else:
+			meta.equip_tower_skin(skin_id)
+			sfx.play("click")
+			_toast("已裝備%s（%s階塔）" % [skin_name, GameData.tier_name(tier_id)], GameData.COL_GOOD)
+		return
+	var price: int = int(def.get("price", 0))
+	var have: int = meta.get_universal(GameData.SHARD_KIND_TOWER, tier_id)
+	if have < price:
+		sfx.play("error")
+		_toast("塔碎片唔夠：%s仲差 %d 張（皮膚只收同階塔碎片）" % [_shard_tier_label(GameData.SHARD_KIND_TOWER, tier_id), price - have], GameData.COL_WARN)
+		return
+	var res: Dictionary = meta.buy_tower_skin(skin_id)
+	if not bool(res.get("ok", false)):
+		sfx.play("error")
+		match str(res.get("reason", "")):
+			"owned":
+				_toast("已經有呢款皮膚", GameData.COL_WARN)
+			"shards":
+				_toast("塔碎片唔夠（仲差 %d）" % int(res.get("short", 0)), GameData.COL_WARN)
+			_:
+				_toast("買唔到呢款皮膚", GameData.COL_WARN)
+		return
+	sfx.play("star_up")
+	_toast("買到＋裝備 %s（%s階塔皮膚）" % [skin_name, GameData.tier_name(tier_id)], GameData.COL_GOLD)
+
+
+func _click_shard_lab(pos: Vector2) -> void:
+	if _shard_lab_close_rect().has_point(pos) or _shard_lab_done_rect().has_point(pos):
+		_close_shard_lab()
+		return
+	if not _shard_lab_panel_rect().has_point(pos):
+		_close_shard_lab()
+		return
+	for kind_idx in range(GameData.SHARD_KINDS.size()):
+		var kind: String = str(GameData.SHARD_KINDS[kind_idx])
+		for i in range(GameData.UNIVERSAL_TIERS.size() - 1):
+			var tier_id: String = str(GameData.UNIVERSAL_TIERS[i])
+			if _shard_lab_upgrade_rect(kind_idx, i).has_point(pos):
+				_do_shard_upgrade(kind, tier_id, false)
+				return
+			if _shard_lab_upgrade_all_rect(kind_idx, i).has_point(pos):
+				_do_shard_upgrade(kind, tier_id, true)
+				return
+	for i in range(GameData.UNIVERSAL_TIERS.size()):
+		if _shard_lab_skin_btn_rect(i).has_point(pos):
+			_do_shard_skin_action(i)
+			return
+
+
+func _draw_shard_lab() -> void:
+	var panel: Rect2 = _shard_lab_panel_rect()
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.015, 0.025, 0.06, 0.8))
+	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
+	draw_rect(panel.grow(6.0), Color(0.0, 0.0, 0.0, 0.18))
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), Color("#4c8fd6"))
+	_text_center("碎片工坊", 800.0, 122.0, 24, GameData.COL_GOLD)
+	_text_center("10 張同類低階碎片 → 1 張同類高一階（木→銅→銀→金→鑽）；塔／怪碎片唔互通", 800.0, 146.0, 12, Color("#8a97b3"))
+	_button(_shard_lab_close_rect(), "×", Color("#3a4358"), true, 16)
+	_text("塔碎片（塔卡升星／塔皮膚）", 368.0, 178.0, 14, GameData.COL_GOLD)
+	_text("怪碎片（怪卡升星）", 812.0, 178.0, 14, Color("#f6a04d"))
+	for kind_idx in range(GameData.SHARD_KINDS.size()):
+		var kind: String = str(GameData.SHARD_KINDS[kind_idx])
+		for i in range(GameData.UNIVERSAL_TIERS.size()):
+			_draw_shard_lab_shard_row(kind, kind_idx, i)
+	_text("塔皮膚（只收同階塔碎片 · 只改外觀）", 368.0, 476.0, 14, GameData.COL_GOLD)
+	for i in range(GameData.UNIVERSAL_TIERS.size()):
+		_draw_shard_lab_skin_row(i)
+	_text("點樣用？", 812.0, 476.0, 14, GameData.COL_GOLD)
+	var notes: Array = [
+		"碎片分塔／怪兩類，各自有木／銅／銀／金／鑽五階。塔碎片只可以升塔階同買塔皮膚；怪碎片只可以升怪階。兩類唔可以互相轉換。",
+		"多餘碎片可 10:1 升階：撳「升 1 次」升一張，撳「全升」將該階可升次數一次過升晒。鑽石已經係最高階。",
+		"塔皮膚每階一款（木紋 20／銅鑄 20／銀輝 16／金冠 12／鑽稜 8），用同階塔碎片買；買入自動裝備，可隨時裝備／卸下。皮膚唔影響數值。",
+		"5★ 後抽到重複卡會自動轉為同階同類碎片；升星時原始碎片唔夠，會自動用同階同類碎片補。",
+	]
+	var ny: float = 500.0
+	for para in notes:
+		for ln in _wrap_text(str(para), 400.0, 12):
+			_text(str(ln), 812.0, ny, 12, Color("#a9b6cf"))
+			ny += 19.0
+		ny += 6.0
+	_style_button(_shard_lab_done_rect(), "閂埋（Esc）", COL_PRESET_BLUE_BG, Color("#4c8fd6"), GameData.COL_TEXT, COL_PRESET_BLUE_HOVER, COL_PRESET_BLUE_PRESSED, true, 14)
+
+
+func _draw_shard_lab_shard_row(kind: String, kind_idx: int, tier_idx: int) -> void:
+	var r: Rect2 = _shard_lab_row_rect(kind_idx, tier_idx)
+	var tier_id: String = str(GameData.UNIVERSAL_TIERS[tier_idx])
+	var tcol: Color = GameData.tier_color(tier_id)
+	var have: int = meta.get_universal(kind, tier_id)
+	_panel(r, Color("#111a2c"), Color(tcol, 0.45), 1.2)
+	draw_rect(Rect2(r.position.x, r.position.y, 4.0, r.size.y), tcol)
+	_draw_diamond(Vector2(r.position.x + 22.0, r.position.y + 23.0), 6.0, tcol)
+	_text("%s階" % GameData.tier_name(tier_id), r.position.x + 36.0, r.position.y + 28.0, 13, tcol.lightened(0.2))
+	_text("×%d" % have, r.position.x + 80.0, r.position.y + 29.0, 15, GameData.COL_TEXT if have > 0 else GameData.COL_MUTED)
+	var next_txt: String = "最高階"
+	var can_one: bool = false
+	var times_max: int = 0
+	if tier_idx < GameData.UNIVERSAL_TIERS.size() - 1:
+		var chk: Dictionary = meta.can_upgrade_universal(kind, tier_id)
+		can_one = bool(chk.get("ok", false))
+		times_max = int(chk.get("can_times", 0))
+		var next_tier: String = str(chk.get("to_tier", ""))
+		next_txt = ("10:1 → %s" % GameData.tier_name(next_tier)) if next_tier != "" else ""
+	_text(next_txt, r.position.x + 132.0, r.position.y + 28.0, 11, Color("#8a97b3"))
+	if tier_idx < GameData.UNIVERSAL_TIERS.size() - 1:
+		var can_all: bool = can_one and times_max > 1
+		var r1: Rect2 = _shard_lab_upgrade_rect(kind_idx, tier_idx)
+		var r2: Rect2 = _shard_lab_upgrade_all_rect(kind_idx, tier_idx)
+		_style_button(r1, "升 1 次", Color("#24406b") if can_one else Color("#1a2333"), Color("#4c8fd6") if can_one else Color("#33415d"), GameData.COL_TEXT if can_one else Color("#6b7a96"), Color("#2f5288"), Color("#1c3559"), can_one, 11)
+		_style_button(r2, "全升", Color("#3a2f5c") if can_all else Color("#1a2333"), Color("#9d7bd8") if can_all else Color("#33415d"), GameData.COL_TEXT if can_all else Color("#6b7a96"), Color("#4a3c73"), Color("#2b2244"), can_all, 11)
+
+
+func _draw_shard_lab_skin_row(tier_idx: int) -> void:
+	var r: Rect2 = _shard_lab_skin_rect(tier_idx)
+	var tier_id: String = str(GameData.UNIVERSAL_TIERS[tier_idx])
+	var tcol: Color = GameData.tier_color(tier_id)
+	var skin_id: String = GameData.tower_skin_id(tier_id)
+	var def: Dictionary = GameData.tower_skin_def(skin_id)
+	if def.is_empty():
+		return
+	var owned: bool = meta.owns_cosmetic(skin_id)
+	var equipped: bool = owned and meta.equipped_tower_skin(tier_id) == skin_id
+	var price: int = int(def.get("price", 0))
+	var have: int = meta.get_universal(GameData.SHARD_KIND_TOWER, tier_id)
+	_panel(r, Color("#111a2c"), Color(tcol, 0.45), 1.2)
+	draw_rect(Rect2(r.position.x, r.position.y, 4.0, r.size.y), tcol)
+	draw_circle(Vector2(r.position.x + 24.0, r.position.y + 24.0), 15.0, Color(tcol, 0.16))
+	draw_arc(Vector2(r.position.x + 24.0, r.position.y + 24.0), 15.0, 0.0, TAU, 24, Color(tcol, 0.75), 1.6, true)
+	_draw_diamond(Vector2(r.position.x + 24.0, r.position.y + 24.0), 7.0, tcol)
+	_text("%s · %s階" % [str(def.get("name", "")), GameData.tier_name(tier_id)], r.position.x + 50.0, r.position.y + 21.0, 13, GameData.COL_TEXT)
+	var sub: String = ""
+	var sub_col: Color = Color("#8a97b3")
+	if equipped:
+		sub = "使用中"
+		sub_col = GameData.COL_GOOD
+	elif owned:
+		sub = "已擁有 · 未裝備"
+		sub_col = GameData.COL_GOLD
+	else:
+		sub = "塔碎片 %d／%d" % [have, price]
+		sub_col = Color("#a9b6cf") if have >= price else GameData.COL_BAD
+	_text(sub, r.position.x + 50.0, r.position.y + 38.0, 11, sub_col)
+	var br: Rect2 = _shard_lab_skin_btn_rect(tier_idx)
+	var label: String = ""
+	var enabled: bool = true
+	if equipped:
+		label = "卸下"
+	elif owned:
+		label = "裝備"
+	else:
+		label = "買入 %d" % price
+		enabled = have >= price
+	_style_button(br, label, Color("#24406b") if enabled else Color("#1a2333"), Color("#4c8fd6") if enabled else Color("#33415d"), GameData.COL_TEXT if enabled else Color("#6b7a96"), Color("#2f5288"), Color("#1c3559"), enabled, 11)
+
+
+# ---------------------------------------------------------------------------
 # 收藏：解鎖／升星確認
 # ---------------------------------------------------------------------------
 func _open_rules() -> void:
@@ -1299,7 +1535,8 @@ func _confirm_star_up(card_id: String) -> void:
 			_toast("仲差 %d 銀幣（去聯賽／開箱賺銀幣）" % int(chk.get("short", 0)), GameData.COL_WARN)
 		else:
 			var tier_id: String = GameData.card_tier(card_id)
-			_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+			var sk: String = GameData.card_shard_kind(card_id)
+			_toast("碎片不足：仲差 %d（%s碎片得 %d）" % [int(pay["short"]), _shard_tier_label(sk, tier_id), meta.get_universal(sk, tier_id)], GameData.COL_WARN)
 		sfx.play("error")
 		return
 	if not bool(pay["can_pay"]):
@@ -1318,7 +1555,8 @@ func _confirm_star_up(card_id: String) -> void:
 	if new_stars == GameData.LEVEL5_STAR:
 		msg = "%s 升到 5★！局內最高 Lv5" % nm
 		if leftover > 0:
-			msg += "；剩餘 %d 碎片轉為%s萬能碎片" % [leftover, GameData.tier_name(GameData.card_tier(card_id))]
+			var sk2: String = GameData.card_shard_kind(card_id)
+			msg += "；剩餘 %d 碎片轉為%s" % [leftover, _shard_tier_label(sk2, GameData.card_tier(card_id))]
 	elif new_stars == GameData.LEVEL4_STAR:
 		msg = "%s 升到 3★！局內最高 Lv4" % nm
 	_toast(msg, GameData.COL_GOLD)
@@ -1381,13 +1619,15 @@ func _click_card_star(card_id: String) -> void:
 		sfx.play("error")
 		return
 	if state == "max":
-		_toast("已經滿星（5★）；重複碎片會轉做%s萬能碎片" % GameData.tier_name(tier_id), GameData.COL_MUTED)
+		var skm: String = GameData.card_shard_kind(card_id)
+		_toast("已經滿星（5★）；重複碎片會轉做%s" % _shard_tier_label(skm, tier_id), GameData.COL_MUTED)
 		sfx.play("error")
 		return
 	var stars: int = meta.get_stars(card_id)
 	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
 	var pay: Dictionary = meta.split_payment(card_id, cost)
-	_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+	var skc: String = GameData.card_shard_kind(card_id)
+	_toast("碎片不足：仲差 %d（%s碎片得 %d）" % [int(pay["short"]), _shard_tier_label(skc, tier_id), meta.get_universal(skc, tier_id)], GameData.COL_WARN)
 	sfx.play("error")
 
 
@@ -2506,6 +2746,9 @@ func _handle_overlay_key(key: int) -> void:
 		"collection_rules":
 			if key == KEY_ESCAPE:
 				_close_rules()
+		"shard_lab":
+			if key == KEY_ESCAPE:
+				_close_shard_lab()
 		"deck_preset_confirm":
 			if key == KEY_ENTER or key == KEY_KP_ENTER:
 				_apply_preset_confirm()
@@ -2734,6 +2977,8 @@ func _click_overlay(pos: Vector2) -> void:
 				_close_rules()
 			elif not _rules_panel_rect().has_point(pos):
 				_close_rules()
+		"shard_lab":
+			_click_shard_lab(pos)
 		"deck_preset_confirm":
 			if _deck_preset_confirm_ok_rect().has_point(pos):
 				_apply_preset_confirm()
@@ -2855,6 +3100,9 @@ func _click_collection(pos: Vector2) -> void:
 		elif not _rules_panel_rect().has_point(pos):
 			_close_rules()
 		return
+	if overlay == "shard_lab":
+		_click_shard_lab(pos)
+		return
 	if overlay == "card_detail":
 		if _card_detail_close_rect().has_point(pos):
 			_close_card_detail()
@@ -2886,6 +3134,9 @@ func _click_collection(pos: Vector2) -> void:
 		_click_quick_filter(READY_FILTER)
 		return
 	if collection_reveal.is_empty():
+		if _collection_shard_lab_rect().has_point(pos):
+			_open_shard_lab()
+			return
 		if _collection_rules_rect().has_point(pos):
 			_open_rules()
 			return
@@ -2955,7 +3206,8 @@ func _try_star_up(card_id: String) -> void:
 		sfx.play("error")
 		return
 	if meta.get_stars(card_id) >= GameData.MAX_STARS:
-		_toast("已經滿星（5★）；重複碎片會轉做%s萬能碎片" % GameData.tier_name(GameData.card_tier(card_id)), GameData.COL_MUTED)
+		var skt: String = GameData.card_shard_kind(card_id)
+		_toast("已經滿星（5★）；重複碎片會轉做%s" % _shard_tier_label(skt, GameData.card_tier(card_id)), GameData.COL_MUTED)
 		sfx.play("error")
 		return
 	var chk: Dictionary = meta.can_star_up(card_id)
@@ -2972,7 +3224,8 @@ func _try_star_up(card_id: String) -> void:
 	var cost: int = GameData.star_shard_cost(card_id, stars + 1)
 	var tier_id: String = GameData.card_tier(card_id)
 	var pay: Dictionary = meta.split_payment(card_id, cost)
-	_toast("碎片不足：仲差 %d（%s萬能得 %d）" % [int(pay["short"]), GameData.tier_name(tier_id), meta.get_universal(tier_id)], GameData.COL_WARN)
+	var skt2: String = GameData.card_shard_kind(card_id)
+	_toast("碎片不足：仲差 %d（%s碎片得 %d）" % [int(pay["short"]), _shard_tier_label(skt2, tier_id), meta.get_universal(skt2, tier_id)], GameData.COL_WARN)
 	sfx.play("error")
 
 
@@ -3302,6 +3555,49 @@ func _collection_rules_rect() -> Rect2:
 	return Rect2(1404, 824, 112, 36)
 
 
+func _collection_shard_lab_rect() -> Rect2:
+	return Rect2(1280, 824, 112, 36)
+
+
+func _shard_lab_panel_rect() -> Rect2:
+	return Rect2(340, 76, 920, 748)
+
+
+func _shard_lab_close_rect() -> Rect2:
+	return Rect2(1206, 88, 32, 32)
+
+
+func _shard_lab_done_rect() -> Rect2:
+	return Rect2(720, 770, 160, 38)
+
+
+func _shard_lab_col_x(kind_idx: int) -> float:
+	return 368.0 + float(kind_idx) * 444.0
+
+
+func _shard_lab_row_rect(kind_idx: int, tier_idx: int) -> Rect2:
+	return Rect2(_shard_lab_col_x(kind_idx), 194.0 + float(tier_idx) * 52.0, 420.0, 46.0)
+
+
+func _shard_lab_upgrade_rect(kind_idx: int, tier_idx: int) -> Rect2:
+	var r: Rect2 = _shard_lab_row_rect(kind_idx, tier_idx)
+	return Rect2(r.position.x + 246.0, r.position.y + 7.0, 80.0, 32.0)
+
+
+func _shard_lab_upgrade_all_rect(kind_idx: int, tier_idx: int) -> Rect2:
+	var r: Rect2 = _shard_lab_row_rect(kind_idx, tier_idx)
+	return Rect2(r.position.x + 332.0, r.position.y + 7.0, 78.0, 32.0)
+
+
+func _shard_lab_skin_rect(tier_idx: int) -> Rect2:
+	return Rect2(368.0, 488.0 + float(tier_idx) * 56.0, 420.0, 48.0)
+
+
+func _shard_lab_skin_btn_rect(tier_idx: int) -> Rect2:
+	var r: Rect2 = _shard_lab_skin_rect(tier_idx)
+	return Rect2(r.position.x + 286.0, r.position.y + 8.0, 122.0, 32.0)
+
+
 func _collection_reveal_tile_rect(j: int) -> Rect2:
 	return Rect2(100.0 + 475.0 * float(j), 820.0, 465.0, 54.0)
 
@@ -3595,6 +3891,8 @@ func _draw() -> void:
 		_draw_card_detail()
 	elif overlay == "collection_rules":
 		_draw_collection_rules()
+	elif overlay == "shard_lab":
+		_draw_shard_lab()
 	elif overlay == "deck_preset_confirm":
 		_draw_deck_preset_confirm()
 	elif overlay == "season_settle":
@@ -3715,7 +4013,7 @@ func _draw_deck_card(rect: Rect2, kind: String, card_id: String, selected: bool,
 			draw_rect(tag, tag_bg)
 			draw_rect(tag, tag_fg.darkened(0.35), false, 1.0)
 			_text_center_in("空" if anti_air else "地", tag, tag.position.y + 11, 9, tag_fg)
-		battle_view.draw_icon(self, Rect2(rect.position.x + 20, rect.position.y + 6, 60, 44), "tower", card_id, level, team, anim_time)
+		battle_view.draw_icon(self, Rect2(rect.position.x + 20, rect.position.y + 6, 60, 44), "tower", card_id, level, team, anim_time, _tower_skin_for(card_id))
 		var cx: float = rect.position.x + rect.size.x * 0.5
 		_text_center(_fit_text(str(def["name"]), 92.0, 12), cx, rect.position.y + 66, 12, GameData.COL_TEXT)
 		_text_center(GameData.stars_text(meta.get_stars(card_id)), cx, rect.position.y + 80, 10, GameData.COL_GOLD)
@@ -3962,6 +4260,7 @@ func _draw_battle() -> void:
 		"effects": _fx_for_lane(effects, lane),
 		"particles": _fx_for_lane(particles, lane),
 		"floaters": _fx_for_lane(floaters, lane),
+		"tower_skins": meta.tower_skin_map(),
 	}
 	battle_view.draw_world(self, sim, anim_time, st)
 	_draw_tower_actions()
@@ -4477,7 +4776,7 @@ func _draw_tower_cards() -> void:
 			draw_rect(tag, tag_bg)
 			draw_rect(tag, tag_fg.darkened(0.35), false, 1.0)
 			_text_center_in("空" if anti_air else "地", tag, tag.position.y + 11, 9, tag_fg)
-		battle_view.draw_icon(self, Rect2(rect.position.x + 4, rect.position.y + 21, 47, 40), "tower", ttype, 1, team, anim_time)
+		battle_view.draw_icon(self, Rect2(rect.position.x + 4, rect.position.y + 21, 47, 40), "tower", ttype, 1, team, anim_time, _tower_skin_for(ttype))
 		var cx: float = rect.position.x + rect.size.x * 0.5
 		_text_center(_fit_text(str(def.get("name", "")), 50.0, 10), cx, rect.position.y + 75, 10, GameData.COL_TEXT if afford else GameData.COL_MUTED)
 		_text_center(GameData.stars_text(star), cx, rect.position.y + 88, 9, GameData.COL_GOLD)
@@ -4810,7 +5109,7 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 
 	# icon（+ locked 暗層）
 	var art_kind: String = "tower" if kind == "tower" else "monster"
-	battle_view.draw_icon(self, Rect2(dx + 10.0, dy + 12.0, 56.0, 54.0), art_kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+	battle_view.draw_icon(self, Rect2(dx + 10.0, dy + 12.0, 56.0, 54.0), art_kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time, _tower_skin_for(card_id))
 	if locked:
 		draw_rect(Rect2(dx + 10.0, dy + 12.0, 56.0, 54.0), COL_LOCKED_OVERLAY)
 
@@ -4892,7 +5191,7 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 			btn_size = 12
 		"ready":
 			var c_cost: int = GameData.star_shard_cost(card_id, stars + 1)
-			var univ: int = meta.get_universal(tier_id)
+			var univ: int = meta.get_universal(GameData.card_shard_kind(card_id), tier_id)
 			prog_left = "碎片 %d／%d" % [shards, c_cost]
 			prog_left_col = GameData.COL_GOLD
 			prog_right = "可升星 ↑"
@@ -4925,7 +5224,7 @@ func _draw_collection_card(i: int, kind: String, card_id: String) -> void:
 		"max":
 			prog_left = "5★ 滿星"
 			prog_left_col = Color("#a9b6cf")
-			prog_right = "%s萬能 +1" % GameData.tier_name(tier_id)
+			prog_right = "%s +1" % _shard_tier_label(GameData.card_shard_kind(card_id), tier_id)
 			prog_right_col = Color("#7ee787")
 			pct = 1.0
 			bar_col = Color("#7ee787")
@@ -4980,13 +5279,13 @@ func _draw_collection_summary(n: int) -> void:
 	if collection_filter == READY_FILTER:
 		accent = GameData.COL_GOLD
 		title = "可升星卡牌 · %d 種" % int(counts["ready"])
-		line1 = "撳「升星」會先開確認小窗（原始碎片＋同階萬能碎片）"
+		line1 = "撳「升星」會先開確認小窗（原始碎片＋同階同類碎片：塔／怪）"
 		line2 = "升星後數值提升；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5"
 	elif collection_filter == UNLOCKABLE_FILTER:
 		accent = COL_UNLOCK
 		title = "可解鎖卡牌 · %d 種" % int(counts["unlockable"])
 		line1 = "撳「解鎖」會開確認小窗（只用該卡原始碎片）"
-		line2 = "解鎖後 1★；萬能碎片唔可以用嚟解鎖"
+		line2 = "解鎖後 1★；塔／怪碎片（升星用）唔可以用嚟解鎖"
 	elif collection_filter != "all" and collection_filter != "tower":
 		accent = GameData.tier_color(collection_filter).lightened(0.15)
 		var ids: Array = _collection_filtered_ids()
@@ -5023,7 +5322,7 @@ func _draw_collection_empty() -> void:
 		icon = "★"
 		icon_col = GameData.COL_GOLD
 		title = "而家冇卡可以升星"
-		line1 = "開寶箱儲多啲碎片；原始唔夠可以用同階萬能碎片補足。"
+		line1 = "開寶箱儲多啲碎片；原始唔夠可以用同階同類碎片（塔／怪）補足。"
 		cta = "睇全部卡"
 	elif collection_filter == UNLOCKABLE_FILTER:
 		icon = "◆"
@@ -5048,23 +5347,28 @@ func _draw_collection_dock() -> void:
 	if collection_reveal.is_empty():
 		draw_rect(Rect2(84.0, 804.0, 4.0, 64.0), Color("#4c8fd6"))
 		_text("點樣解鎖同升星？", 100.0, 819.0, 14, GameData.COL_GOLD)
-		var l1: String = "完成對戰送寶箱 ×1（每箱 +20 銀幣）；每箱抽 3 份碎片。解鎖同升星都要碎片＋銀幣；銀幣可由聯賽名次、任務、寶箱賺。"
-		var l2: String = "5★ 後重複碎片 1:1 轉同階萬能碎片；寶石可補購碎片、買寶箱、買銀幣或裝飾（商店 B）。"
-		_text(_fit_text(l1, 1280.0, 13), 100.0, 842.0, 13, Color("#cfd8ea"))
-		_text(_fit_text(l2, 1280.0, 12), 100.0, 864.0, 12, Color("#8a97b3"))
+		var l1: String = "完成對戰送寶箱 ×1（每箱 +20 銀幣）；每箱抽 3 份碎片（塔池 1 抽＋怪池 2 抽）。解鎖同升星都要碎片＋銀幣（塔卡用塔碎片、怪卡用怪碎片）；銀幣可由聯賽名次、任務、寶箱賺。"
+		var l2: String = "5★ 後重複碎片 1:1 轉同階同類碎片（塔／怪分開）；「碎片工坊」可 10:1 升階、用塔碎片買塔皮膚；寶石可補購碎片、買寶箱、買銀幣或裝飾（商店 B）。"
+		_text(_fit_text(l1, 1160.0, 13), 100.0, 842.0, 13, Color("#cfd8ea"))
+		_text(_fit_text(l2, 1160.0, 12), 100.0, 864.0, 12, Color("#8a97b3"))
+		_button(_collection_shard_lab_rect(), "碎片工坊", Color("#3a2f5c"), true, 13)
 		_button(_collection_rules_rect(), "規則／機率", Color("#2d4a7a"), true, 13)
 		return
 	draw_rect(Rect2(84.0, 802.0, 4.0, 68.0), GameData.COL_GOLD)
 	var gem_total: int = 0
 	var shard_total: int = 0
-	var univ_total: int = 0
+	var univ_tower_total: int = 0
+	var univ_monster_total: int = 0
 	for it in collection_reveal:
 		var d_it: Dictionary = it
 		match str(d_it.get("kind", "shard")):
 			"gem":
 				gem_total += int(d_it.get("amount", 0))
 			"universal":
-				univ_total += int(d_it.get("amount", 1))
+				if str(d_it.get("shard_kind", "")) == GameData.SHARD_KIND_TOWER:
+					univ_tower_total += int(d_it.get("amount", 1))
+				else:
+					univ_monster_total += int(d_it.get("amount", 1))
 			_:
 				shard_total += int(d_it.get("amount", 1))
 	var rev_title: String = "最新開箱 ×%d" % collection_reveal.size()
@@ -5072,8 +5376,10 @@ func _draw_collection_dock() -> void:
 		rev_title += " · 寶石 +%d" % gem_total
 	if shard_total > 0:
 		rev_title += " · 碎片 +%d" % shard_total
-	if univ_total > 0:
-		rev_title += " · 萬能 +%d" % univ_total
+	if univ_tower_total > 0:
+		rev_title += " · 塔碎片轉化 +%d" % univ_tower_total
+	if univ_monster_total > 0:
+		rev_title += " · 怪碎片轉化 +%d" % univ_monster_total
 	rev_title += " · 銀幣 +%d" % GameData.SILVER_OPEN_CHEST
 	_text(rev_title, 100.0, 813.0, 12, GameData.COL_GOLD)
 	var cr: Rect2 = _collection_reveal_clear_rect()
@@ -5112,7 +5418,7 @@ func _draw_collection_reveal_tile(j: int, item: Dictionary) -> void:
 	var item_kind: String = str(item.get("kind", "shard"))
 	var stars: int = int(item.get("stars", 1))
 	var art_kind: String = "tower" if kind == "tower" else "monster"
-	battle_view.draw_icon(self, Rect2(rect.position.x + 8.0, rect.position.y + 7.0, 40.0, 40.0), art_kind, cid, maxi(1, stars), accent.lightened(0.25), anim_time)
+	battle_view.draw_icon(self, Rect2(rect.position.x + 8.0, rect.position.y + 7.0, 40.0, 40.0), art_kind, cid, maxi(1, stars), accent.lightened(0.25), anim_time, _tower_skin_for(cid))
 	var name_x: float = rect.position.x + 56.0
 	var nm: String = _fit_text("＋%s" % _card_name(cid), 130.0, 14)
 	_text(nm, name_x, rect.position.y + 21.0, 14, GameData.COL_TEXT)
@@ -5122,7 +5428,8 @@ func _draw_collection_reveal_tile(j: int, item: Dictionary) -> void:
 	var line: String = ""
 	var col: Color = Color("#a9b6cf")
 	if item_kind == "universal":
-		line = "已滿星 5★ · 轉化為%s萬能碎片 +1（而家 %d）" % [GameData.tier_name(str(item.get("tier", tier_id))), int(item.get("after_universal", 0))]
+		var rk: String = str(item.get("shard_kind", GameData.card_shard_kind(cid)))
+		line = "已滿星 5★ · 轉化為%s +1（而家 %d）" % [_shard_tier_label(rk, str(item.get("tier", tier_id))), int(item.get("after_universal", 0))]
 		col = Color("#7ee787")
 	elif not meta.is_unlocked(cid):
 		var u_cost: int = GameData.card_unlock_cost(cid)
@@ -5134,12 +5441,13 @@ func _draw_collection_reveal_tile(j: int, item: Dictionary) -> void:
 			line = "碎片 +1 · 而家 %d／%d · 差 %d" % [cur, u_cost, u_cost - cur]
 			col = Color("#a9b6cf")
 	elif meta.get_stars(cid) >= GameData.MAX_STARS:
-		line = "已滿星 5★ · 轉化為%s萬能碎片 +1（而家 %d）" % [GameData.tier_name(tier_id), meta.get_universal(tier_id)]
+		var mk: String = GameData.card_shard_kind(cid)
+		line = "已滿星 5★ · 轉化為%s +1（而家 %d）" % [_shard_tier_label(mk, tier_id), meta.get_universal(mk, tier_id)]
 		col = Color("#7ee787")
 	else:
 		var cur_s: int = int(item.get("after", meta.get_shards(cid)))
 		var c_cost: int = GameData.star_shard_cost(cid, meta.get_stars(cid) + 1)
-		var univ: int = meta.get_universal(tier_id)
+		var univ: int = meta.get_universal(GameData.card_shard_kind(cid), tier_id)
 		if cur_s + univ >= c_cost:
 			line = "碎片 +1 · 而家 %d／%d · 可升星！" % [cur_s, c_cost]
 			col = GameData.COL_GOLD
@@ -5311,7 +5619,8 @@ func _draw_card_detail() -> void:
 	var locked: bool = not meta.is_unlocked(card_id)
 	var stars: int = 1 if locked else meta.get_stars(card_id)
 	var shards: int = meta.get_shards(card_id)
-	var univ: int = meta.get_universal(tier_id)
+	var shard_kind: String = GameData.card_shard_kind(card_id)
+	var univ: int = meta.get_universal(shard_kind, tier_id)
 	var art_col: Color = def.get("color", accent)
 	if locked:
 		art_col = accent.darkened(0.35)
@@ -5396,7 +5705,7 @@ func _draw_card_detail() -> void:
 	_draw_ellipse(Vector2(cx, floor_y), 80.0, 12.0, Color(0.0, 0.0, 0.0, 0.45))
 	_draw_ellipse(Vector2(cx, floor_y), 62.0, 8.0, Color(art_col, 0.14))
 	if kind == "tower":
-		battle_view.draw_icon(self, Rect2(cx - 66.0, art.position.y - 7.0, 132.0, 158.0), "tower", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+		battle_view.draw_icon(self, Rect2(cx - 66.0, art.position.y - 7.0, 132.0, 158.0), "tower", card_id, maxi(1, stars), accent.lightened(0.25), anim_time, _tower_skin_for(card_id))
 	else:
 		var bob: float = sin(anim_time * 2.0) * 2.2
 		battle_view.draw_icon(self, Rect2(cx - 63.0, art.position.y + 9.0 + bob, 126.0, 126.0), "monster", card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
@@ -5473,7 +5782,7 @@ func _draw_card_detail() -> void:
 		else:
 			_text_right("仲差 %d 碎片" % (u_cost - shards), inner_x + inner_w, my + 468.0, 11, Color("#a9b6cf"))
 		var step: int = int(GameData.tier_def(tier_id).get("star_shards_step", 10))
-		_text(_fit_text("解鎖後 1★；升至 5★ 共需 %d 原始碎片（可補%s萬能）。" % [step * 10, GameData.tier_name(tier_id)], inner_w, 10), inner_x, my + 488.0, 10, Color("#8a97b3"))
+		_text(_fit_text("解鎖後 1★；升至 5★ 共需 %d 原始碎片（可補%s）。" % [step * 10, _shard_tier_label(GameData.card_shard_kind(card_id), tier_id)], inner_w, 10), inner_x, my + 488.0, 10, Color("#8a97b3"))
 		_text(_fit_text("解鎖後可升星：3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5", inner_w, 10), inner_x, my + 508.0, 10, Color("#8a97b3"))
 		var u_silver: int = GameData.silver_unlock_cost(card_id)
 		var silver_have_u: int = meta.get_silver()
@@ -5524,13 +5833,13 @@ func _draw_card_detail() -> void:
 	var prog_txt: String = ""
 	var prog_col: Color = Color("#a9b6cf")
 	if is_max:
-		prog_txt = "已滿星 5★（最高）· 重複碎片 → %s萬能碎片" % GameData.tier_name(tier_id)
+		prog_txt = "已滿星 5★（最高）· 重複碎片 → %s" % _shard_tier_label(shard_kind, tier_id)
 		prog_col = Color("#7ee787")
 	elif shards >= C:
 		prog_txt = "碎片 %d／%d · 可以升星！" % [shards, C]
 		prog_col = GameData.COL_GOLD
 	elif can_up:
-		prog_txt = "碎片 %d／%d · 可用%s萬能 %d" % [shards, C, GameData.tier_name(tier_id), univ]
+		prog_txt = "碎片 %d／%d · 可用%s %d" % [shards, C, _shard_tier_label(shard_kind, tier_id), univ]
 		prog_col = GameData.COL_GOLD
 	else:
 		prog_txt = "碎片 %d／%d（仲差 %d）" % [shards, C, maxi(0, C - shards - univ)]
@@ -5631,7 +5940,7 @@ func _draw_confirm_shell(card_id: String, title: String, subtitle: String, star_
 	_text(title, 564.0, 266.0, 20, GameData.COL_GOLD)
 	# 身分列
 	var kind: String = _card_detail_kind(card_id)
-	battle_view.draw_icon(self, Rect2(564.0, 282.0, 48.0, 48.0), kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time)
+	battle_view.draw_icon(self, Rect2(564.0, 282.0, 48.0, 48.0), kind, card_id, maxi(1, stars), accent.lightened(0.25), anim_time, _tower_skin_for(card_id))
 	_text(_fit_text(_card_name(card_id), 300.0, 18), 624.0, 302.0, 18, GameData.COL_TEXT)
 	_text(_fit_text(subtitle, 300.0, 11), 624.0, 322.0, 11, Color("#a9b6cf"))
 	# 右側 5 星
@@ -5701,9 +6010,10 @@ func _draw_unlock_confirm() -> void:
 	draw_rect(Rect2(564.0, 508.0, 8.0, 8.0), tier_col)
 	_text("原始碎片（%s）" % GameData.tier_name(tier_id), 580.0, 516.0, 12, Color("#cfd8ea"))
 	_text_right("−%d　剩 %d" % [U, maxi(0, after)], 1036.0, 516.0, 12, GameData.COL_TEXT)
-	# 萬能碎片 row
+	# 同類碎片 row
 	_draw_diamond(Vector2(568.0, 536.0), 4.0, tier_col)
-	_text("萬能碎片", 580.0, 540.0, 12, Color("#8a97b3"))
+	var uk: String = GameData.card_shard_kind(card_id)
+	_text("%s（升星用）" % _shard_tier_label(uk, tier_id), 580.0, 540.0, 12, Color("#8a97b3"))
 	_text_right("唔可以用嚟解鎖", 1036.0, 540.0, 11, Color("#8794ad"))
 	# 銀幣 row
 	var u_silver: int = GameData.silver_unlock_cost(card_id)
@@ -5758,7 +6068,8 @@ func _draw_star_confirm() -> void:
 	if C < 0:
 		return
 	var shards: int = meta.get_shards(card_id)
-	var univ: int = meta.get_universal(tier_id)
+	var sk: String = GameData.card_shard_kind(card_id)
+	var univ: int = meta.get_universal(sk, tier_id)
 	var pay: Dictionary = meta.split_payment(card_id, C)
 	var use_orig: int = int(pay.get("original", 0))
 	var use_univ: int = int(pay.get("universal", 0))
@@ -5822,9 +6133,9 @@ func _draw_star_confirm() -> void:
 	draw_rect(Rect2(564.0, 508.0, 8.0, 8.0), tier_col)
 	_text("原始碎片", 580.0, 516.0, 12, Color("#cfd8ea"))
 	_text_right("−%d（剩 %d）" % [use_orig, maxi(0, after_orig)], 1036.0, 516.0, 12, GameData.COL_TEXT)
-	# 萬能碎片
+	# 同類碎片
 	_draw_diamond(Vector2(568.0, 536.0), 4.0, tier_col)
-	_text("萬能碎片（%s）" % GameData.tier_name(tier_id), 580.0, 540.0, 12, Color("#8a97b3"))
+	_text("%s（升星用）" % _shard_tier_label(sk, tier_id), 580.0, 540.0, 12, Color("#8a97b3"))
 	if use_univ == 0:
 		_text_right("−0（唔使）", 1036.0, 540.0, 11, Color("#8794ad"))
 	else:
@@ -5841,14 +6152,14 @@ func _draw_star_confirm() -> void:
 	else:
 		_text_right("−%s　差 %s" % [_fmt_thousands(s_silver), _fmt_thousands(-silver_after)], 1036.0, 562.0, 12, GameData.COL_BAD)
 	# after-line
-	var after_txt: String = "升到 %d★；原始剩 %d、萬能剩 %d；銀幣剩 %s。" % [ns, maxi(0, after_orig), maxi(0, after_univ), _fmt_thousands(maxi(0, silver_after))]
+	var after_txt: String = "升到 %d★；原始剩 %d、%s剩 %d；銀幣剩 %s。" % [ns, maxi(0, after_orig), _shard_tier_label(sk, tier_id), maxi(0, after_univ), _fmt_thousands(maxi(0, silver_after))]
 	_text(_fit_text(after_txt, 472.0, 11), 564.0, 586.0, 11, Color("#8a97b3"))
 	# 5★ 提示
 	if ns == 5:
 		var t5: String = str(GameData.level_effect(card_id, 5).get("text", ""))
 		var htxt: String = "Lv5 效果：%s" % t5
 		if after_orig > 0:
-			htxt += "（重複碎片轉%s萬能）" % GameData.tier_name(tier_id)
+			htxt += "（重複碎片轉%s）" % _shard_tier_label(sk, tier_id)
 		_text(_fit_text(htxt, 472.0, 10), 564.0, 608.0, 10, GameData.COL_MUTED)
 
 	var can_ok: bool = can_pay and silver_ok
@@ -5874,11 +6185,11 @@ func _draw_collection_rules() -> void:
 	_button(_rules_close_rect(), "×", Color("#3a4358"), true, 16)
 
 	var sections: Array = [
-		["開箱", ["完成對戰送寶箱 ×1；每箱抽 3 份碎片（每抽 +1）＋銀幣 20（全 5★ 時每抽 +5 寶石）。卡池永遠係全部 32 張卡（未解鎖、已解鎖、5★ 都會抽到）。"]],
-		["權重", ["塔 25；怪獸：木 45／銅 27／銀 16／金 9／鑽 3。", "每階 4 張，所以全池總權重 = 700；抽到咩卡影響你有幾快儲夠該卡碎片。", "塔五階：木 arrow｜銅 frost、watcher、venom、flame｜銀 cannon、tesla、armorBreaker｜金 sniper、vault、twin｜鑽 amplifier"]],
-		["解鎖", ["新卡預設未解鎖，只用該卡原始碎片解鎖（唔可以用萬能碎片）。", "解鎖成本按卡嘅階：碎片 木／銅 5、銀 4、金 3、鑽 2（塔按自己階）；另收銀幣 木 150／銅 200／銀 300／金 450／鑽 600。", "儲夠可以喺收藏撳「解鎖」開確認小窗；確認先扣碎片＋銀幣，解鎖後 1★，多出碎片照保留。"]],
-		["升星", ["已解鎖卡用原始碎片升星，最高 5★。原始唔夠可以用同階萬能碎片補（先扣原始、後扣萬能）。每次升星都要確認。", "碎片成本：木／銅 10／20／30／40；銀 8／16／24／32；金 6／12／18／24；鑽 4／8／12／16（2★／3★／4★／5★）。銀幣成本：木 300／銅 360／銀 440／金 540／鑽 660。"]],
-		["萬能碎片", ["5★ 後再抽到該卡碎片，1:1 轉為同階萬能碎片；升到 5★ 時剩餘原始碎片亦 1:1 轉化。萬能碎片只可補升星、唔可以解鎖、唔可以跨階用。塔卡按自己階（例：箭塔 → 木；增幅塔 → 鑽）。"]],
+		["開箱", ["完成對戰送寶箱 ×1；每箱抽 3 份碎片（每抽 +1）＋銀幣 20（全 5★ 時每抽 +5 寶石）。卡池永遠係全部 32 張卡（未解鎖、已解鎖、5★ 都會抽到）；分池抽：塔池 1 抽＋怪池 2 抽。"]],
+		["權重", ["塔池 12 張均等；怪池：木 45／銅 27／銀 16／金 9／鑽 3（每階 4 張）。", "每箱 1 抽塔池、2 抽怪池；抽到咩卡影響你有幾快儲夠該卡碎片。", "塔五階：木 arrow｜銅 frost、watcher、venom、flame｜銀 cannon、tesla、armorBreaker｜金 sniper、vault、twin｜鑽 amplifier"]],
+		["解鎖", ["新卡預設未解鎖，只用該卡原始碎片解鎖（塔／怪碎片唔可以用嚟解鎖）。", "解鎖成本按卡嘅階：碎片 木／銅 5、銀 4、金 3、鑽 2（塔按自己階）；另收銀幣 木 150／銅 200／銀 300／金 450／鑽 600。", "儲夠可以喺收藏撳「解鎖」開確認小窗；確認先扣碎片＋銀幣，解鎖後 1★，多出碎片照保留。"]],
+		["升星", ["已解鎖卡用原始碎片升星，最高 5★。原始唔夠可以用同階同類碎片補：塔卡用塔碎片、怪卡用怪碎片（先扣原始、後扣同類碎片）。每次升星都要確認。", "碎片成本：木／銅 10／20／30／40；銀 8／16／24／32；金 6／12／18／24；鑽 4／8／12／16（2★／3★／4★／5★）。銀幣成本：木 300／銅 360／銀 440／金 540／鑽 660。"]],
+		["碎片種類／碎片工坊", ["碎片分兩類：塔碎片（只補塔卡升星）同怪碎片（只補怪卡升星），兩類完全唔互通、唔可以互相轉換。每類各有木／銅／銀／金／鑽五階。", "5★ 後再抽到該卡碎片，1:1 轉為同階同類碎片；升到 5★ 時剩餘原始碎片亦 1:1 轉化。塔卡按自己階（例：箭塔 → 木；增幅塔 → 鑽）。", "多餘碎片可喺收藏「碎片工坊」10:1 升級：10 張同類低階 → 1 張同類高一階（木→銅→銀→金→鑽；鑽石最高唔可再升）。", "每階塔有一款皮膚（木紋 20／銅鑄 20／銀輝 16／金冠 12／鑽稜 8），只收同階塔碎片，怪碎片唔可以用。買入自動裝備；皮膚只改外觀（場上塔同卡牌 icon 有階色光環／徽記），唔影響數值。"]],
 		["銀幣同寶石", ["銀幣：對戰名次 150／100／60／40、每箱 +20、每日／每週任務、賽季獎勵、聯賽前 10%、商店兌換；用嚟解鎖、升星、買稱號。", "寶石：任務、賽季獎勵、聯賽前 10%、全 5★ 寶箱轉化；用嚟寶石補 1 片（木 20／銅 25／銀 40／金 70／鑽 120）、寶箱 40（3 抽＋銀幣 20）、銀幣包（10 寶石 = 250、50 寶石 = 1,250）、裝飾。"]],
 		["聯賽同任務", ["聯賽（L）：單機 41 人榜（你＋40 幽靈）；5 大段×3 小段；頭 3 場定級；每日遞減、連勝加成、墊底保護、護段；每月 1 號本地 00:00 結算，派銀幣／寶石／寶箱／稱號，聯賽分軟重置 ×0.4。", "任務（T）：每日 3 個（本地 00:00 重置）、每週 3 個（週一 00:00 重置），領銀幣同寶石；商店（B）用寶石買寶箱、銀幣、裝飾。"]],
 		["升星同局內等級", ["數值倍率：1★ ×1.00、2★ ×1.15、3★ ×1.30、4★ ×1.45、5★ ×1.60（塔：傷害與生命；怪獸：生命與護盾）。局內最高 Lv：1–2★ Lv3、3–4★ Lv4、5★ Lv5。Lv3 同 Lv5 各有特殊效果，Lv4 只加數值。效果字句喺詳情同局內提示睇。"]],

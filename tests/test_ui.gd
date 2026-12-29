@@ -894,7 +894,7 @@ func _run() -> void:
 	_click(main, _center(main._forfeit_confirm_ok_rect()))
 	_check(main.screen == main.SCREEN_MENU and main.sim == null, "確認棄權返主選單")
 
-	# --- 卡牌收藏：開箱／篩選／快速篩選／升星確認／混合支付／萬用轉化 ---
+	# --- 卡牌收藏：開箱／篩選／快速篩選／升星確認／混合支付／同類碎片轉化 ---
 	# 解鎖／升星而家要銀幣（雙軌）；測試直接俾足銀幣，專注收藏流程。
 	main.meta.silver = 100000
 	_key(main, KEY_C)
@@ -907,19 +907,20 @@ func _run() -> void:
 	_check(main.collection_filter == "tower", "切去塔 filter")
 	_click(main, _center(main._collection_open_rect()))
 	_check(main.collection_reveal.size() == 3, "開箱抽 3 張")
-	_check(str(main.collection_reveal[0].get("card_id", "")) == "mossling", "寶箱第 1 張 mossling（木）")
-	_check(str(main.collection_reveal[1].get("card_id", "")) == "arrow", "寶箱第 2 張 arrow")
-	_check(str(main.collection_reveal[2].get("card_id", "")) == "grunt", "寶箱第 3 張 grunt")
+	_check(str(main.collection_reveal[0].get("card_id", "")) == "flame", "寶箱第 1 張 flame（塔池）")
+	_check(str(main.collection_reveal[1].get("card_id", "")) == "swarm", "寶箱第 2 張 swarm（怪池）")
+	_check(str(main.collection_reveal[2].get("card_id", "")) == "shield", "寶箱第 3 張 shield（怪池）")
+	_check(GameData.TOWERS.has(str(main.collection_reveal[0].get("card_id", ""))) and GameData.MONSTERS.has(str(main.collection_reveal[1].get("card_id", ""))) and GameData.MONSTERS.has(str(main.collection_reveal[2].get("card_id", ""))), "開箱分池：1 塔 + 2 怪")
 	for rv in main.collection_reveal:
 		_check(str(rv.get("kind", "")) == "shard" and int(rv.get("amount", 0)) == 1 and int(rv.get("after", -1)) == 1, "開箱派 1 份原始碎片（after=1）")
-	_check(main.meta.get_shards("mossling") == 1 and main.meta.get_shards("arrow") == 1 and main.meta.get_shards("grunt") == 1, "開箱每張原始碎片 +1")
+	_check(main.meta.get_shards("flame") == 1 and main.meta.get_shards("swarm") == 1 and main.meta.get_shards("shield") == 1, "開箱每張原始碎片 +1")
 	_check(main.meta.chests() == 0, "開箱扣寶箱")
 	_check(main.collection_filter == "all", "開箱後 filter 重設為全部")
 	_check(main.toast_text.contains("碎片"), "開箱有 toast")
 	await process_frame
 	# 揭示緊：規則掣位置被揭示列佔住 → 撳落去開詳情而唔係規則窗
 	_click(main, _center(main._collection_rules_rect()))
-	_check(main.overlay == "card_detail" and main.collection_selected == "grunt", "揭示緊撳揭示列開詳情（唔會開規則窗）")
+	_check(main.overlay == "card_detail" and main.collection_selected == "shield", "揭示緊撳揭示列開詳情（唔會開規則窗）")
 	_key(main, KEY_ESCAPE)
 	_check(main.overlay == "" and main.collection_selected == "", "閂詳情返收藏")
 	# 五階篩選
@@ -979,33 +980,33 @@ func _run() -> void:
 	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 2, "碎片唔夠唔開確認窗")
 	_check(main.toast_text.contains("碎片不足"), "碎片唔夠有提示")
 
-	# 混合支付：原始先、萬用補尾（4★→5★）
+	# 混合支付：原始先、同類怪碎片補尾（4★→5★）
 	var gidx: int = GameData.ALL_CARD_IDS.find("grunt")
 	var grunt_cost: int = GameData.star_shard_cost("grunt", 5)
 	_check(GameData.card_tier("grunt") == "wood" and grunt_cost == 40, "grunt 木階 5★ 成本 40")
 	main.meta.card_entry("grunt")["stars"] = 4
 	main.meta.card_entry("grunt")["shards"] = 35
-	main.meta.inventory["universal_shards"]["wood"] = 5
+	main.meta.inventory["universal_shards"]["monster"]["wood"] = 5
 	var pay_mix: Dictionary = main.meta.split_payment("grunt", grunt_cost)
-	_check(int(pay_mix["original"]) == 35 and int(pay_mix["universal"]) == 5 and bool(pay_mix["can_pay"]), "混合支付：原始 35＋萬用 5")
+	_check(int(pay_mix["original"]) == 35 and int(pay_mix["universal"]) == 5 and bool(pay_mix["can_pay"]), "混合支付：原始 35＋怪碎片 5")
 	_click(main, _center(main._collection_star_rect(gidx)))
 	_check(main.star_confirm_card_id == "grunt" and main.meta.get_stars("grunt") == 4, "4★→5★ 開確認窗")
 	_click(main, _center(main._confirm_ok_rect()))
-	_check(main.meta.get_stars("grunt") == 5 and main.meta.get_shards("grunt") == 0 and main.meta.get_universal("wood") == 0, "5★ 扣原始＋萬用")
+	_check(main.meta.get_stars("grunt") == 5 and main.meta.get_shards("grunt") == 0 and main.meta.get_universal("monster", "wood") == 0, "5★ 扣原始＋怪碎片")
 	_check(main.toast_text.contains("5★") and main.toast_text.contains("Lv5"), "5★ toast 提 Lv5")
 	_click(main, _center(main._collection_star_rect(gidx)))
 	_check(main.star_confirm_card_id == "" and main.meta.get_stars("grunt") == 5, "已滿星唔再升")
 	_check(main.toast_text.contains("滿星"), "已滿星有提示")
 
-	# 5★ 多出碎片轉同階萬用（1:1）
+	# 5★ 多出碎片轉同階同類碎片（1:1）
 	var midx: int = GameData.ALL_CARD_IDS.find("mossling")
 	main.meta.card_entry("mossling")["stars"] = 4
 	main.meta.card_entry("mossling")["shards"] = 45
-	main.meta.inventory["universal_shards"]["wood"] = 0
+	main.meta.inventory["universal_shards"]["monster"]["wood"] = 0
 	_click(main, _center(main._collection_star_rect(midx)))
 	_click(main, _center(main._confirm_ok_rect()))
-	_check(main.meta.get_stars("mossling") == 5 and main.meta.get_shards("mossling") == 0 and main.meta.get_universal("wood") == 5, "5★ 多出 5 碎片轉木萬用")
-	_check(main.toast_text.contains("萬能"), "5★ 轉化有 toast")
+	_check(main.meta.get_stars("mossling") == 5 and main.meta.get_shards("mossling") == 0 and main.meta.get_universal("monster", "wood") == 5, "5★ 多出 5 碎片轉怪木碎片")
+	_check(main.toast_text.contains("轉為木階怪碎片"), "5★ 轉化有 toast")
 
 	# 揭示列清除＋規則窗
 	_check(not main.collection_reveal.is_empty(), "揭示列仲喺度")
@@ -1027,6 +1028,97 @@ func _run() -> void:
 	_click(main, _center(main._collection_rules_rect()))
 	_click(main, Vector2(80.0, 400.0))
 	_check(main.overlay == "", "撳規則窗外背景閂")
+
+	# --- 碎片工坊：塔／怪碎片唔互通、10:1 升階、塔皮膚 ---
+	# 而家塔池全空、怪木 5（mossling 5★ 剩餘）；入工坊前先確認。
+	for _t in GameData.UNIVERSAL_TIERS:
+		main.meta.inventory["universal_shards"]["tower"][_t] = 0
+		main.meta.inventory["universal_shards"]["monster"][_t] = 0
+	main.meta.inventory["universal_shards"]["monster"]["wood"] = 5
+	_click(main, _center(main._collection_shard_lab_rect()))
+	_check(main.overlay == "shard_lab", "撳碎片工坊開窗")
+	await process_frame
+	await process_frame
+	# 撳面板空白位唔會閂
+	_click(main, Vector2(420.0, 120.0))
+	_check(main.overlay == "shard_lab", "撳工坊面板空白位唔會閂")
+	# 唔夠 10 張：升 1 次失敗、提示仲差幾多
+	main.meta.inventory["universal_shards"]["tower"]["wood"] = 5
+	_click(main, _center(main._shard_lab_upgrade_rect(0, 0)))
+	_check(main.meta.get_universal("tower", "wood") == 5 and main.meta.get_universal("tower", "bronze") == 0, "塔木 5 張升階失敗唔扣")
+	_check(main.overlay == "shard_lab" and main.toast_text.contains("唔夠 10 張") and main.toast_text.contains("仲差 5"), "升階唔夠提示（仲差 5）")
+	# 升 1 次：25 木 → 15 木＋1 銅；怪池完全唔動
+	main.meta.inventory["universal_shards"]["tower"]["wood"] = 25
+	_click(main, _center(main._shard_lab_upgrade_rect(0, 0)))
+	_check(main.meta.get_universal("tower", "wood") == 15 and main.meta.get_universal("tower", "bronze") == 1, "塔木 25 → 15＋1 銅")
+	_check(main.toast_text.contains("升級成功") and main.toast_text.contains("10 張木階塔碎片") and main.toast_text.contains("1 張銅階塔碎片"), "升階成功 toast 講明 10:1")
+	_check(main.meta.get_universal("monster", "wood") == 5 and main.meta.get_universal("monster", "bronze") == 0, "塔升階唔影響怪碎片")
+	# 全升：25 木 → 5 木＋2 銅（累積變 3 銅）
+	main.meta.inventory["universal_shards"]["tower"]["wood"] = 25
+	_click(main, _center(main._shard_lab_upgrade_all_rect(0, 0)))
+	_check(main.meta.get_universal("tower", "wood") == 5 and main.meta.get_universal("tower", "bronze") == 3, "全升：25 木 → 5＋2 銅（共 3 銅）")
+	_check(main.toast_text.contains("20 張木階塔碎片") and main.toast_text.contains("2 張銅階塔碎片"), "全升 toast 顯示總數")
+	# 怪碎升階獨立：怪銀 30 → 20＋1 金，塔池唔受影響
+	main.meta.inventory["universal_shards"]["monster"]["silver"] = 30
+	_click(main, _center(main._shard_lab_upgrade_rect(1, 2)))
+	_check(main.meta.get_universal("monster", "silver") == 20 and main.meta.get_universal("monster", "gold") == 1, "怪銀 30 → 20＋1 金")
+	_check(main.meta.get_universal("tower", "silver") == 0 and main.meta.get_universal("tower", "gold") == 0, "怪升階唔影響塔碎片")
+	# 鑽石係最高階：撳升階位唔會有反應
+	main.meta.inventory["universal_shards"]["tower"]["diamond"] = 100
+	_click(main, _center(main._shard_lab_upgrade_rect(0, 4)))
+	_check(main.meta.get_universal("tower", "diamond") == 100, "鑽石最高階唔會再升")
+	# 皮膚：塔木唔夠 20（得 5）→ 買唔到、唔扣、提示只收同階塔碎片
+	_check(not main.meta.owns_cosmetic("tower_skin_wood"), "未買木皮膚")
+	_click(main, _center(main._shard_lab_skin_btn_rect(0)))
+	_check(not main.meta.owns_cosmetic("tower_skin_wood") and main.meta.get_universal("tower", "wood") == 5, "塔碎片唔夠買皮膚：唔扣唔擁有")
+	_check(main.toast_text.contains("塔碎片唔夠") and main.toast_text.contains("仲差 15") and main.toast_text.contains("木階塔碎片"), "皮膚唔夠提示（仲差 15）")
+	# 有 20 塔木：買入木紋＋自動裝備、扣 20
+	main.meta.inventory["universal_shards"]["tower"]["wood"] = 20
+	_click(main, _center(main._shard_lab_skin_btn_rect(0)))
+	_check(main.meta.owns_cosmetic("tower_skin_wood") and main.meta.equipped_tower_skin("wood") == "tower_skin_wood", "買到木紋並自動裝備")
+	_check(main.meta.get_universal("tower", "wood") == 0, "買皮膚扣 20 塔木")
+	_check(main.toast_text.contains("買到＋裝備") and main.toast_text.contains("木紋"), "買皮膚 toast")
+	# 再撳：卸下 → 再撳：裝備
+	_click(main, _center(main._shard_lab_skin_btn_rect(0)))
+	_check(main.meta.owns_cosmetic("tower_skin_wood") and main.meta.equipped_tower_skin("wood") == "", "再撳卸下木紋")
+	_check(main.toast_text.contains("已卸下"), "卸下皮膚 toast")
+	_click(main, _center(main._shard_lab_skin_btn_rect(0)))
+	_check(main.meta.equipped_tower_skin("wood") == "tower_skin_wood", "再撳裝備返木紋")
+	_check(main.toast_text.contains("已裝備"), "裝備皮膚 toast")
+	# 怪碎片唔可以用嚟買塔皮膚：怪銅 25、塔銅 3 → 仲差 17；塔銅加到 20 先買到銅鑄
+	main.meta.inventory["universal_shards"]["monster"]["bronze"] = 25
+	main.meta.inventory["universal_shards"]["tower"]["bronze"] = 3
+	_click(main, _center(main._shard_lab_skin_btn_rect(1)))
+	_check(not main.meta.owns_cosmetic("tower_skin_bronze") and main.meta.get_universal("monster", "bronze") == 25 and main.meta.get_universal("tower", "bronze") == 3, "怪銅唔可以買塔皮膚")
+	_check(main.toast_text.contains("仲差 17") and main.toast_text.contains("銅階塔碎片"), "買塔皮膚只計塔銅（仲差 17）")
+	main.meta.inventory["universal_shards"]["tower"]["bronze"] = 20
+	_click(main, _center(main._shard_lab_skin_btn_rect(1)))
+	_check(main.meta.owns_cosmetic("tower_skin_bronze") and main.meta.equipped_tower_skin("bronze") == "tower_skin_bronze", "20 塔銅買到銅鑄並裝備")
+	_check(main.meta.get_universal("tower", "bronze") == 0 and main.meta.get_universal("monster", "bronze") == 25, "買銅皮膚只扣塔銅")
+	_check(main.toast_text.contains("銅鑄"), "銅鑄皮膚 toast")
+	# 鑽稜價 8：8 鑽買到
+	main.meta.inventory["universal_shards"]["tower"]["diamond"] = 8
+	_click(main, _center(main._shard_lab_skin_btn_rect(4)))
+	_check(main.meta.owns_cosmetic("tower_skin_diamond") and main.meta.get_universal("tower", "diamond") == 0, "8 塔鑽買到鑽稜皮膚")
+	_check(main.toast_text.contains("鑽稜"), "鑽稜皮膚 toast")
+	# 閂工坊：× / 「閂埋」 / 撳窗外背景 / Esc
+	_click(main, _center(main._shard_lab_close_rect()))
+	_check(main.overlay == "" and main.screen == main.SCREEN_COLLECTION, "工坊 × 閂窗")
+	_click(main, _center(main._collection_shard_lab_rect()))
+	_check(main.overlay == "shard_lab", "再開工坊")
+	_click(main, _center(main._shard_lab_done_rect()))
+	_check(main.overlay == "", "工坊「閂埋」閂窗")
+	_click(main, _center(main._collection_shard_lab_rect()))
+	_click(main, Vector2(80.0, 300.0))
+	_check(main.overlay == "", "撳工坊窗外背景閂")
+	_click(main, _center(main._collection_shard_lab_rect()))
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "", "Esc 閂工坊")
+	# 還原碎片池，等後面解鎖／持久化檢查唔受影響
+	for _t2 in GameData.UNIVERSAL_TIERS:
+		main.meta.inventory["universal_shards"]["tower"][_t2] = 0
+		main.meta.inventory["universal_shards"]["monster"][_t2] = 0
+	main.meta.inventory["universal_shards"]["monster"]["wood"] = 5
 
 	# 未解鎖詳情＋解鎖確認窗
 	var sidx: int = GameData.ALL_CARD_IDS.find("sniper")
@@ -1196,7 +1288,7 @@ func _run() -> void:
 	_check(main2.meta.chests() == 2, "重開保留寶箱")
 	_check(main2.meta.get_deck().get("tower_cards", []).size() == 6, "重開保留牌組")
 	_check(main2.meta.is_unlocked("sniper") and main2.meta.get_stars("sniper") == 2, "重開保留解鎖／升星")
-	_check(main2.meta.get_stars("grunt") == 5 and main2.meta.get_universal("wood") == 5, "重開保留 5★／萬用碎片")
+	_check(main2.meta.get_stars("grunt") == 5 and main2.meta.get_universal("monster", "wood") == 5, "重開保留 5★／怪碎片")
 	# 第二次實例開波冇教學 banner；牌組預設亦持久化
 	_click(main2, _center(main2._menu_play_rect()))
 	_check(main2.deck_presets.size() == 3 and main2.deck_presets[0] != null and main2.deck_presets[1] == null and main2.deck_presets[2] == null, "重開保留預設 1、其他格空")

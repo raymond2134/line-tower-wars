@@ -1,5 +1,5 @@
 extends SceneTree
-## 局外成長（GameMeta v3）單元測試：存檔、碎片解鎖／升星／萬能碎片、寶箱、牌組、預設。
+## 局外成長（GameMeta v4）單元測試：存檔、碎片解鎖／升星、塔／怪碎片（10:1 升階）、塔皮膚、寶箱、牌組、預設。
 ## 執行：Godot --headless --path <project> -s res://tests/test_meta.gd
 
 
@@ -18,6 +18,8 @@ func _initialize() -> void:
 	_test_corrupted_and_bad_files()
 	_test_chests_and_star_up()
 	_test_chest_pool_and_open()
+	_test_shard_kinds_and_upgrade()
+	_test_tower_skins()
 	_test_monster_tiers_and_migration()
 	_test_deck_setter()
 	_test_settings_and_match_options()
@@ -82,7 +84,7 @@ func _read_text(path: String) -> String:
 # ---------------------------------------------------------------------------
 func _test_initial_inventory() -> void:
 	var inv: Dictionary = GameMeta.create_initial_inventory()
-	_check(inv.get("version", 0) == 3, "initial version 3")
+	_check(inv.get("version", 0) == 4, "initial version 4")
 	_check(int(inv.get("chests", -1)) == 0, "initial chests 0")
 	var cards: Dictionary = inv.get("cards", {})
 	_check(cards.size() == GameData.ALL_CARD_IDS.size(), "initial cards count 32 (got %d)" % cards.size())
@@ -96,16 +98,19 @@ func _test_initial_inventory() -> void:
 			unlocked_count += 1
 	_check(unlocked_count == 12, "initial 12 unlocked cards (got %d)" % unlocked_count)
 	var universal: Dictionary = inv.get("universal_shards", {})
-	_check(universal.size() == 5, "initial universal has 5 tiers")
-	for tier in GameData.UNIVERSAL_TIERS:
-		_check(int(universal.get(tier, -1)) == 0, "initial universal %s 0" % tier)
+	_check(universal.size() == GameData.SHARD_KINDS.size(), "initial universal has 2 kinds (tower/monster)")
+	for kind in GameData.SHARD_KINDS:
+		var pool: Dictionary = universal.get(kind, {})
+		_check(pool.size() == GameData.UNIVERSAL_TIERS.size(), "initial universal %s has 5 tiers" % kind)
+		for tier in GameData.UNIVERSAL_TIERS:
+			_check(int(pool.get(tier, -1)) == 0, "initial universal %s/%s 0" % [kind, tier])
 	# 新檔（唔存在）
 	var p: String = _temp_path("fresh")
 	var m := GameMeta.new(p)
 	_check(m.is_unlocked("arrow") and m.get_stars("arrow") == 1 and m.get_shards("arrow") == 0, "fresh starter unlocked 1★/0")
 	_check(not m.is_unlocked("sniper") and not m.is_unlocked("titan"), "fresh non-starter locked")
 	_check(m.get_stars("titan") == 1 and m.get_shards("titan") == 0, "fresh locked card defaults 1★/0")
-	_check(m.get_universal("wood") == 0, "fresh universal 0")
+	_check(m.get_universal("tower", "wood") == 0 and m.get_universal("monster", "wood") == 0, "fresh universal tower/monster 0")
 	_check(m.chests() == 0, "fresh chests 0")
 	_check(m.tutorial_seen == false and m.muted == false, "fresh flags false")
 	_check(m.get_deck()["tower_cards"] == GameData.DEFAULT_TOWER_DECK, "fresh tower deck default")
@@ -145,14 +150,19 @@ func _test_normalize_inventory() -> void:
 	_check(cards["arrow"].size() == 3, "entry normalized to exactly unlocked/stars/shards")
 	_check(int(out["chests"]) == 0, "negative chests clamped 0")
 	_check(cards.size() == GameData.ALL_CARD_IDS.size(), "unknown ids not added")
-	# cannon 係銀階：raw silver "4" + 5★ 轉移 3 = 7；grunt 木階：raw wood 2 + 6 = 8
+	# v3 flat 池平均分半（單數餘數歸怪）；cannon 塔銀 3 轉塔銀；grunt 怪木 6 轉怪木
 	var universal: Dictionary = out["universal_shards"]
-	_check(int(universal["wood"]) == 8, "5★ grunt +6 -> wood universal 8 (got %d)" % int(universal["wood"]))
-	_check(int(universal["bronze"]) == 0, "negative universal clamped 0")
-	_check(int(universal["silver"]) == 7, "5★ cannon +3 -> silver universal 7 (got %d)" % int(universal["silver"]))
-	_check(int(universal["gold"]) == 0, "bad universal string -> 0")
-	_check(int(universal["diamond"]) == 1, "universal diamond 1")
-	_check(out["version"] == 3, "normalized version 3")
+	var tower_pool: Dictionary = universal.get("tower", {})
+	var monster_pool: Dictionary = universal.get("monster", {})
+	_check(int(tower_pool["wood"]) == 1, "flat wood 2.9 -> 2 split: tower 1")
+	_check(int(monster_pool["wood"]) == 7, "flat wood remainder 1 + 5★ grunt 6 -> monster wood 7 (got %d)" % int(monster_pool["wood"]))
+	_check(int(tower_pool["bronze"]) == 0 and int(monster_pool["bronze"]) == 0, "negative universal clamped 0 both kinds")
+	_check(int(tower_pool["silver"]) == 5, "flat silver 4 split 2 + 5★ cannon 3 -> tower silver 5 (got %d)" % int(tower_pool["silver"]))
+	_check(int(monster_pool["silver"]) == 2, "flat silver 4 split 2 -> monster silver 2")
+	_check(int(tower_pool["gold"]) == 0 and int(monster_pool["gold"]) == 0, "bad universal string -> 0")
+	_check(int(tower_pool["diamond"]) == 0, "flat diamond 1 -> tower 0")
+	_check(int(monster_pool["diamond"]) == 1, "flat diamond 1 remainder -> monster 1")
+	_check(out["version"] == 4, "normalized version 4")
 	var out2: Dictionary = GameMeta.normalize_inventory({"chests": 4.8})
 	_check(int(out2["chests"]) == 4, "chests 4.8 -> 4")
 	_check(out2["cards"]["grunt"]["unlocked"] == true and out2["cards"]["grunt"]["stars"] == 1, "missing cards default (starter unlocked)")
@@ -212,7 +222,8 @@ func _test_save_load_roundtrip() -> void:
 	m.inventory["cards"]["titan"]["unlocked"] = true
 	m.inventory["cards"]["titan"]["stars"] = 2
 	m.inventory["cards"]["titan"]["shards"] = 5
-	m.inventory["universal_shards"]["wood"] = 3
+	m.inventory["universal_shards"]["tower"]["wood"] = 3
+	m.inventory["universal_shards"]["monster"]["bronze"] = 2
 	m.add_chests(2)
 	m.save_preset(1, towers, monsters)
 	m.set_tutorial_seen(true)
@@ -221,13 +232,14 @@ func _test_save_load_roundtrip() -> void:
 	_check(FileAccess.file_exists(p), "profile file written")
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
 	_check(int(parsed.get("version", 0)) == 4, "saved version 4")
-	_check(int(parsed["inventory"].get("version", 0)) == 3, "saved inventory version 3")
+	_check(int(parsed["inventory"].get("version", 0)) == 4, "saved inventory version 4")
 	_check(parsed.has("inventory") and parsed.has("deck") and parsed.has("presets"), "saved keys")
 	var m2 := GameMeta.new(p)
 	_check(m2.is_unlocked("arrow") and m2.get_stars("arrow") == 2 and m2.get_shards("arrow") == 4, "roundtrip arrow 2★/4")
 	_check(m2.get_stars("grunt") == 3, "roundtrip grunt 3★")
 	_check(m2.is_unlocked("titan") and m2.get_stars("titan") == 2 and m2.get_shards("titan") == 5, "roundtrip unlocked titan 2★/5")
-	_check(m2.get_universal("wood") == 3, "roundtrip universal wood 3")
+	_check(m2.get_universal("tower", "wood") == 3 and m2.get_universal("monster", "wood") == 0, "roundtrip tower wood 3 / monster wood 0")
+	_check(m2.get_universal("monster", "bronze") == 2 and m2.get_universal("tower", "bronze") == 0, "roundtrip monster bronze 2 / tower bronze 0")
 	_check(m2.chests() == 2, "roundtrip chests 2")
 	_check(m2.tutorial_seen == true and m2.muted == true, "roundtrip flags")
 	_check(m2.get_deck() == {"tower_cards": towers, "monster_cards": monsters}, "roundtrip custom deck")
@@ -336,58 +348,64 @@ func _test_chests_and_star_up() -> void:
 	m.inventory["cards"]["arrow"]["shards"] = 45
 	_check(m.star_up("arrow") == true, "star_up 4->5 succeeds")
 	_check(m.get_stars("arrow") == 5 and m.get_shards("arrow") == 0, "5★ shards 0")
-	_check(m.get_universal("wood") == 5, "5★ leftover 5 shards -> wood universal 5 (got %d)" % m.get_universal("wood"))
+	_check(m.get_universal("tower", "wood") == 5, "5★ tower leftover 5 shards -> tower wood universal 5 (got %d)" % m.get_universal("tower", "wood"))
 	_check(not _ok(m.can_star_up("arrow")), "5★ cannot star up")
 	m.inventory["cards"]["arrow"]["shards"] = 100
 	_check(m.star_up("arrow") == false, "5★ star_up false even with shards")
 	_check(m.get_shards("arrow") == 100, "shards untouched when star_up refused")
 	# 寫檔驗證（最後一次成功 star_up 時 arrow 5★/0、universal 5；之後直接改 shards=100 冇 save）
 	var m2 := GameMeta.new(p)
-	_check(m2.get_stars("arrow") == 5 and m2.get_shards("arrow") == 0 and m2.get_universal("wood") == 5, "star_up persisted (stars=%d shards=%d univ=%d)" % [m2.get_stars("arrow"), m2.get_shards("arrow"), m2.get_universal("wood")])
+	_check(m2.get_stars("arrow") == 5 and m2.get_shards("arrow") == 0 and m2.get_universal("tower", "wood") == 5, "star_up persisted (stars=%d shards=%d univ=%d)" % [m2.get_stars("arrow"), m2.get_shards("arrow"), m2.get_universal("tower", "wood")])
 	# 混合支付：原始先、萬能補尾
 	m2.inventory["cards"]["grunt"]["shards"] = 4
-	m2.inventory["universal_shards"]["wood"] = 6
+	m2.inventory["universal_shards"]["monster"]["wood"] = 6
 	var pay2: Dictionary = m2.split_payment("grunt", 10)
 	_check(int(pay2["original"]) == 4 and int(pay2["universal"]) == 6 and pay2["can_pay"] == true and int(pay2["short"]) == 0, "split_payment 4 original + 6 universal")
 	_check(_ok(m2.can_star_up("grunt")), "mixed payment can_star_up")
 	_check(m2.star_up("grunt") == true, "mixed payment star_up")
-	_check(m2.get_stars("grunt") == 2 and m2.get_shards("grunt") == 0 and m2.get_universal("wood") == 0, "mixed payment consumed both")
+	_check(m2.get_stars("grunt") == 2 and m2.get_shards("grunt") == 0 and m2.get_universal("monster", "wood") == 0, "mixed payment consumed both (monster pool)")
 	# 原始優先：原始夠就唔用萬能
 	m2.inventory["cards"]["mossling"]["shards"] = 12
-	m2.inventory["universal_shards"]["wood"] = 5
+	m2.inventory["universal_shards"]["monster"]["wood"] = 5
 	var pay3: Dictionary = m2.split_payment("mossling", 10)
 	_check(int(pay3["original"]) == 10 and int(pay3["universal"]) == 0, "split_payment prefers original")
-	_check(m2.star_up("mossling") == true and m2.get_shards("mossling") == 2 and m2.get_universal("wood") == 5, "original first leaves universal untouched")
+	_check(m2.star_up("mossling") == true and m2.get_shards("mossling") == 2 and m2.get_universal("monster", "wood") == 5, "original first leaves universal untouched")
 	# 唔夠：short 報告差幾多
 	m2.inventory["cards"]["runner"]["shards"] = 3
-	m2.inventory["universal_shards"]["wood"] = 2
+	m2.inventory["universal_shards"]["monster"]["wood"] = 2
 	var pay4: Dictionary = m2.split_payment("runner", 10)
 	_check(int(pay4["original"]) == 3 and int(pay4["universal"]) == 2 and pay4["can_pay"] == false and int(pay4["short"]) == 5, "split_payment short 5")
 	_check(not _ok(m2.can_star_up("runner")) and m2.star_up("runner") == false, "insufficient mixed cannot star up")
+	# 塔／怪碎片唔互通：塔木碎片唔可以補怪卡升星
+	m2.inventory["universal_shards"]["tower"]["wood"] = 100
+	m2.inventory["universal_shards"]["monster"]["wood"] = 0
+	var pay_cross: Dictionary = m2.split_payment("runner", 10)
+	_check(int(pay_cross["universal"]) == 0 and pay_cross["can_pay"] == false and int(pay_cross["short"]) == 7, "tower wood shards cannot pay monster star-up (short 7)")
+	_check(not _ok(m2.can_star_up("runner")) and m2.star_up("runner") == false and m2.get_universal("tower", "wood") == 100, "cross-kind star-up refused, tower pool untouched")
 	# 未解鎖卡唔可以升星（就算碎片夠）
 	m2.inventory["cards"]["titan"]["shards"] = 100
-	m2.inventory["universal_shards"]["diamond"] = 100
+	m2.inventory["universal_shards"]["monster"]["diamond"] = 100
 	_check(not _ok(m2.can_star_up("titan")) and m2.star_up("titan") == false, "locked card cannot star up")
 	# 解鎖：原始碎片 only
 	_check(GameData.card_unlock_cost("titan") == 2, "titan unlock cost 2 diamond shards")
 	m2.inventory["cards"]["dragon"]["shards"] = 1
-	m2.inventory["universal_shards"]["diamond"] = 100
+	m2.inventory["universal_shards"]["monster"]["diamond"] = 100
 	_check(not _ok(m2.can_unlock("dragon")) and m2.unlock_card("dragon") == false, "1 shard + 100 universal cannot unlock (universal unusable)")
 	m2.inventory["cards"]["dragon"]["shards"] = 3
 	_check(_ok(m2.can_unlock("dragon")), "3 diamond shards can unlock dragon (cost 2)")
 	_check(m2.unlock_card("dragon") == true, "unlock dragon succeeds")
 	_check(m2.is_unlocked("dragon") and m2.get_stars("dragon") == 1 and m2.get_shards("dragon") == 1, "unlocked dragon 1★ with 1 shard left")
-	_check(m2.get_universal("diamond") == 100, "unlock doesn't touch universal")
+	_check(m2.get_universal("monster", "diamond") == 100, "unlock doesn't touch universal")
 	_check(not _ok(m2.can_unlock("dragon")) and m2.unlock_card("dragon") == false, "already unlocked cannot unlock again")
 	_check(not _ok(m2.can_unlock("grunt")) and m2.unlock_card("grunt") == false, "unlocked card unlock false")
 	# 5★ 時用萬能補尾
 	m2.inventory["cards"]["mossling"]["stars"] = 4
 	m2.inventory["cards"]["mossling"]["shards"] = 3
-	m2.inventory["universal_shards"]["wood"] = 37
+	m2.inventory["universal_shards"]["monster"]["wood"] = 37
 	var pay5: Dictionary = m2.split_payment("mossling", 40)
 	_check(int(pay5["original"]) == 3 and int(pay5["universal"]) == 37 and pay5["can_pay"] == true, "5★ split 3 original + 37 universal")
 	_check(m2.star_up("mossling") == true, "5★ star_up with universal")
-	_check(m2.get_stars("mossling") == 5 and m2.get_shards("mossling") == 0 and m2.get_universal("wood") == 0, "5★ consumes both, no leftover")
+	_check(m2.get_stars("mossling") == 5 and m2.get_shards("mossling") == 0 and m2.get_universal("monster", "wood") == 0, "5★ consumes both, no leftover")
 	# 持久化 + chests
 	var m3 := GameMeta.new(p)
 	_check(m3.is_unlocked("dragon") and m3.get_shards("dragon") == 1, "unlock persisted")
@@ -414,55 +432,62 @@ func _test_chest_pool_and_open() -> void:
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "open with 0 chests -> []")
 	_check(m.chests() == 0, "open with 0 chests doesn't go negative")
 	_check(m.chest_pool().size() == GameData.ALL_CARD_IDS.size(), "fresh pool = all 32")
+	_check(m.chest_tower_pool().size() == 12 and m.chest_monster_pool().size() == 20, "separate pools: 12 towers + 20 monsters")
+	_check(GameData.CHEST_TOWER_DRAWS == 1 and GameData.CHEST_MONSTER_DRAWS == 2 and GameData.CHEST_TOWER_DRAWS + GameData.CHEST_MONSTER_DRAWS == GameData.CARDS_PER_CHEST, "chest draw split 1 tower + 2 monsters = 3")
+	var draw_pools: Array = m.chest_draw_pools()
+	_check(draw_pools.size() == 3 and draw_pools[0].size() == 12 and draw_pools[1].size() == 20 and draw_pools[2].size() == 20, "draw pools: tower, monster, monster")
 	# 滿星卡仍喺 pool（改為轉萬能）
 	m.inventory["cards"]["arrow"]["stars"] = 5
 	var pool: Array = m.chest_pool()
 	_check(pool.size() == GameData.ALL_CARD_IDS.size() and pool.has("arrow"), "pool includes 5★ card")
-	# 重設做初始，用 Mulberry32(1) 開箱
+	# 重設做初始，用 Mulberry32(1) 開箱：第 1 抽塔池，第 2/3 抽怪池
 	m.inventory = GameMeta.create_initial_inventory()
 	m.inventory["chests"] = 2
 	var reveals: Array = m.open_chest(Mulberry32.new(1))
 	_check(reveals.size() == GameData.CARDS_PER_CHEST, "chest reveals 3 cards")
 	_check(m.chests() == 1, "chest count decremented")
-	_check(reveals[0]["card_id"] == "mossling", "rng(1) reveal 0 mossling (got %s)" % str(reveals[0].get("card_id", "")))
-	_check(reveals[1]["card_id"] == "arrow", "rng(1) reveal 1 arrow (got %s)" % str(reveals[1].get("card_id", "")))
-	_check(reveals[2]["card_id"] == "grunt", "rng(1) reveal 2 grunt (got %s)" % str(reveals[2].get("card_id", "")))
+	_check(reveals[0]["card_id"] == "flame", "rng(1) reveal 0 tower flame (got %s)" % str(reveals[0].get("card_id", "")))
+	_check(reveals[1]["card_id"] == "swarm", "rng(1) reveal 1 monster swarm (got %s)" % str(reveals[1].get("card_id", "")))
+	_check(reveals[2]["card_id"] == "shield", "rng(1) reveal 2 monster shield (got %s)" % str(reveals[2].get("card_id", "")))
+	_check(GameData.TOWERS.has(str(reveals[0]["card_id"])) and GameData.MONSTERS.has(str(reveals[1]["card_id"])) and GameData.MONSTERS.has(str(reveals[2]["card_id"])), "reveal 0 tower, reveals 1-2 monsters")
 	_check(reveals[0]["kind"] == "shard" and int(reveals[0]["amount"]) == 1 and int(reveals[0]["after"]) == 1 and int(reveals[0]["stars"]) == 1, "reveal 0 payload shard/1/after 1/stars 1")
-	_check(reveals[0]["tier"] == "wood", "reveal 0 tier wood")
-	_check(m.get_shards("mossling") == 1 and m.get_shards("arrow") == 1 and m.get_shards("grunt") == 1, "shards added to inventory")
+	_check(reveals[0]["tier"] == "bronze", "reveal 0 flame tier bronze")
+	_check(m.get_shards("flame") == 1 and m.get_shards("swarm") == 1 and m.get_shards("shield") == 1, "shards added to inventory")
 	_check(m.get_shards("cannon") == 0, "undrawn cards unchanged")
-	# 再開：累積碎片
-	m.inventory["cards"]["grunt"]["shards"] = 9
+	# 再開：累積碎片（怪池抽到 shield 10 片）
+	m.inventory["cards"]["shield"]["shards"] = 9
 	var r2: Array = m.open_chest(Mulberry32.new(1))
-	_check(m.get_shards("mossling") == 2 and m.get_shards("arrow") == 2, "second chest increments again")
-	_check(m.get_shards("grunt") == 10 and m.get_stars("grunt") == 1, "shards reach 10 (no auto star-up)")
-	_check(_ok(m.can_star_up("grunt")), "grunt ready to star up manually")
+	_check(m.get_shards("flame") == 2 and m.get_shards("swarm") == 2, "second chest increments again")
+	_check(m.get_shards("shield") == 10 and m.get_stars("shield") == 1, "shards reach 10 (no auto star-up)")
+	_check(_ok(m.can_star_up("shield")), "shield ready to star up manually")
 	_check(m.chests() == 0, "chests now 0")
 	_check(m.open_chest(Mulberry32.new(1)).is_empty(), "empty again -> []")
 	# 開箱結果有存檔
 	var m2 := GameMeta.new(p)
-	_check(m2.get_shards("mossling") == 2 and m2.get_shards("grunt") == 10, "open_chest persisted")
-	# 滿星轉萬能：三個抽中卡都 5★ → 全部轉木階萬能
+	_check(m2.get_shards("swarm") == 2 and m2.get_shards("shield") == 10, "open_chest persisted")
+	# 滿星轉萬能：三個抽中卡都 5★ → 按自己階轉萬能（flame/shield 銅、swarm 木）
 	var m3 := GameMeta.new(_temp_path("open3"))
-	for id in ["mossling", "arrow", "grunt"]:
+	for id in ["flame", "swarm", "shield"]:
 		m3.inventory["cards"][id]["stars"] = 5
 		m3.inventory["cards"][id]["shards"] = 0
 	m3.inventory["chests"] = 1
 	var r3: Array = m3.open_chest(Mulberry32.new(1))
 	_check(r3.size() == 3, "5★ chest still reveals 3")
-	_check(r3[0]["card_id"] == "mossling" and r3[0]["kind"] == "universal" and int(r3[0]["amount"]) == 1 and int(r3[0]["after_universal"]) == 1, "5★ mossling -> universal +1")
-	_check(r3[1]["card_id"] == "arrow" and r3[1]["kind"] == "universal", "5★ arrow -> universal")
-	_check(r3[2]["card_id"] == "grunt" and r3[2]["kind"] == "universal", "5★ grunt -> universal")
-	_check(m3.get_shards("mossling") == 0 and m3.get_shards("arrow") == 0 and m3.get_shards("grunt") == 0, "5★ cards gain no shards")
-	_check(m3.get_universal("wood") == 3, "3 universal wood from 3 5★ draws (got %d)" % m3.get_universal("wood"))
+	_check(r3[0]["card_id"] == "flame" and r3[0]["kind"] == "universal" and int(r3[0]["amount"]) == 1 and int(r3[0]["after_universal"]) == 1 and r3[0]["shard_kind"] == "tower", "5★ flame -> tower universal +1")
+	_check(r3[1]["card_id"] == "swarm" and r3[1]["kind"] == "universal" and r3[1]["shard_kind"] == "monster", "5★ swarm -> monster universal")
+	_check(r3[2]["card_id"] == "shield" and r3[2]["kind"] == "universal" and r3[2]["shard_kind"] == "monster", "5★ shield -> monster universal")
+	_check(m3.get_shards("flame") == 0 and m3.get_shards("swarm") == 0 and m3.get_shards("shield") == 0, "5★ cards gain no shards")
+	_check(m3.get_universal("tower", "bronze") == 1 and m3.get_universal("tower", "wood") == 0, "5★ flame -> tower bronze 1 only")
+	_check(m3.get_universal("monster", "wood") == 1 and m3.get_universal("monster", "bronze") == 1, "5★ swarm/shield -> monster wood 1 + monster bronze 1 (got wood %d, bronze %d)" % [m3.get_universal("monster", "wood"), m3.get_universal("monster", "bronze")])
+	_check(m3.get_universal("monster", "silver") == 0 and m3.get_universal("tower", "silver") == 0, "no other pools touched")
 	_check(m3.chests() == 0, "5★ chest decremented")
-	# 混合：mossling 5★、arrow/grunt 未滿 → 1 萬能 + 2 碎片
+	# 混合：flame 5★、swarm/shield 未滿 → 1 萬能 + 2 碎片
 	var m4 := GameMeta.new(_temp_path("open4"))
-	m4.inventory["cards"]["mossling"]["stars"] = 5
+	m4.inventory["cards"]["flame"]["stars"] = 5
 	m4.inventory["chests"] = 1
 	var r4: Array = m4.open_chest(Mulberry32.new(1))
 	_check(r4[0]["kind"] == "universal" and r4[1]["kind"] == "shard" and r4[2]["kind"] == "shard", "mixed 5★/normal reveals")
-	_check(m4.get_universal("wood") == 1 and m4.get_shards("arrow") == 1 and m4.get_shards("grunt") == 1, "mixed universal + shards")
+	_check(m4.get_universal("tower", "bronze") == 1 and m4.get_universal("monster", "bronze") == 0 and m4.get_shards("swarm") == 1 and m4.get_shards("shield") == 1, "mixed tower universal + shards")
 
 
 func _test_deck_setter() -> void:
@@ -541,8 +566,112 @@ func _test_nested_dir_save() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(dir))
 
 
+func _test_shard_kinds_and_upgrade() -> void:
+	var m := GameMeta.new(_temp_path("shard_kinds"))
+	_check(GameData.SHARD_KINDS == ["tower", "monster"] and GameData.SHARD_UPGRADE_RATE == 10, "shard kinds tower/monster, upgrade rate 10:1")
+	_check(GameData.card_shard_kind("arrow") == "tower" and GameData.card_shard_kind("grunt") == "monster" and GameData.card_shard_kind("nope") == "", "card_shard_kind mapping")
+	_check(GameData.shard_kind_name("tower") == "塔" and GameData.shard_kind_name("monster") == "怪" and GameData.shard_kind_name("x") == "", "shard_kind_name")
+	var c0: Dictionary = m.can_upgrade_universal("tower", "wood")
+	_check(not _ok(c0) and str(c0["reason"]) == "short" and int(c0["short"]) == 10, "empty pool -> short 10")
+	_check(str(m.can_upgrade_universal("nope", "wood")["reason"]) == "kind", "bad kind rejected")
+	_check(str(m.can_upgrade_universal("tower", "mythic")["reason"]) == "tier", "bad tier rejected")
+	_check(str(m.can_upgrade_universal("tower", "diamond")["reason"]) == "max", "diamond is max tier")
+	m.inventory["universal_shards"]["tower"]["wood"] = 9
+	c0 = m.can_upgrade_universal("tower", "wood")
+	_check(not _ok(c0) and str(c0["reason"]) == "short" and int(c0["short"]) == 1, "9 shards short 1")
+	m.inventory["universal_shards"]["tower"]["wood"] = 25
+	c0 = m.can_upgrade_universal("tower", "wood")
+	_check(_ok(c0) and int(c0["can_times"]) == 2 and str(c0["to_tier"]) == "bronze", "25 wood -> can upgrade 2x to bronze")
+	var u1: Dictionary = m.upgrade_universal("tower", "wood", 1)
+	_check(_ok(u1) and int(u1["converted"]) == 1 and int(u1["after_from"]) == 15 and int(u1["after_to"]) == 1, "upgrade 1: 25 -> 15 wood + 1 bronze")
+	_check(m.get_universal("tower", "wood") == 15 and m.get_universal("tower", "bronze") == 1, "tower pools updated")
+	_check(m.get_universal("monster", "bronze") == 0, "monster pool unaffected by tower upgrade")
+	var u2: Dictionary = m.upgrade_universal("tower", "wood", 2)
+	_check(not _ok(u2) and str(u2["reason"]) == "short" and int(u2["short"]) == 5 and int(u2["converted"]) == 0, "upgrade 2x with 15 -> short 5")
+	_check(m.get_universal("tower", "wood") == 15 and m.get_universal("tower", "bronze") == 1, "failed upgrade leaves pools")
+	var u3: Dictionary = m.upgrade_universal("tower", "wood", 1)
+	_check(_ok(u3) and m.get_universal("tower", "wood") == 5 and m.get_universal("tower", "bronze") == 2, "upgrade 15 -> 5 wood + 2 bronze")
+	var m2 := GameMeta.new(m.path)
+	_check(m2.get_universal("tower", "wood") == 5 and m2.get_universal("tower", "bronze") == 2, "upgrade persisted")
+	# 怪碎片獨立升級
+	m2.inventory["universal_shards"]["monster"]["silver"] = 30
+	var u4: Dictionary = m2.upgrade_universal("monster", "silver", 1)
+	_check(_ok(u4) and m2.get_universal("monster", "silver") == 20 and m2.get_universal("monster", "gold") == 1, "monster silver -> gold 10:1")
+	_check(m2.get_universal("tower", "gold") == 0, "tower gold unaffected by monster upgrade")
+	# 鑽石封頂
+	m2.inventory["universal_shards"]["tower"]["diamond"] = 100
+	var u5: Dictionary = m2.upgrade_universal("tower", "diamond", 1)
+	_check(not _ok(u5) and str(u5["reason"]) == "max" and m2.get_universal("tower", "diamond") == 100, "diamond cannot upgrade further")
+	# 連鎖：100 木 → 10 銅 → 1 銀
+	m2.inventory["universal_shards"]["tower"]["wood"] = 100
+	m2.inventory["universal_shards"]["tower"]["bronze"] = 0
+	m2.inventory["universal_shards"]["tower"]["silver"] = 0
+	var u6: Dictionary = m2.upgrade_universal("tower", "wood", 10, false)
+	_check(_ok(u6) and m2.get_universal("tower", "wood") == 0 and m2.get_universal("tower", "bronze") == 10, "100 wood -> 10 bronze (all)")
+	var u7: Dictionary = m2.upgrade_universal("tower", "bronze", 1, false)
+	_check(_ok(u7) and m2.get_universal("tower", "bronze") == 0 and m2.get_universal("tower", "silver") == 1, "10 bronze -> 1 silver")
+
+
+func _test_tower_skins() -> void:
+	var m := GameMeta.new(_temp_path("tower_skins"))
+	for tier in GameData.UNIVERSAL_TIERS:
+		var sid: String = GameData.tower_skin_id(tier)
+		var def: Dictionary = GameData.tower_skin_def(sid)
+		_check(str(def.get("type", "")) == "tower_skin" and str(def.get("tier", "")) == tier, "skin def %s type/tier" % sid)
+		_check(int(def.get("price", -1)) == GameData.TOWER_SKIN_COST[tier] and str(def.get("currency", "")) == "tower_shards", "skin def %s price/currency" % sid)
+		_check(GameData.tower_skin_cost(tier) == int(GameData.TOWER_SKIN_COST[tier]), "tower_skin_cost %s" % tier)
+	_check(GameData.tower_skin_def("nope").is_empty() and GameData.tower_skin_cost("nope") == -1, "unknown skin/tier -> empty/-1")
+	_check(m.tower_skin_map() == {"wood": "", "bronze": "", "silver": "", "gold": "", "diamond": ""}, "fresh tower skin map all empty")
+	_check(m.equipped_tower_skin("wood") == "" and m.owns_cosmetic("tower_skin_wood") == false, "fresh no skin")
+	var r_bad: Dictionary = m.buy_cosmetic("tower_skin_wood")
+	_check(not bool(r_bad["ok"]) and str(r_bad["reason"]) == "unknown", "buy_cosmetic rejects tower skin")
+	_check(str(m.buy_tower_skin("nope")["reason"]) == "unknown", "buy unknown skin -> unknown")
+	# 怪碎片唔可以用嚟買塔皮膚
+	m.inventory["universal_shards"]["monster"]["wood"] = 20
+	var r_short: Dictionary = m.buy_tower_skin("tower_skin_wood")
+	_check(not bool(r_short["ok"]) and str(r_short["reason"]) == "shards" and int(r_short["short"]) == 20, "monster shards cannot buy tower skin (short 20)")
+	_check(m.get_universal("monster", "wood") == 20, "monster pool untouched on failed skin buy")
+	# 木皮膚 20 塔木；19 差 1
+	m.inventory["universal_shards"]["tower"]["wood"] = 19
+	r_short = m.buy_tower_skin("tower_skin_wood")
+	_check(not bool(r_short["ok"]) and int(r_short["short"]) == 1, "19 tower wood short 1")
+	# 只有其他階塔碎片都唔夠
+	m.inventory["universal_shards"]["tower"]["silver"] = 100
+	_check(int(m.buy_tower_skin("tower_skin_wood")["short"]) == 1, "other-tier tower shards do not pay skin")
+	m.inventory["universal_shards"]["tower"]["wood"] = 25
+	var r_ok: Dictionary = m.buy_tower_skin("tower_skin_wood")
+	_check(bool(r_ok["ok"]) and m.get_universal("tower", "wood") == 5 and m.owns_cosmetic("tower_skin_wood"), "buy wood skin 20 tower wood")
+	_check(m.get_universal("tower", "silver") == 100, "silver tower shards untouched")
+	_check(m.equipped_tower_skin("wood") == "tower_skin_wood" and str(m.tower_skin_map()["wood"]) == "tower_skin_wood", "buy auto-equips wood skin")
+	_check(m.equipped_tower_skin("bronze") == "", "other tiers not equipped")
+	_check(str(m.buy_tower_skin("tower_skin_wood")["reason"]) == "owned" and m.get_universal("tower", "wood") == 5, "buy owned skin -> owned / no charge")
+	_check(m.equip_tower_skin("tower_skin_bronze") == false, "cannot equip unowned skin")
+	_check(m.equip_tower_skin("nope") == false, "equip unknown skin false")
+	m.inventory["universal_shards"]["tower"]["bronze"] = 20
+	_check(bool(m.buy_tower_skin("tower_skin_bronze")["ok"]) and m.equipped_tower_skin("bronze") == "tower_skin_bronze", "buy bronze skin 20")
+	_check(m.unequip_tower_skin("wood") == true and m.equipped_tower_skin("wood") == "", "unequip wood skin")
+	_check(m.unequip_tower_skin("nope") == false, "unequip bad tier false")
+	_check(m.equip_tower_skin("tower_skin_wood") == true and m.equipped_tower_skin("wood") == "tower_skin_wood", "re-equip owned skin")
+	m.save_profile()
+	var m2 := GameMeta.new(m.path)
+	_check(m2.owns_cosmetic("tower_skin_wood") and m2.owns_cosmetic("tower_skin_bronze"), "owned skins persisted")
+	_check(m2.equipped_tower_skin("wood") == "tower_skin_wood" and m2.equipped_tower_skin("bronze") == "tower_skin_bronze", "equipped skins persisted")
+	_check(m2.get_universal("tower", "wood") == 5 and m2.get_universal("tower", "bronze") == 0, "skin purchase spent tower pool only")
+	# normalize_cosmetics 清理
+	var nc: Dictionary = GameMeta.normalize_cosmetics({"owned": ["tower_skin_wood"], "tower_skins": {"wood": "tower_skin_gold", "bronze": "tower_skin_wood", "silver": 7}})
+	_check(nc["tower_skins"]["wood"] == "", "normalize: wrong-tier skin not equipped")
+	_check(nc["tower_skins"]["bronze"] == "", "normalize: unowned skin not equipped")
+	_check(nc["tower_skins"]["silver"] == "", "normalize: non-string skin cleared")
+	var nc2: Dictionary = GameMeta.normalize_cosmetics({"owned": ["tower_skin_wood"], "tower_skins": {"wood": "tower_skin_wood"}})
+	_check(nc2["tower_skins"]["wood"] == "tower_skin_wood", "normalize: owned matching skin kept")
+	# 鑽皮膚 8 鑽
+	var md := GameMeta.new(_temp_path("tower_skin_diamond"))
+	md.inventory["universal_shards"]["tower"]["diamond"] = 8
+	_check(bool(md.buy_tower_skin("tower_skin_diamond")["ok"]) and md.get_universal("tower", "diamond") == 0, "buy diamond skin 8")
+
+
 func _test_monster_tiers_and_migration() -> void:
-	# 五級權重（寶箱）：木 45／銅 27／銀 16／金 9／鑽 3；塔固定 25
+	# 五級權重（寶箱分池）：怪池木 45／銅 27／銀 16／金 9／鑽 3；塔池固定 25
 	_check(GameData.chest_weight("grunt") == 45 and GameData.chest_weight("swarm") == 45, "wood weight 45")
 	_check(GameData.chest_weight("bat") == 27 and GameData.chest_weight("shade") == 27, "bronze weight 27")
 	_check(GameData.chest_weight("bomber") == 16 and GameData.chest_weight("ram") == 16, "silver weight 16")
@@ -552,12 +681,15 @@ func _test_monster_tiers_and_migration() -> void:
 	var total_weight: int = 0
 	for id in GameData.ALL_CARD_IDS:
 		total_weight += GameData.chest_weight(id)
-	_check(total_weight == 700, "full pool weight 700 (towers 300 + monsters 400) (got %d)" % total_weight)
+	_check(total_weight == 700, "full weight sum 700 (tower pool 300 + monster pool 400) (got %d)" % total_weight)
 	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.0) == "arrow", "pick_weighted r=0 -> first arrow")
 	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.1) == "frost", "pick_weighted r=0.1 -> 3rd tower frost")
 	_check(GameMeta.pick_weighted(GameData.ALL_CARD_IDS, 0.999) == "titan", "pick_weighted r=0.999 -> last titan")
 	_check(GameMeta.pick_weighted(["grunt", "titan"], 0.9) == "grunt", "weighted grunt 45 vs titan 3 (r=0.9)")
 	_check(GameMeta.pick_weighted(["grunt", "titan"], 0.95) == "titan", "weighted titan past grunt 45/48")
+	_check(GameMeta.pick_weighted(GameData.TOWER_ORDER, 0.999) == "twin", "tower pool last = twin")
+	_check(GameMeta.pick_weighted(GameData.MONSTER_ORDER, 0.0) == "swarm", "monster pool first = swarm")
+	_check(GameMeta.pick_weighted(GameData.MONSTER_ORDER, 0.999) == "titan", "monster pool last = titan")
 	# 升星碎片成本＝step × (target−1)：木／銅 10,20,30,40；銀 8,16,24,32；金 6,12,18,24；鑽 4,8,12,16
 	for id in ["swarm", "grunt", "runner", "mossling", "bat", "shield", "shade", "brute"]:
 		_check(GameData.star_shard_cost(id, 2) == 10 and GameData.star_shard_cost(id, 3) == 20 and GameData.star_shard_cost(id, 4) == 30 and GameData.star_shard_cost(id, 5) == 40, "%s wood/bronze 10/20/30/40" % id)
@@ -595,7 +727,7 @@ func _test_monster_tiers_and_migration() -> void:
 	_check(pm.star_up("mossling") == true and pm.get_stars("mossling") == 4, "mossling 3->4★ at 30")
 	pm.inventory["cards"]["mossling"]["shards"] = 40
 	_check(pm.star_up("mossling") == true and pm.get_stars("mossling") == 5, "mossling 4->5★ at 40")
-	# 舊 v1 存檔遷移：legacy 全部解鎖、copies → shards、5★ copies 轉萬能、寫返 version 3
+	# 舊 v1 存檔遷移：legacy 全部解鎖、copies → shards、5★ copies 轉同類萬能、寫返 version 4
 	var p: String = _temp_path("migrate_v1")
 	var old_cards: Dictionary = {
 		"arrow": {"stars": 2, "copies": 3},
@@ -620,7 +752,7 @@ func _test_monster_tiers_and_migration() -> void:
 	_check(mm.is_unlocked("healer") and mm.get_stars("healer") == 2 and mm.get_shards("healer") == 1, "migrate: old healer 2★/1")
 	_check(mm.is_unlocked("splitter") and mm.get_stars("splitter") == 3 and mm.get_shards("splitter") == 0, "migrate: old splitter 3★")
 	_check(mm.is_unlocked("arrow") and mm.get_stars("arrow") == 2 and mm.get_shards("arrow") == 3, "migrate: tower 2★/3 shards")
-	_check(mm.get_stars("colossus") == 5 and mm.get_shards("colossus") == 0 and mm.get_universal("gold") == 3, "migrate: 5★ colossus copies -> gold universal 3")
+	_check(mm.get_stars("colossus") == 5 and mm.get_shards("colossus") == 0 and mm.get_universal("monster", "gold") == 3, "migrate: 5★ colossus copies -> monster gold universal 3")
 	_check(mm.is_unlocked("runner") and mm.get_stars("runner") == 1 and mm.get_shards("runner") == 0, "migrate: unlisted old card 1★/0")
 	_check(mm.chests() == 2 and mm.tutorial_seen == true, "migrate: chests + flags kept")
 	var new_ids: Array = ["swarm", "mossling", "bat", "gargoyle", "assassin", "immortal", "dragon", "titan"]
@@ -630,15 +762,15 @@ func _test_monster_tiers_and_migration() -> void:
 	_check(mm.get_deck()["monster_cards"] == old_monsters, "migrate: old 6-monster deck kept")
 	# 新怪可以放入牌組
 	_check(mm.set_deck(GameData.DEFAULT_TOWER_DECK, ["swarm", "mossling", "bat", "gargoyle", "assassin", "titan"]) == true, "new monsters accepted in deck")
-	# 寫返檔案係 version 3、全部卡齊
+	# 寫返檔案係 version 4、全部卡齊
 	mm.save_profile()
 	var saved: Dictionary = JSON.parse_string(_read_text(p))
 	_check(int(saved.get("version", 0)) == 4, "migrated save writes version 4")
-	_check(int(saved["inventory"].get("version", 0)) == 3, "migrated inventory version 3")
+	_check(int(saved["inventory"].get("version", 0)) == 4, "migrated inventory version 4")
 	_check(saved["inventory"]["cards"].size() == 32, "migrated save has 32 cards")
 	_check(int(saved["inventory"]["cards"]["grunt"]["stars"]) == 3 and int(saved["inventory"]["cards"]["grunt"]["shards"]) == 7 and saved["inventory"]["cards"]["grunt"]["unlocked"] == true, "migrated save keeps grunt")
 	_check(int(saved["inventory"]["cards"]["titan"]["stars"]) == 1 and saved["inventory"]["cards"]["titan"]["unlocked"] == true, "migrated save adds titan 1★ unlocked")
-	_check(int(saved["inventory"]["universal_shards"]["gold"]) == 3, "migrated save keeps gold universal 3")
+	_check(int(saved["inventory"]["universal_shards"]["monster"]["gold"]) == 3 and int(saved["inventory"]["universal_shards"]["tower"]["gold"]) == 0, "migrated save keeps monster gold universal 3")
 	# 再次載入冇變
 	var mm2 := GameMeta.new(p)
 	_check(mm2.get_stars("grunt") == 3 and mm2.get_shards("grunt") == 7 and mm2.get_stars("titan") == 1, "migrated profile reloads")

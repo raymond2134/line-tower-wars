@@ -545,7 +545,7 @@ func _test_summon() -> void:
 		if not _approx(m.spawn_delay, float(i) * GameData.monster_spawn_stagger("grunt", 1)):
 			stagger_ok = false
 	_check(spawn_ok, "grunt spawns on target lane entry with hp 40 and entry pos")
-	_check(stagger_ok, "grunts staggered by visual diameter")
+	_check(stagger_ok, "grunts staggered within batch by visual diameter")
 	_check(s.state.monsters[0].lane == 1 and s.state.monsters[0].owner == "crimson", "default target next clockwise (azure)")
 	var ev_s: Array = _events_named(events, "summoned")
 	_check(ev_s.size() == 1 and ev_s[0].get("victim", "") == "azure" and ev_s[0].get("monster_type", "") == "grunt" and ev_s[0].get("player", "") == "crimson" and int(ev_s[0].get("count", 0)) == 10 and int(ev_s[0].get("cost", 0)) == 50, "summoned event payload")
@@ -571,7 +571,7 @@ func _test_summon() -> void:
 			runner_ok = false
 		if not _approx(m.spawn_delay, float(i) * GameData.monster_spawn_stagger("runner", 1)):
 			runner_ok = false
-	_check(runner_ok, "runners on verdant lane hp 45 staggered")
+	_check(runner_ok, "runners on verdant lane hp 45 staggered within batch")
 	_check(ev2.size() > 0 and _events_named(ev2, "summoned")[0].get("victim", "") == "verdant", "explicit target event victim")
 	# 目標已死
 	s.state.players[2].alive = false
@@ -934,11 +934,11 @@ func _test_monster_spawn_spacing() -> void:
 		s5._update_movement(GameData.FIXED_DT)
 	_check(entry.x > 0.9 and entry2.x > 0.9, "entry monsters advance freely without queueing")
 
-	# 入口閘：三隻怪同一 tick 漏入同一條賽道 → 喺入口排隊錯開出場，唔會疊埋。
+	# 漏怪唔排隊：10 隻同一 tick 漏入同一條賽道，全部即刻喺入口出現兼即刻郁。
 	var s6 := _new_sim(106)
 	var grunt_gap: float = GameData.monster_spawn_stagger("grunt", 1)
 	var leakers: Array = []
-	for _i in range(3):
+	for _i in range(10):
 		leakers.append(s6.spawn_monster_at("amber", 0, "grunt", 25.0, 5.5))
 	s6.drain_events()
 	for _i in range(12):
@@ -947,16 +947,23 @@ func _test_monster_spawn_spacing() -> void:
 	for m in leakers:
 		if m.lane != 1:
 			leaker_lane_ok = false
-	_check(leaker_lane_ok, "3 same-tick leakers all land on lane 1")
-	var leak_delays: Array = [leakers[0].spawn_delay, leakers[1].spawn_delay, leakers[2].spawn_delay]
-	leak_delays.sort()
-	_check(_approx(leak_delays[0], 0.0) and _approx(leak_delays[1], grunt_gap) and _approx(leak_delays[2], 2.0 * grunt_gap), "same-tick leakers queued at entry (delays %.3f %.3f %.3f)" % leak_delays)
-	var wait_x: Array = [leakers[1].x, leakers[2].x]
+	_check(leaker_lane_ok, "10 same-tick leakers all land on lane 1")
+	var leak_delay_ok := true
+	var entry_xs: Array = []
+	for m in leakers:
+		if not _approx(m.spawn_delay, 0.0):
+			leak_delay_ok = false
+		entry_xs.append(m.x)
+	_check(leak_delay_ok, "same-tick leakers teleport immediately (all delays 0)")
 	for _i in range(3):
 		s6._update_movement(GameData.FIXED_DT)
-	_check(leakers[0].x > 0.55 and _approx(leakers[1].x, wait_x[0]) and _approx(leakers[2].x, wait_x[1]), "first leaker moves out while rest wait at entry")
+	var all_moved := true
+	for i in range(leakers.size()):
+		if leakers[i].x <= float(entry_xs[i]) + 1e-6:
+			all_moved = false
+	_check(all_moved, "all leakers move out of entry immediately without waiting")
 
-	# 連續兩次召喚同一條賽道：第二批排喺第一批後面，入口唔會兩批疊埋。
+	# 連續兩次召喚同一條賽道：兩批各自按同樣節奏同時進行，唔會第二批排喺第一批後面。
 	var s7 := _new_sim(107)
 	s7.state.t = float(GameData.SUMMON_LOCK)
 	s7.state.next_income_at = 9999.0
@@ -968,14 +975,25 @@ func _test_monster_spawn_spacing() -> void:
 	for m in _monsters_of(s7, "grunt"):
 		batch_delays.append(m.spawn_delay)
 	batch_delays.sort()
-	var batch_min_sep: float = INF
-	for i in range(1, batch_delays.size()):
-		batch_min_sep = minf(batch_min_sep, batch_delays[i] - batch_delays[i - 1])
 	_check(batch_delays.size() == 20, "two summons spawn 20 monsters (got %d)" % batch_delays.size())
-	_check(batch_min_sep >= grunt_gap - 1e-4, "two back-to-back summons keep entry spacing (min sep %.3f >= %.3f)" % [batch_min_sep, grunt_gap])
-	_check(_approx(batch_delays[0], 0.0) and _approx(batch_delays[10], 10.0 * grunt_gap) and _approx(batch_delays[19], 19.0 * grunt_gap), "second summon starts after first batch (delays %.3f / %.3f / %.3f)" % [batch_delays[0], batch_delays[10], batch_delays[19]])
+	var parallel_ok := true
+	for i in range(10):
+		var expect_delay: float = float(i) * grunt_gap
+		if not _approx(float(batch_delays[i * 2]), expect_delay):
+			parallel_ok = false
+		if not _approx(float(batch_delays[i * 2 + 1]), expect_delay):
+			parallel_ok = false
+	_check(parallel_ok, "two back-to-back summons stagger in parallel (max delay %.3f, not chained)" % (grunt_gap * 9.0))
+	_check(_approx(float(batch_delays[19]), 9.0 * grunt_gap), "second batch starts at 0 delay, not after first batch")
+	# 過咗半個 stagger：兩批嘅第一隻都已經郁，後面嘅都仲等緊。
+	_advance(s7, grunt_gap * 0.5)
+	var first_moved := 0
+	for m in _monsters_of(s7, "grunt"):
+		if float(m.spawn_delay) <= 0.0:
+			first_moved += 1
+	_check(first_moved == 2, "both batches' first grunts move together (got %d)" % first_moved)
 
-	# 基礎波同召喚同時入同一條賽道：共用入口閘，唔會撞埋一齊。
+	# 基礎波仍然錯開出場；召喚唔受基礎波入口閘影響，照自己節奏同時開始。
 	var s8 := _new_sim(108)
 	s8.state.t = float(GameData.SUMMON_LOCK)
 	s8.state.next_income_at = 9999.0
@@ -983,19 +1001,33 @@ func _test_monster_spawn_spacing() -> void:
 	s8.state.players[0].gold = 1000
 	var wave_stats: Dictionary = GameData.base_wave_stats(GameData.base_wave_number(s8.state.t))
 	s8._update_base_wave()
-	s8.state.next_base_wave_at = 9999.0
-	s8.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
-	var lane1_delays: Array = []
+	var wave_ids: Dictionary = {}
 	for m in s8.state.monsters:
 		if m.owner == "crimson" and m.lane == 1 and m.type == "grunt":
-			lane1_delays.append(m.spawn_delay)
-	lane1_delays.sort()
+			wave_ids[m.id] = true
+	s8.state.next_base_wave_at = 9999.0
+	s8.apply_action("crimson", {"kind": "summon", "monster_type": "grunt"})
+	var wave_delays: Array = []
+	var summon_delays: Array = []
+	for m in s8.state.monsters:
+		if m.owner == "crimson" and m.lane == 1 and m.type == "grunt":
+			if wave_ids.has(m.id):
+				wave_delays.append(m.spawn_delay)
+			else:
+				summon_delays.append(m.spawn_delay)
+	wave_delays.sort()
+	summon_delays.sort()
 	var need_gap: float = minf(grunt_gap, GameData.monster_spawn_stagger("grunt", 1, float(wave_stats["speed_mult"])))
 	var wave_min_sep: float = INF
-	for i in range(1, lane1_delays.size()):
-		wave_min_sep = minf(wave_min_sep, lane1_delays[i] - lane1_delays[i - 1])
-	_check(lane1_delays.size() == 20, "base wave + summon share lane 1 (got %d)" % lane1_delays.size())
-	_check(wave_min_sep >= need_gap - 1e-4, "base wave + summon share entry gate (min sep %.3f >= %.3f)" % [wave_min_sep, need_gap])
+	for i in range(1, wave_delays.size()):
+		wave_min_sep = minf(wave_min_sep, wave_delays[i] - wave_delays[i - 1])
+	var summon_stagger_ok := true
+	for i in range(summon_delays.size()):
+		if not _approx(float(summon_delays[i]), float(i) * grunt_gap):
+			summon_stagger_ok = false
+	_check(summon_delays.size() == 10 and summon_stagger_ok, "summon keeps its own stagger alongside base wave")
+	_check(_approx(float(summon_delays[0]), 0.0), "summon ignores base wave's entry gate")
+	_check(wave_min_sep >= need_gap - 1e-4, "base wave keeps its own entry spacing (min sep %.3f >= %.3f)" % [wave_min_sep, need_gap])
 
 
 # ---------------------------------------------------------------------------

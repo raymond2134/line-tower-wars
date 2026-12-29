@@ -23,6 +23,7 @@ var _tex_cache: Dictionary = {}
 var _base_xform: Transform2D = Transform2D.IDENTITY
 var _cur_xform: Transform2D = Transform2D.IDENTITY
 var _viewer_id: String = ""
+var _tower_skins: Dictionary = {}
 
 
 ## 喺目前 transform 之上再套一層 local transform（例如塔／基地美術放大）。
@@ -44,6 +45,8 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_sim = sim
 	_anim = anim_time
 	_viewer_id = str(st.get("viewer_id", ""))
+	var skins = st.get("tower_skins", {})
+	_tower_skins = skins if skins is Dictionary else {}
 	var cam: float = clampf(float(st.get("camera_x", 0.0)), 0.0, float(GameData.SCROLL_MAX))
 	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(-cam, 0.0))
 	_cur_xform = _base_xform
@@ -79,10 +82,11 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_canvas = null
 	_sim = null
 	_viewer_id = ""
+	_tower_skins = {}
 
 
-## 卡牌 icon：kind = "tower" / "monster"。
-func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, level: int = 1, team: Color = Color("#ff5d68"), anim_time: float = 0.0) -> void:
+## 卡牌 icon：kind = "tower" / "monster"。skin_id = 已裝備嘅塔皮膚（只對 tower 有效）。
+func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, level: int = 1, team: Color = Color("#ff5d68"), anim_time: float = 0.0, skin_id: String = "") -> void:
 	_canvas = canvas
 	_sim = null
 	_anim = anim_time
@@ -97,7 +101,7 @@ func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, 
 		_base_xform = Transform2D(0.0, Vector2(s, s), 0.0, origin_a)
 		_cur_xform = _base_xform
 		canvas.draw_set_transform(origin_a, 0.0, Vector2(s, s))
-		_draw_tower_art(Vector2.ZERO, type_key, level, -PI * 0.5, 0.0, 1.0, team, false)
+		_draw_tower_art(Vector2.ZERO, type_key, level, -PI * 0.5, 0.0, 1.0, team, false, skin_id)
 	else:
 		var def2: Dictionary = GameData.MONSTERS.get(type_key, {})
 		var col: Color = Color(def2.get("color", "#e8edf7")).lerp(team, 0.22)
@@ -753,7 +757,8 @@ func _draw_tower(tw, lane_i: int, st: Dictionary) -> void:
 	_ring(c + Vector2(0, 22.0), 28.0, _a(team, 0.42), 1.8)
 	if int(st.get("selected_tower_id", -1)) == tw.id:
 		_fill_ellipse(c, 34.0, 34.0, _a(COL_GOLD, 0.10))
-	_draw_tower_art(c, tw.type, tw.level, aim, fire, 1.0, team, false)
+	var skin_id: String = str(_tower_skins.get(GameData.card_tier(tw.type), ""))
+	_draw_tower_art(c, tw.type, tw.level, aim, fire, 1.0, team, false, skin_id)
 
 
 func _draw_tower_bars(tw, c: Vector2) -> void:
@@ -767,12 +772,19 @@ func _draw_tower_bars(tw, c: Vector2) -> void:
 	_canvas.draw_rect(Rect2(x0, y0, w * ratio, 5.0), _hp_color(ratio))
 
 
-func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire: float, A: float, team: Color, ghost: bool) -> void:
+func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire: float, A: float, team: Color, ghost: bool, skin_id: String = "") -> void:
 	var sc: float = float(GameData.TILE) / 48.0
 	var wc_x: float = c.x
 	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, c))
 	var b := Vector2(0, 12)
 	c = Vector2.ZERO
+	var skin_def: Dictionary = GameData.tower_skin_def(skin_id) if skin_id != "" else {}
+	var skin_col: Color = GameData.tier_color(str(skin_def.get("tier", ""))) if not skin_def.is_empty() else Color.WHITE
+	if not skin_def.is_empty() and not ghost:
+		# 塔皮膚：階色底座光環（只改外觀）
+		_fill_ellipse(b + Vector2(0, 9), 25.0, 10.0, _a(skin_col, 0.24 * A), 24)
+		_fill_ellipse(b + Vector2(0, 9), 19.0, 7.0, _a(skin_col.lightened(0.35), 0.42 * A), 20)
+		_fill_ellipse(b + Vector2(0, 9), 12.0, 4.2, _a(Color("#ffffff"), 0.22 * A), 16)
 	match type_key:
 		"arrow": _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
 		"cannon": _draw_cannon_tower(c, b, level, aim, fire, A, team, ghost)
@@ -787,6 +799,11 @@ func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire:
 		"vault": _draw_vault_tower(c, b, level, aim, fire, A, team, ghost)
 		"twin": _draw_twin_tower(c, b, level, aim, fire, A, team, ghost)
 		_: _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
+	if not skin_def.is_empty() and not ghost:
+		# 塔皮膚徽記：塔頂階色鑽石＋兩側小光點
+		_diamond(Vector2(0, -36.0), 5.2, _a(skin_col.lightened(0.15), A), _a(COL_OUTLINE, A * 0.9))
+		_fill_ellipse(Vector2(-14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
+		_fill_ellipse(Vector2(14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
 	# 陣營小旗（一眼睇到座塔屬於邊營）
 	_draw_flag(Vector2(c.x - 21.0, c.y + 10.0), 17.0, _a(team, A * 0.95), wc_x * 0.02, 6.0)
 	_pop_xform()

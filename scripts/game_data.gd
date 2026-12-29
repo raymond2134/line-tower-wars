@@ -30,7 +30,7 @@ const DIRS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
 
 # ---------------------------------------------------------------------------
 # 怪物繪圖半徑（像素，同 BattleView 繪圖半徑一致；只影響外觀，冇碰撞體積）。
-# 出怪唔會一次過疊埋：每隻之間按視覺直徑／移速錯開出場時間。
+# 基礎波按視覺直徑／移速錯開出場；召喚每批各自同時進行，漏怪傳送即刻出場。
 # ---------------------------------------------------------------------------
 const MONSTER_RADIUS := {
 	"swarm": 9.0, "grunt": 16.5, "runner": 15.0, "mossling": 15.0, "bat": 14.0,
@@ -169,9 +169,20 @@ const LEVEL4_STAR := 3
 const LEVEL5_STAR := 5
 const STAR_STAT_MULTIPLIER := {1: 1.0, 2: 1.15, 3: 1.3, 4: 1.45, 5: 1.6}
 const UNIVERSAL_TIERS := ["wood", "bronze", "silver", "gold", "diamond"]
+## 碎片分兩類：塔碎片同怪碎片完全唔互通（各自有木／銅／銀／金／鑽五階）。
+const SHARD_KIND_TOWER := "tower"
+const SHARD_KIND_MONSTER := "monster"
+const SHARD_KINDS := ["tower", "monster"]
+## 多餘碎片升級：同類碎片 10 張低階 → 1 張高一階（木→銅→銀→金→鑽）。
+const SHARD_UPGRADE_RATE := 10
+## 塔皮膚：每階一款，用同階塔碎片買（只限塔碎片）。
+const TOWER_SKIN_COST := {"wood": 20, "bronze": 20, "silver": 16, "gold": 12, "diamond": 8}
 const CHESTS_PER_MATCH := 1
 const CARDS_PER_CHEST := 3
-## 寶箱抽卡權重：怪獸用 TIERS[tier]["weight"]（45/27/16/9/3），塔每張固定權重。
+## 寶箱分池抽：每箱 3 抽＝塔池 1 抽＋怪池 2 抽，兩池互不影響。
+const CHEST_TOWER_DRAWS := 1
+const CHEST_MONSTER_DRAWS := 2
+## 池內權重：塔池每張固定 25（12 張均等），怪池用 TIERS[tier]["weight"]（45/27/16/9/3）。
 const CHEST_TOWER_WEIGHT := 25
 const BASE_MAX_LEVEL := 3
 const GENERIC_LEVEL_STAT_BONUS := {3: 1.1, 5: 1.2}
@@ -292,6 +303,11 @@ const COSMETICS := {
 	"title_veteran": {"type": "title", "name": "百戰", "price": 5000, "currency": "silver", "desc": "稱號 · 主選單顯示"},
 	"title_league_general": {"type": "title", "name": "統帥", "price": -1, "currency": "", "desc": "聯賽統帥段位賽季獎"},
 	"title_league_legend": {"type": "title", "name": "傳奇", "price": -1, "currency": "", "desc": "聯賽傳奇段位賽季獎"},
+	"tower_skin_wood": {"type": "tower_skin", "tier": "wood", "name": "木紋", "price": 20, "currency": "tower_shards", "desc": "木階塔皮膚 · 木階塔專用"},
+	"tower_skin_bronze": {"type": "tower_skin", "tier": "bronze", "name": "銅鑄", "price": 20, "currency": "tower_shards", "desc": "銅階塔皮膚 · 銅階塔專用"},
+	"tower_skin_silver": {"type": "tower_skin", "tier": "silver", "name": "銀輝", "price": 16, "currency": "tower_shards", "desc": "銀階塔皮膚 · 銀階塔專用"},
+	"tower_skin_gold": {"type": "tower_skin", "tier": "gold", "name": "金冠", "price": 12, "currency": "tower_shards", "desc": "金階塔皮膚 · 金階塔專用"},
+	"tower_skin_diamond": {"type": "tower_skin", "tier": "diamond", "name": "鑽稜", "price": 8, "currency": "tower_shards", "desc": "鑽階塔皮膚 · 鑽階塔專用"},
 }
 const SHOP_LAYOUT := [
 	["frame_gold", "frame_frost", "theme_night"],
@@ -299,7 +315,7 @@ const SHOP_LAYOUT := [
 	["chest", "silver_250", "silver_1250"],
 ]
 const SHOP_DISPLAY := {
-	"chest": {"type": "chest", "name": "寶箱 ×1", "price": GEM_CHEST_PRICE, "currency": "gems", "desc": "3 抽碎片＋銀幣 20"},
+	"chest": {"type": "chest", "name": "寶箱 ×1", "price": GEM_CHEST_PRICE, "currency": "gems", "desc": "塔 1 抽＋怪 2 抽＋銀幣 20"},
 	"silver_250": {"type": "silver", "name": "銀幣 250", "price": 10, "currency": "gems", "desc": "1 寶石＝25 銀幣", "silver": 250},
 	"silver_1250": {"type": "silver", "name": "銀幣 1,250", "price": 50, "currency": "gems", "desc": "1 寶石＝25 銀幣", "silver": 1250},
 }
@@ -864,6 +880,37 @@ static func card_tier(card_id: String) -> String:
 
 static func card_shard_tier(card_id: String) -> String:
 	return card_tier(card_id)
+
+
+## 卡牌碎片種類："tower"（塔碎片）／"monster"（怪碎片）；未知 id 回 ""。
+static func card_shard_kind(card_id: String) -> String:
+	if TOWERS.has(card_id):
+		return SHARD_KIND_TOWER
+	if MONSTERS.has(card_id):
+		return SHARD_KIND_MONSTER
+	return ""
+
+
+static func shard_kind_name(kind: String) -> String:
+	if kind == SHARD_KIND_TOWER:
+		return "塔"
+	if kind == SHARD_KIND_MONSTER:
+		return "怪"
+	return ""
+
+
+static func tower_skin_id(tier_id: String) -> String:
+	return "tower_skin_%s" % tier_id
+
+
+static func tower_skin_def(skin_id: String) -> Dictionary:
+	if COSMETICS.has(skin_id) and str(COSMETICS[skin_id].get("type", "")) == "tower_skin":
+		return COSMETICS[skin_id]
+	return {}
+
+
+static func tower_skin_cost(tier_id: String) -> int:
+	return int(TOWER_SKIN_COST.get(tier_id, -1))
 
 
 static func card_kind_color(card_id: String) -> Color:

@@ -14,3 +14,6 @@ screenshots/*.import
 
 # Quick dev screenshots (not part of release captures)
 screenshots/_quick/
+
+# Godot import metadata for design doc assets
+docs/**/*.import

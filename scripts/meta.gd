@@ -1,12 +1,12 @@
 class_name GameMeta
 extends RefCounted
-## 局外成長：卡牌收藏（解鎖／星級／碎片／萬能碎片）、銀幣／寶石、里程碑、成就、
+## 局外成長：卡牌收藏（解鎖／星級／碎片／塔萬能碎片／怪萬能碎片）、銀幣／寶石、里程碑、成就、
 ## 寶箱、聯賽、每日／每週任務、裝飾、牌組、預設、教學／音效設定。
 ## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，存成單一 user://profile.json（v4）。
 ## 規格：docs/design/economy-ranked/design-pack.md、design-pack-ranked.md、design-pack-selected.md
 
 const PROFILE_VERSION := 4
-const INVENTORY_VERSION := 3
+const INVENTORY_VERSION := 4
 const DEFAULT_PATH := "user://profile.json"
 
 var path: String = DEFAULT_PATH
@@ -37,6 +37,21 @@ func _init(profile_path: String = DEFAULT_PATH) -> void:
 # ---------------------------------------------------------------------------
 # 初始值／正規化
 # ---------------------------------------------------------------------------
+static func _empty_universal_pool() -> Dictionary:
+	var pool: Dictionary = {}
+	for tier in GameData.UNIVERSAL_TIERS:
+		pool[tier] = 0
+	return pool
+
+
+## 萬能碎片分兩種（tower／monster），每種各有五階，互不通用。
+static func _empty_universal_pools() -> Dictionary:
+	var out: Dictionary = {}
+	for kind in GameData.SHARD_KINDS:
+		out[kind] = _empty_universal_pool()
+	return out
+
+
 static func create_initial_inventory() -> Dictionary:
 	var cards: Dictionary = {}
 	for id in GameData.ALL_CARD_IDS:
@@ -45,14 +60,11 @@ static func create_initial_inventory() -> Dictionary:
 			"stars": 1,
 			"shards": 0,
 		}
-	var universal: Dictionary = {}
-	for tier in GameData.UNIVERSAL_TIERS:
-		universal[tier] = 0
 	return {
 		"version": INVENTORY_VERSION,
 		"cards": cards,
 		"chests": 0,
-		"universal_shards": universal,
+		"universal_shards": _empty_universal_pools(),
 	}
 
 
@@ -63,8 +75,19 @@ static func create_initial_stats() -> Dictionary:
 	}
 
 
+static func _empty_tower_skins() -> Dictionary:
+	var out: Dictionary = {}
+	for tier in GameData.UNIVERSAL_TIERS:
+		out[tier] = ""
+	return out
+
+
 static func create_initial_cosmetics() -> Dictionary:
-	return {"titles": [], "owned": [], "equipped": {"title": "", "frame": "", "theme": ""}}
+	return {
+		"titles": [], "owned": [],
+		"equipped": {"title": "", "frame": "", "theme": ""},
+		"tower_skins": _empty_tower_skins(),
+	}
 
 
 static func create_initial_ranked(season: String = "", seed_value: int = 0) -> Dictionary:
@@ -106,15 +129,28 @@ static func normalize_inventory(raw) -> Dictionary:
 		return base
 	var data: Dictionary = raw
 	var raw_version: int = int(floor(_to_float(data.get("version", 2), 2.0)))
-	var legacy: bool = raw_version < INVENTORY_VERSION
+	# 卡牌 entry 結構（unlocked／shards）由 v3 起；v1／v2 舊檔全部當已解鎖。
+	var legacy: bool = raw_version < 3
 	var cards_raw = data.get("cards", null)
-	var universal: Dictionary = {}
+	var universal: Dictionary = _empty_universal_pools()
 	var universal_raw = data.get("universal_shards", null)
-	for tier in GameData.UNIVERSAL_TIERS:
-		var value: float = 0.0
-		if universal_raw is Dictionary:
-			value = _to_float(universal_raw.get(tier, 0), 0.0)
-		universal[tier] = max(0, int(floor(value)))
+	if universal_raw is Dictionary and (universal_raw.get("tower", null) is Dictionary or universal_raw.get("monster", null) is Dictionary):
+		for kind in GameData.SHARD_KINDS:
+			var pool_raw = universal_raw.get(kind, null)
+			if pool_raw is Dictionary:
+				for tier in GameData.UNIVERSAL_TIERS:
+					var value: float = _to_float(pool_raw.get(tier, 0), 0.0)
+					universal[kind][tier] = max(0, int(floor(value)))
+	else:
+		# v3 或更舊：單一 flat 池（塔怪共用）。平均分半，單數餘數歸怪碎片。
+		for tier in GameData.UNIVERSAL_TIERS:
+			var value: float = 0.0
+			if universal_raw is Dictionary:
+				value = _to_float(universal_raw.get(tier, 0), 0.0)
+			var total: int = max(0, int(floor(value)))
+			var tower_part: int = int(floor(float(total) / 2.0))
+			universal[GameData.SHARD_KIND_TOWER][tier] = tower_part
+			universal[GameData.SHARD_KIND_MONSTER][tier] = total - tower_part
 	if cards_raw is Dictionary:
 		for id in GameData.ALL_CARD_IDS:
 			var entry = cards_raw.get(id, null)
@@ -145,13 +181,14 @@ static func normalize_inventory(raw) -> Dictionary:
 				"stars": star_count,
 				"shards": shard_count,
 			}
-	# 5★ 唔應該再有原始碎片；異常值 1:1 轉去同階萬能碎片。
+	# 5★ 唔應該再有原始碎片；異常值 1:1 轉去同階、同類（塔／怪）萬能碎片。
 	for id in GameData.ALL_CARD_IDS:
 		var card: Dictionary = base["cards"][id]
 		if int(card["stars"]) >= GameData.MAX_STARS and int(card["shards"]) > 0:
 			var tier: String = GameData.card_tier(id)
-			if universal.has(tier):
-				universal[tier] = int(universal[tier]) + int(card["shards"])
+			var kind: String = GameData.card_shard_kind(id)
+			if kind != "" and universal[kind].has(tier):
+				universal[kind][tier] = int(universal[kind][tier]) + int(card["shards"])
 			card["shards"] = 0
 	var chests: float = _to_float(data.get("chests", 0), 0.0)
 	base["chests"] = max(0, int(floor(chests)))
@@ -302,9 +339,20 @@ static func normalize_cosmetics(raw) -> Dictionary:
 				equipped["title"] = id
 		elif owned.has(id) and str(GameData.COSMETICS.get(id, {}).get("type", "")) == slot:
 			equipped[slot] = id
+	var skins: Dictionary = _empty_tower_skins()
+	var skins_raw = data.get("tower_skins", null)
+	if skins_raw is Dictionary:
+		for tier in GameData.UNIVERSAL_TIERS:
+			var sid = skins_raw.get(tier, "")
+			if not (sid is String) or sid == "":
+				continue
+			var def: Dictionary = GameData.COSMETICS.get(sid, {})
+			if owned.has(sid) and str(def.get("type", "")) == "tower_skin" and str(def.get("tier", "")) == tier:
+				skins[tier] = sid
 	base["owned"] = owned
 	base["titles"] = titles
 	base["equipped"] = equipped
+	base["tower_skins"] = skins
 	return base
 
 
@@ -639,15 +687,93 @@ func get_shards(card_id: String) -> int:
 	return int(card_entry(card_id).get("shards", 0))
 
 
-func get_universal(tier_id: String) -> int:
-	var universal: Dictionary = inventory.get("universal_shards", {})
-	return int(universal.get(tier_id, 0))
+## 萬能碎片：kind = "tower"（塔）或 "monster"（怪），兩池完全唔互通。
+func get_universal(kind: String, tier_id: String) -> int:
+	var universal = inventory.get("universal_shards", null)
+	if not (universal is Dictionary):
+		return 0
+	var pool = universal.get(kind, null)
+	if not (pool is Dictionary):
+		return 0
+	return int(pool.get(tier_id, 0))
 
 
-func _set_universal(tier_id: String, value: int) -> void:
-	if not inventory.has("universal_shards"):
-		inventory["universal_shards"] = {}
-	inventory["universal_shards"][tier_id] = max(0, value)
+func _set_universal(kind: String, tier_id: String, value: int) -> void:
+	if not (inventory.get("universal_shards", null) is Dictionary):
+		inventory["universal_shards"] = _empty_universal_pools()
+	var universal: Dictionary = inventory["universal_shards"]
+	if not (universal.get(kind, null) is Dictionary):
+		universal[kind] = _empty_universal_pool()
+	universal[kind][tier_id] = max(0, value)
+
+
+## 碎片升級檢查（同類碎片 10 低階 → 1 高一階；鑽石唔可以再升）。
+## 回 {ok, reason: ""|"kind"|"tier"|"max"|"short", from_tier, to_tier, have, need, short, can_times}
+func can_upgrade_universal(kind: String, from_tier: String) -> Dictionary:
+	var out: Dictionary = {
+		"ok": false, "reason": "", "from_tier": from_tier, "to_tier": "",
+		"have": 0, "need": GameData.SHARD_UPGRADE_RATE, "short": 0, "can_times": 0,
+	}
+	if not GameData.SHARD_KINDS.has(kind):
+		out["reason"] = "kind"
+		return out
+	var idx: int = GameData.UNIVERSAL_TIERS.find(from_tier)
+	if idx < 0:
+		out["reason"] = "tier"
+		return out
+	var have: int = get_universal(kind, from_tier)
+	out["have"] = have
+	out["can_times"] = int(floor(float(have) / float(GameData.SHARD_UPGRADE_RATE)))
+	if idx >= GameData.UNIVERSAL_TIERS.size() - 1:
+		out["reason"] = "max"
+		return out
+	var to_tier: String = str(GameData.UNIVERSAL_TIERS[idx + 1])
+	out["to_tier"] = to_tier
+	if have < GameData.SHARD_UPGRADE_RATE:
+		out["reason"] = "short"
+		out["short"] = GameData.SHARD_UPGRADE_RATE - have
+		return out
+	out["ok"] = true
+	return out
+
+
+## 同類碎片 10:1 升級（times 次）；成功會扣低階、加高階並儲存。
+## 回 {ok, reason, converted, from_tier, to_tier, have, short, after_from, after_to}
+func upgrade_universal(kind: String, from_tier: String, times: int = 1, do_save: bool = true) -> Dictionary:
+	var check: Dictionary = can_upgrade_universal(kind, from_tier)
+	var out: Dictionary = {
+		"ok": false, "reason": str(check.get("reason", "")), "converted": 0,
+		"from_tier": from_tier, "to_tier": str(check.get("to_tier", "")),
+		"have": int(check.get("have", 0)), "short": 0,
+		"after_from": get_universal(kind, from_tier) if GameData.SHARD_KINDS.has(kind) else 0,
+		"after_to": 0,
+	}
+	var n: int = max(1, int(times))
+	if not bool(check.get("ok", false)):
+		if str(out["reason"]) == "short" and n > 1:
+			out["short"] = GameData.SHARD_UPGRADE_RATE * n - int(out["have"])
+		else:
+			out["short"] = int(check.get("short", 0))
+		return out
+	var cost: int = GameData.SHARD_UPGRADE_RATE * n
+	if int(check["have"]) < cost:
+		out["reason"] = "short"
+		out["short"] = cost - int(check["have"])
+		return out
+	var to_tier: String = str(check["to_tier"])
+	var have: int = get_universal(kind, from_tier)
+	_set_universal(kind, from_tier, have - cost)
+	var to_have: int = get_universal(kind, to_tier) + n
+	_set_universal(kind, to_tier, to_have)
+	out["ok"] = true
+	out["reason"] = ""
+	out["converted"] = n
+	out["short"] = 0
+	out["after_from"] = get_universal(kind, from_tier)
+	out["after_to"] = to_have
+	if do_save:
+		save_profile()
+	return out
 
 
 func unlocked_count() -> int:
@@ -740,11 +866,12 @@ func unlock_card(card_id: String) -> bool:
 	return true
 
 
-## 混合支付計算：原始碎片先，萬能補尾。
+## 混合支付計算：原始碎片先，同階、同類萬能補尾（塔卡用塔萬能，怪卡用怪萬能）。
 func split_payment(card_id: String, cost: int) -> Dictionary:
 	var tier_id: String = GameData.card_tier(card_id)
+	var kind: String = GameData.card_shard_kind(card_id)
 	var original: int = get_shards(card_id)
-	var universal: int = get_universal(tier_id)
+	var universal: int = get_universal(kind, tier_id)
 	var use_original: int = min(original, max(0, cost))
 	var need: int = max(0, cost - use_original)
 	var use_universal: int = min(universal, need)
@@ -752,6 +879,7 @@ func split_payment(card_id: String, cost: int) -> Dictionary:
 		"original": use_original,
 		"universal": use_universal,
 		"tier": tier_id,
+		"kind": kind,
 		"can_pay": use_original + use_universal == cost,
 		"short": max(0, cost - use_original - use_universal),
 	}
@@ -788,14 +916,15 @@ func star_up(card_id: String) -> bool:
 	if not bool(payment.get("can_pay", false)):
 		return false
 	var tier_id: String = GameData.card_tier(card_id)
+	var kind: String = GameData.card_shard_kind(card_id)
 	entry["shards"] = get_shards(card_id) - int(payment["original"])
-	_set_universal(tier_id, get_universal(tier_id) - int(payment["universal"]))
+	_set_universal(kind, tier_id, get_universal(kind, tier_id) - int(payment["universal"]))
 	silver = max(0, silver - silver_cost)
 	entry["stars"] = stars + 1
 	if int(entry["stars"]) >= GameData.MAX_STARS:
 		var leftover: int = get_shards(card_id)
 		if leftover > 0:
-			_set_universal(tier_id, get_universal(tier_id) + leftover)
+			_set_universal(kind, tier_id, get_universal(kind, tier_id) + leftover)
 			entry["shards"] = 0
 	stats["star_ups"] = int(stats.get("star_ups", 0)) + 1
 	_mission_add("star_ups", 1)
@@ -804,13 +933,14 @@ func star_up(card_id: String) -> bool:
 	return true
 
 
-## 寶石補片／其他來源加碎片：5★ 卡 1:1 轉同階萬能碎片。唔 save。
+## 寶石補片／其他來源加碎片：5★ 卡 1:1 轉同階、同類萬能碎片（塔卡→塔萬能、怪卡→怪萬能）。唔 save。
 func add_shards(card_id: String, count: int = 1) -> void:
 	if not GameData.ALL_CARD_IDS.has(card_id) or count <= 0:
 		return
 	var tier_id: String = GameData.card_tier(card_id)
+	var kind: String = GameData.card_shard_kind(card_id)
 	if get_stars(card_id) >= GameData.MAX_STARS:
-		_set_universal(tier_id, get_universal(tier_id) + count)
+		_set_universal(kind, tier_id, get_universal(kind, tier_id) + count)
 	else:
 		var entry: Dictionary = card_entry(card_id)
 		entry["shards"] = get_shards(card_id) + count
@@ -891,12 +1021,31 @@ func _check_achievements() -> Array:
 	return gained
 
 
-## 寶箱池＝全 32 張（滿星卡再中會轉同階萬能碎片）。
+## 寶箱分池：塔池 12 張、怪池 20 張；滿星卡照留喺池，抽中轉同階萬能碎片。
+func chest_tower_pool() -> Array:
+	return GameData.TOWER_ORDER.duplicate()
+
+
+func chest_monster_pool() -> Array:
+	return GameData.MONSTER_ORDER.duplicate()
+
+
+## 合併池（全 32 張，方便檢視／舊測試）；實際開箱用上面兩個池分開抽。
 func chest_pool() -> Array:
-	return GameData.ALL_CARD_IDS.duplicate()
+	return chest_tower_pool() + chest_monster_pool()
 
 
-## 按權重（怪獸跟級別 45/27/16/9/3，塔固定 25）喺 pool 揀一張。
+## 每次開箱 3 抽用邊個池：先塔池 1 抽，再怪池 2 抽。
+func chest_draw_pools() -> Array:
+	var pools: Array = []
+	for _i in range(GameData.CHEST_TOWER_DRAWS):
+		pools.append(chest_tower_pool())
+	for _i in range(GameData.CHEST_MONSTER_DRAWS):
+		pools.append(chest_monster_pool())
+	return pools
+
+
+## 按權重（怪池跟級別 45/27/16/9/3，塔池固定 25）喺 pool 揀一張。
 static func pick_weighted(pool: Array, r: float) -> String:
 	var total: int = 0
 	for id in pool:
@@ -912,8 +1061,8 @@ static func pick_weighted(pool: Array, r: float) -> String:
 	return str(pool[pool.size() - 1])
 
 
-## 開一個寶箱：扣 1 箱，抽 CARDS_PER_CHEST 張；滿 5★ 轉同階萬能碎片；
-## 全 32 5★ 時每抽 +5 寶石；每次 +20 銀幣；計任務同統計。
+## 開一個寶箱：扣 1 箱，分池抽 CARDS_PER_CHEST 張（塔池 1＋怪池 2）；
+## 滿 5★ 轉同階萬能碎片；全 32 5★ 時每抽 +5 寶石；每次 +20 銀幣；計任務同統計。
 ## rng 可以係 Mulberry32（有 next_float()）；傳 null 就用 randf()。
 func open_chest(rng = null) -> Array:
 	if chests() <= 0:
@@ -921,7 +1070,8 @@ func open_chest(rng = null) -> Array:
 	inventory["chests"] = chests() - 1
 	var maxed: bool = all_cards_max()
 	var reveals: Array = []
-	for _i in range(GameData.CARDS_PER_CHEST):
+	var draw_pools: Array = chest_draw_pools()
+	for i in range(GameData.CARDS_PER_CHEST):
 		if maxed:
 			gems += GameData.GEM_OPEN_CHEST_ALLMAX
 			stats["gems_earned"] = int(stats.get("gems_earned", 0)) + GameData.GEM_OPEN_CHEST_ALLMAX
@@ -930,21 +1080,24 @@ func open_chest(rng = null) -> Array:
 				"tier": "", "stars": 0, "after_gems": gems,
 			})
 			continue
-		var pool: Array = chest_pool()
+		var pool: Array = draw_pools[i] if i < draw_pools.size() else chest_pool()
 		var r: float = rng.next_float() if rng != null else randf()
 		var card_id: String = pick_weighted(pool, r)
 		var entry: Dictionary = card_entry(card_id)
 		var tier_id: String = GameData.card_tier(card_id)
+		var shard_kind: String = GameData.card_shard_kind(card_id)
 		if get_stars(card_id) >= GameData.MAX_STARS:
-			_set_universal(tier_id, get_universal(tier_id) + 1)
+			_set_universal(shard_kind, tier_id, get_universal(shard_kind, tier_id) + 1)
 			reveals.append({
 				"card_id": card_id, "kind": "universal", "amount": 1, "tier": tier_id,
-				"stars": get_stars(card_id), "after_universal": get_universal(tier_id),
+				"shard_kind": shard_kind,
+				"stars": get_stars(card_id), "after_universal": get_universal(shard_kind, tier_id),
 			})
 		else:
 			entry["shards"] = get_shards(card_id) + 1
 			reveals.append({
 				"card_id": card_id, "kind": "shard", "amount": 1, "tier": tier_id,
+				"shard_kind": shard_kind,
 				"stars": get_stars(card_id), "after": get_shards(card_id),
 			})
 	silver += GameData.SILVER_OPEN_CHEST
@@ -1077,6 +1230,79 @@ func _ensure_equipped_slots() -> void:
 	for slot in ["title", "frame", "theme"]:
 		if not cosmetics["equipped"].has(slot):
 			cosmetics["equipped"][slot] = ""
+	if not cosmetics.has("tower_skins") or not (cosmetics["tower_skins"] is Dictionary):
+		cosmetics["tower_skins"] = _empty_tower_skins()
+	for tier in GameData.UNIVERSAL_TIERS:
+		if not cosmetics["tower_skins"].has(tier):
+			cosmetics["tower_skins"][tier] = ""
+
+
+## 某階而家裝備緊嘅塔皮膚 id（""＝無皮膚／原版外觀）。
+func equipped_tower_skin(tier_id: String) -> String:
+	var skins = cosmetics.get("tower_skins", null)
+	if not (skins is Dictionary):
+		return ""
+	var v = skins.get(tier_id, "")
+	return v if v is String else ""
+
+
+## 五階塔皮膚裝備表副本：{wood: id, bronze: id, ...}。
+func tower_skin_map() -> Dictionary:
+	var out: Dictionary = _empty_tower_skins()
+	var skins = cosmetics.get("tower_skins", null)
+	if skins is Dictionary:
+		for tier in GameData.UNIVERSAL_TIERS:
+			var v = skins.get(tier, "")
+			if v is String:
+				out[tier] = v
+	return out
+
+
+## 用同階塔萬能碎片買塔皮膚（只收塔碎片；怪碎片唔可以用）。成功自動裝備。
+## 回 {ok, reason: ""|"unknown"|"owned"|"shards", short}。
+func buy_tower_skin(skin_id: String) -> Dictionary:
+	var def: Dictionary = GameData.tower_skin_def(skin_id)
+	if def.is_empty():
+		return {"ok": false, "reason": "unknown", "short": 0}
+	if owns_cosmetic(skin_id):
+		return {"ok": false, "reason": "owned", "short": 0}
+	var tier_id: String = str(def.get("tier", ""))
+	var price: int = int(def.get("price", -1))
+	if not GameData.UNIVERSAL_TIERS.has(tier_id) or price < 0:
+		return {"ok": false, "reason": "unknown", "short": 0}
+	var have: int = get_universal(GameData.SHARD_KIND_TOWER, tier_id)
+	if have < price:
+		return {"ok": false, "reason": "shards", "short": price - have}
+	_set_universal(GameData.SHARD_KIND_TOWER, tier_id, have - price)
+	_add_owned_cosmetic(skin_id)
+	_ensure_equipped_slots()
+	cosmetics["tower_skins"][tier_id] = skin_id
+	save_profile()
+	return {"ok": true, "reason": "", "short": 0}
+
+
+func equip_tower_skin(skin_id: String, do_save: bool = true) -> bool:
+	var def: Dictionary = GameData.tower_skin_def(skin_id)
+	if def.is_empty() or not owns_cosmetic(skin_id):
+		return false
+	var tier_id: String = str(def.get("tier", ""))
+	if not GameData.UNIVERSAL_TIERS.has(tier_id):
+		return false
+	_ensure_equipped_slots()
+	cosmetics["tower_skins"][tier_id] = skin_id
+	if do_save:
+		save_profile()
+	return true
+
+
+func unequip_tower_skin(tier_id: String, do_save: bool = true) -> bool:
+	if not GameData.UNIVERSAL_TIERS.has(tier_id):
+		return false
+	_ensure_equipped_slots()
+	cosmetics["tower_skins"][tier_id] = ""
+	if do_save:
+		save_profile()
+	return true
 
 
 ## 購買裝飾（寶石或銀幣）；成功自動裝備。回 {ok, reason:""|"unknown"|"owned"|"gems"|"silver", short}。
@@ -1084,6 +1310,9 @@ func buy_cosmetic(item_id: String) -> Dictionary:
 	if not GameData.COSMETICS.has(item_id):
 		return {"ok": false, "reason": "unknown", "short": 0}
 	var def: Dictionary = GameData.COSMETICS[item_id]
+	if str(def.get("type", "")) == "tower_skin":
+		# 塔皮膚要用塔碎片買（buy_tower_skin），唔收寶石／銀幣。
+		return {"ok": false, "reason": "unknown", "short": 0}
 	var price: int = int(def.get("price", -1))
 	if price < 0:
 		return {"ok": false, "reason": "unknown", "short": 0}

@@ -1,0 +1,615 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<defs>
+  <radialGradient id="sun" gradientUnits="userSpaceOnUse" cx="80" cy="20" r="640">
+    <stop offset="0" stop-color="#fff4cf" stop-opacity=".62"/>
+    <stop offset="1" stop-color="#fff4cf" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="cool" x1="0" y1="0" x2="1" y2="1">
+    <stop offset=".4" stop-color="#2a2440" stop-opacity="0"/>
+    <stop offset="1" stop-color="#2a2440" stop-opacity=".36"/>
+  </linearGradient>
+  <linearGradient id="barGold" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#f0ce77"/><stop offset="1" stop-color="#c9962e"/>
+  </linearGradient>
+  <linearGradient id="paperPanel" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#faf1de"/><stop offset="1" stop-color="#eadcbc"/>
+  </linearGradient>
+  <pattern id="tiles" width="144" height="144" patternUnits="userSpaceOnUse" x="0" y="44">
+    <rect width="144" height="144" fill="#e6d5b2"/>
+    <rect x="0" y="0" width="72" height="72" fill="#f1e5c9"/>
+    <rect x="72" y="72" width="72" height="72" fill="#f1e5c9"/>
+    <g stroke="#b9a37a" stroke-width="1" opacity=".4" fill="none">
+      <path d="M8 14 l9 2"/><path d="M40 30 l7 -3"/><path d="M60 8 l5 4"/>
+      <path d="M84 20 l8 2"/><path d="M118 44 l7 2"/><path d="M128 92 l8 -2"/>
+      <path d="M88 86 l7 3"/><path d="M20 84 l8 2"/><path d="M46 118 l7 -3"/><path d="M104 124 l8 1"/>
+    </g>
+    <g fill="none" stroke="#d2493a" stroke-width="1" opacity=".12">
+      <path d="M14 56 q6 -8 14 -2"/><path d="M86 40 q6 -8 14 -2"/>
+      <path d="M58 128 q6 -8 14 -2"/><path d="M112 112 q6 -8 14 -2"/>
+    </g>
+    <rect x="0.75" y="0.75" width="142.5" height="142.5" fill="none" stroke="#c2ad84" stroke-width="1.5"/>
+    <path d="M72 0 V144 M0 72 H144" stroke="#c2ad84" stroke-width="1.2" opacity=".75"/>
+  </pattern>
+  <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+    <feDropShadow dx="2" dy="3" stdDeviation="1.5" flood-color="#2a2335" flood-opacity=".3"/>
+  </filter>
+
+  <!-- 塔：紙雕仙山 -->
+  <g id="t-arrow">
+    <ellipse cx="2" cy="17" rx="20" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-18 12 L18 12 L15 20 L-15 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="-11" y="-8" width="22" height="21" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="0" cy="3" r="4.5" fill="#2f6fb3" stroke="#241f2b" stroke-width="1.5"/>
+    <path d="M-22 -7 Q-13 -11 -8 -18 L8 -18 Q13 -11 22 -7 Q18 -3 13 -5 L-13 -5 Q-18 -3 -22 -7 Z" fill="#d6493a" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <rect x="-7" y="-28" width="14" height="12" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-16 -27 Q-9 -31 -5 -37 L5 -37 Q9 -31 16 -27 Q12 -23 8 -25 L-8 -25 Q-12 -23 -16 -27 Z" fill="#d6493a" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M0 -46 L4 -36 L0 -32 L-4 -36 Z" fill="#e7bb55" stroke="#241f2b" stroke-width="1.5"/>
+    <path d="M11 -32 L11 -20 L22 -23 L11 -26 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M17 8 L20 11 L17 14 L14 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="t-cannon">
+    <ellipse cx="2" cy="17" rx="20" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-19 11 L19 11 L16 20 L-16 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2"/>
+    <ellipse cx="0" cy="-6" rx="17" ry="17" fill="#b5562f" stroke="#241f2b" stroke-width="2.2"/>
+    <path d="M-13 -10 Q0 -21 12 -10" fill="none" stroke="#e7bb55" stroke-width="3"/>
+    <circle cx="0" cy="-6" r="6" fill="#f0ce77" stroke="#241f2b" stroke-width="1.5"/>
+    <rect x="6" y="-15" width="15" height="16" rx="3" fill="#5c3a2e" stroke="#241f2b" stroke-width="2"/>
+    <ellipse cx="22" cy="-7" rx="4" ry="8" fill="#1f1a24" stroke="#241f2b" stroke-width="2"/>
+    <path d="M12 -36 L12 -24 L23 -27 L12 -30 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M16 8 L19 11 L16 14 L13 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="t-frost">
+    <ellipse cx="2" cy="17" rx="19" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-17 12 L17 12 L14 20 L-14 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-9 12 L-9 -4 L9 -4 L9 12 Z" fill="#cfe6f2" stroke="#241f2b" stroke-width="2"/>
+    <path d="M0 -44 L11 -18 L0 -8 L-11 -18 Z" fill="#8fc3dd" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M0 -44 L0 -8 M-11 -18 L11 -18" stroke="#eef9ff" stroke-width="1.8" opacity=".85"/>
+    <circle cx="-6" cy="-18" r="3.2" fill="#fff5f8" stroke="#241f2b" stroke-width="1.1"/>
+    <circle cx="5" cy="-23" r="3.2" fill="#fff5f8" stroke="#241f2b" stroke-width="1.1"/>
+    <circle cx="2" cy="-14" r="2.8" fill="#e98aa3" stroke="#241f2b" stroke-width="1.1"/>
+    <path d="M11 -32 L11 -20 L22 -23 L11 -26 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M16 8 L19 11 L16 14 L13 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="t-watcher">
+    <ellipse cx="2" cy="17" rx="18" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-17 12 L17 12 L14 20 L-14 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2"/>
+    <rect x="-4" y="0" width="8" height="12" fill="#3f3350" stroke="#241f2b" stroke-width="1.8"/>
+    <ellipse cx="0" cy="-14" rx="16" ry="18" fill="#3a2c5c" stroke="#241f2b" stroke-width="2.2"/>
+    <ellipse cx="0" cy="-14" rx="10" ry="11" fill="#ffd166" stroke="#241f2b" stroke-width="1.6"/>
+    <ellipse cx="0" cy="-14" rx="4.5" ry="6.5" fill="#241f2b"/>
+    <circle cx="-3" cy="-17" r="2" fill="#fff3c4"/>
+    <path d="M-11 -29 L0 -40 L11 -29 Z" fill="#d6493a" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M0 -40 L0 -44" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="0" cy="-45" r="2.6" fill="#e7bb55" stroke="#241f2b" stroke-width="1.2"/>
+    <path d="M0 4 L0 12" stroke="#d6493a" stroke-width="2.4"/>
+    <path d="M11 -32 L11 -20 L22 -23 L11 -26 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M16 8 L19 11 L16 14 L13 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="t-tesla">
+    <ellipse cx="2" cy="17" rx="20" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-18 11 L18 11 L15 20 L-15 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2"/>
+    <ellipse cx="0" cy="-2" rx="18" ry="19" fill="#d6493a" stroke="#241f2b" stroke-width="2.2"/>
+    <ellipse cx="0" cy="-20" rx="13" ry="4.5" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-11 -2 L-4 -10 L2 -1 L9 -10 L12 -5" fill="none" stroke="#ffe066" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+    <circle cx="0" cy="-40" r="7" fill="#ffe066" stroke="#241f2b" stroke-width="2"/>
+    <path d="M0 -40 L0 -26" stroke="#241f2b" stroke-width="2"/>
+    <path d="M12 -32 L12 -20 L23 -23 L12 -26 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M16 8 L19 11 L16 14 L13 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="t-venom">
+    <ellipse cx="2" cy="17" rx="18" ry="6" fill="#3a2f45" opacity=".28"/>
+    <path d="M-16 12 L16 12 L13 20 L-13 20 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2"/>
+    <ellipse cx="0" cy="-2" rx="14" ry="15" fill="#2f9a6a" stroke="#241f2b" stroke-width="2.2"/>
+    <ellipse cx="0" cy="-21" rx="9.5" ry="10.5" fill="#49b57e" stroke="#241f2b" stroke-width="2.2"/>
+    <rect x="-5" y="-36" width="10" height="7" rx="2" fill="#b5562f" stroke="#241f2b" stroke-width="1.8"/>
+    <circle cx="-4" cy="-6" r="2.8" fill="#bff5d8"/>
+    <circle cx="4" cy="0" r="2" fill="#bff5d8" opacity=".8"/>
+    <path d="M7 -29 Q15 -34 13 -42" fill="none" stroke="#2f9a6a" stroke-width="2" stroke-linecap="round"/>
+    <path d="M11 -32 L11 -20 L22 -23 L11 -26 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+    <path d="M16 8 L19 11 L16 14 L13 11 Z" fill="#f0ce77" stroke="#241f2b" stroke-width="1"/>
+  </g>
+
+  <!-- 怪物：剪紙靈獸 -->
+  <g id="m-grunt">
+    <ellipse cx="1" cy="9" rx="8" ry="3" fill="#3a2f45" opacity=".3"/>
+    <circle cx="0" cy="-4" r="8.5" fill="#f7eed9" stroke="#241f2b" stroke-width="1.8"/>
+    <circle cx="-2.6" cy="-5" r="1.6" fill="#241f2b"/><circle cx="2.6" cy="-5" r="1.6" fill="#241f2b"/>
+    <path d="M-3 0 Q0 2 3 0" stroke="#241f2b" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+    <path d="M-7 -9 Q0 -15 7 -9 L6 -6 Q0 -10 -6 -6 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.4"/>
+    <rect x="7" y="-10" width="2" height="16" fill="#8a6a3c" stroke="#241f2b" stroke-width="1"/>
+    <path d="M9 -10 L15 -12 L9 -7 Z" fill="#e7bb55" stroke="#241f2b" stroke-width="1"/>
+  </g>
+  <g id="m-runner">
+    <ellipse cx="1" cy="9" rx="10" ry="3" fill="#3a2f45" opacity=".3"/>
+    <path d="M-12 0 Q-4 -12 8 -4 Q12 -2 10 2 Q4 8 -6 5 Q-10 4 -12 0 Z" fill="#e08a2c" stroke="#241f2b" stroke-width="1.8"/>
+    <path d="M-12 0 L-20 -6 L-18 1 L-20 7 Z" fill="#e08a2c" stroke="#241f2b" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="5" cy="-2" r="1.6" fill="#241f2b"/>
+    <path d="M-4 -3 Q1 0 5 1" stroke="#fff0c4" stroke-width="1.4" fill="none" opacity=".85"/>
+  </g>
+  <g id="m-brute">
+    <ellipse cx="1" cy="12" rx="14" ry="4.5" fill="#3a2f45" opacity=".3"/>
+    <ellipse cx="0" cy="0" rx="14" ry="13" fill="#2f9a6a" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="-2" cy="-4" r="9" fill="#f7eed9" stroke="#241f2b" stroke-width="1.8"/>
+    <circle cx="-5" cy="-5" r="1.8" fill="#241f2b"/><circle cx="2" cy="-5" r="1.8" fill="#241f2b"/>
+    <path d="M-5 1 Q-1 3 3 1" stroke="#241f2b" stroke-width="1.4" fill="none"/>
+    <path d="M-11 -13 L-7 -19 L-3 -13 M5 -13 L9 -19 L13 -13" fill="#d6493a" stroke="#241f2b" stroke-width="1.5"/>
+    <path d="M-13 -2 Q-18 4 -13 10" fill="none" stroke="#e7bb55" stroke-width="3"/>
+    <path d="M12 -28 L12 -16 L23 -19 L12 -23 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.3"/>
+  </g>
+  <g id="m-shade">
+    <path d="M-10 4 Q-12 -8 -2 -10 Q6 -12 8 -2 Q12 2 6 6 Q0 2 -6 6 Z" fill="#3a2c5c" stroke="#241f2b" stroke-width="1.6" opacity=".92"/>
+    <circle cx="-1" cy="-3" r="1.7" fill="#fff3c4"/><circle cx="4" cy="-3" r="1.7" fill="#fff3c4"/>
+  </g>
+  <g id="m-ram">
+    <ellipse cx="1" cy="14" rx="20" ry="6" fill="#3a2f45" opacity=".3"/>
+    <rect x="-16" y="-8" width="32" height="20" rx="6" fill="#8a6a3c" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="-10" cy="-12" r="10" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-20 -18 Q-26 -22 -22 -28" stroke="#241f2b" stroke-width="3" fill="none"/>
+    <path d="M0 -18 Q6 -22 2 -28" stroke="#241f2b" stroke-width="3" fill="none"/>
+    <circle cx="-13" cy="-12" r="1.8" fill="#241f2b"/><circle cx="-6" cy="-12" r="1.8" fill="#241f2b"/>
+    <rect x="-4" y="-2" width="22" height="12" fill="#d6493a" stroke="#241f2b" stroke-width="1.6" rx="2"/>
+    <path d="M18 10 L30 10 L26 -2 L22 6 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="1.6"/>
+  </g>
+
+  <!-- 基地 -->
+  <g id="base-red">
+    <ellipse cx="2" cy="44" rx="58" ry="16" fill="#3a2f45" opacity=".3"/>
+    <path d="M-54 12 L54 12 L46 42 L-46 42 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-40 -28 L40 -28 L46 12 L-46 12 Z" fill="#f7eed9" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-50 -28 Q-30 -44 -20 -54 L20 -54 Q30 -44 50 -28 Z" fill="#d6493a" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-9 -54 L9 -54 L0 -66 Z" fill="#e7bb55" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-15 12 L-15 -8 Q0 -22 15 -8 L15 12 Z" fill="#2a2335" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="0" cy="-26" r="10" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <path d="M0 -32 L0 -20 M-6 -26 L6 -26" stroke="#d6493a" stroke-width="2.4"/>
+    <path d="M32 -28 L32 -62" stroke="#241f2b" stroke-width="2"/>
+    <path d="M33 -61 L52 -56 L33 -51 Z" fill="#d6493a" stroke="#241f2b" stroke-width="1.4"/>
+  </g>
+  <g id="base-blue">
+    <ellipse cx="2" cy="44" rx="58" ry="16" fill="#3a2f45" opacity=".3"/>
+    <path d="M-54 12 L54 12 L46 42 L-46 42 Z" fill="#d8c7a2" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-40 -28 L40 -28 L46 12 L-46 12 Z" fill="#f7eed9" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-50 -28 Q-30 -44 -20 -54 L20 -54 Q30 -44 50 -28 Z" fill="#2f6fb3" stroke="#241f2b" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M-9 -54 L9 -54 L0 -66 Z" fill="#e7bb55" stroke="#241f2b" stroke-width="2"/>
+    <path d="M-15 12 L-15 -8 Q0 -22 15 -8 L15 12 Z" fill="#2a2335" stroke="#241f2b" stroke-width="2"/>
+    <circle cx="0" cy="-26" r="10" fill="#f7eed9" stroke="#241f2b" stroke-width="2"/>
+    <path d="M0 -32 L0 -20 M-6 -26 L6 -26" stroke="#2f6fb3" stroke-width="2.4"/>
+    <path d="M32 -28 L32 -62" stroke="#241f2b" stroke-width="2"/>
+    <path d="M33 -61 L52 -56 L33 -51 Z" fill="#2f6fb3" stroke="#241f2b" stroke-width="1.4"/>
+  </g>
+  <g id="rock-pine">
+    <ellipse cx="2" cy="14" rx="24" ry="7" fill="#3a2f45" opacity=".25"/>
+    <path d="M-20 12 Q-24 0 -12 -4 Q-10 -14 2 -12 Q15 -13 18 0 Q25 8 14 14 Q0 19 -20 12 Z" fill="#6a6076" stroke="#241f2b" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M-14 2 Q-8 -8 -2 0 Q4 -10 12 -2" fill="none" stroke="#3a3440" stroke-width="1.6"/>
+    <path d="M-18 14 Q-6 8 6 13" fill="none" stroke="#f1e5c9" stroke-width="1.6" opacity=".6"/>
+  </g>
+  <g id="pine">
+    <ellipse cx="2" cy="14" rx="15" ry="5" fill="#3a2f45" opacity=".25"/>
+    <path d="M0 -30 L10 -12 L4 -12 L13 4 L4 4 L4 16 L-4 16 L-4 4 L-13 4 L-4 -12 L-10 -12 Z" fill="#2f6f5e" stroke="#241f2b" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M-6 -6 Q0 -10 6 -6" fill="none" stroke="#7fbf9a" stroke-width="1.5"/>
+  </g>
+</defs>
+
+<g font-family="Noto Sans TC, sans-serif">
+  <!-- ===== 戰場 ===== -->
+  <rect x="0" y="44" width="1600" height="720" fill="#e6d5b2"/>
+  <rect x="0" y="44" width="1600" height="720" fill="url(#tiles)"/>
+  <rect x="0" y="44" width="1600" height="720" fill="url(#sun)"/>
+
+  <!-- 遠山淡墨 / 雲氣（低透明度，唔搶格線） -->
+  <g opacity=".18" fill="#7f7a8c">
+    <path d="M0 96 Q70 60 130 90 Q190 54 260 94 Q320 66 390 96 L390 120 L0 120 Z"/>
+    <path d="M1180 84 Q1240 56 1300 82 Q1370 50 1440 88 Q1500 62 1600 92 L1600 112 L1180 112 Z"/>
+  </g>
+  <g fill="#fff8e8" opacity=".38">
+    <ellipse cx="180" cy="140" rx="120" ry="22"/>
+    <ellipse cx="520" cy="610" rx="150" ry="26"/>
+    <ellipse cx="1340" cy="560" rx="140" ry="24"/>
+  </g>
+
+  <!-- 禁建格：墨石與松 -->
+  <use href="#rock-pine" x="36" y="368"/>
+  <use href="#rock-pine" x="36" y="512"/>
+  <use href="#rock-pine" x="108" y="368"/>
+  <use href="#rock-pine" x="108" y="512"/>
+  <use href="#pine" x="684" y="728"/>
+  <use href="#rock-pine" x="1404" y="80"/>
+  <use href="#pine" x="1548" y="656"/>
+  <use href="#rock-pine" x="612" y="80"/>
+
+  <!-- 路線：硃砂墨線 + 剪紙箭頭 -->
+  <polyline points="96,440 540,440 540,416 770,416 770,440 1210,440 1210,412 1380,412 1380,440 1545,440" fill="none" stroke="#3a2f45" stroke-width="20" opacity=".14" stroke-linejoin="round"/>
+  <polyline points="96,440 540,440 540,416 770,416 770,440 1210,440 1210,412 1380,412 1380,440 1545,440" fill="none" stroke="#d6493a" stroke-width="5" opacity=".45" stroke-linejoin="round"/>
+  <polyline points="96,440 540,440 540,416 770,416 770,440 1210,440 1210,412 1380,412 1380,440 1545,440" fill="none" stroke="#f7eed9" stroke-width="1.6" opacity=".7" stroke-linejoin="round" stroke-dasharray="10 14"/>
+  <g fill="#d6493a" stroke="#241f2b" stroke-width="1.2">
+    <path d="M300 433 L314 440 L300 447 L305 440 Z"/>
+    <path d="M470 409 L484 416 L470 423 L475 416 Z"/>
+    <path d="M700 433 L714 440 L700 447 L705 440 Z"/>
+    <path d="M960 433 L974 440 L960 447 L965 440 Z"/>
+    <path d="M1140 405 L1154 412 L1140 419 L1145 412 Z"/>
+    <path d="M1320 433 L1334 440 L1320 447 L1325 440 Z"/>
+    <path d="M1460 433 L1474 440 L1460 447 L1465 440 Z"/>
+  </g>
+
+  <!-- 基地 -->
+  <use href="#base-red" x="48" y="436"/>
+  <use href="#base-blue" x="1545" y="436"/>
+  <!-- 基地血條 -->
+  <g>
+    <rect x="5" y="350" width="90" height="16" rx="2" fill="#241f2b" opacity=".85"/>
+    <rect x="8" y="353" width="84" height="10" fill="#3a2f45"/>
+    <rect x="8" y="353" width="84" height="10" fill="#6fcf7f"/>
+    <text x="50" y="362" font-size="11" font-weight="700" fill="#f7eed9" text-anchor="middle">100 / 100</text>
+    <rect x="18" y="332" width="60" height="16" rx="2" fill="#d6493a" stroke="#241f2b" stroke-width="1.5"/>
+    <text x="48" y="344" font-size="11" font-weight="700" fill="#fff5e6" text-anchor="middle">紅 · 你</text>
+  </g>
+  <g>
+    <rect x="1499" y="350" width="90" height="16" rx="2" fill="#241f2b" opacity=".85"/>
+    <rect x="1502" y="353" width="84" height="10" fill="#3a2f45"/>
+    <rect x="1502" y="353" width="84" height="10" fill="#6fcf7f"/>
+    <text x="1544" y="362" font-size="11" font-weight="700" fill="#f7eed9" text-anchor="middle">100 / 100</text>
+    <rect x="1514" y="332" width="56" height="16" rx="2" fill="#2f6fb3" stroke="#241f2b" stroke-width="1.5"/>
+    <text x="1542" y="344" font-size="11" font-weight="700" fill="#fff5e6" text-anchor="middle">藍營</text>
+  </g>
+
+  <!-- 塔列 -->
+  <use href="#t-arrow" x="396" y="92"/>
+  <use href="#t-arrow" x="396" y="156"/>
+  <use href="#t-cannon" x="396" y="228"/>
+  <use href="#t-cannon" x="396" y="300"/>
+  <use href="#t-frost" x="396" y="372"/>
+
+  <use href="#t-arrow" x="972" y="92"/>
+  <use href="#t-cannon" x="972" y="156"/>
+  <use href="#t-cannon" x="972" y="300"/>
+  <use href="#t-frost" x="972" y="372"/>
+
+  <use href="#t-arrow" x="1476" y="92"/>
+  <use href="#t-arrow" x="1476" y="156"/>
+  <use href="#t-arrow" x="1476" y="228"/>
+  <use href="#t-watcher" x="1476" y="300"/>
+  <use href="#t-cannon" x="1476" y="372"/>
+
+  <use href="#t-arrow" x="1556" y="92"/>
+  <use href="#t-frost" x="1556" y="156"/>
+  <use href="#t-tesla" x="1556" y="228"/>
+  <use href="#t-watcher" x="1556" y="300"/>
+
+  <use href="#t-watcher" x="1044" y="516"/>
+  <use href="#t-watcher" x="1044" y="588"/>
+  <use href="#t-tesla" x="1044" y="660"/>
+  <use href="#t-venom" x="1044" y="732"/>
+
+  <use href="#t-tesla" x="1260" y="516"/>
+  <use href="#t-venom" x="1260" y="588"/>
+  <use href="#t-venom" x="1260" y="660"/>
+  <use href="#t-venom" x="1260" y="732"/>
+
+  <!-- 怪物列 -->
+  <use href="#m-grunt" x="150" y="440"/>
+  <use href="#m-grunt" x="170" y="437"/>
+  <use href="#m-grunt" x="190" y="441"/>
+  <use href="#m-grunt" x="210" y="437"/>
+  <use href="#m-grunt" x="230" y="441"/>
+  <use href="#m-runner" x="260" y="438"/>
+  <use href="#m-grunt" x="300" y="441"/>
+  <use href="#m-grunt" x="322" y="437"/>
+  <use href="#m-grunt" x="564" y="416"/>
+  <use href="#m-grunt" x="586" y="413"/>
+  <use href="#m-grunt" x="608" y="417"/>
+  <use href="#m-runner" x="660" y="415"/>
+  <use href="#m-grunt" x="790" y="440"/>
+  <use href="#m-grunt" x="812" y="436"/>
+  <use href="#m-grunt" x="834" y="441"/>
+  <use href="#m-shade" x="900" y="437"/>
+  <use href="#m-ram" x="1010" y="438"/>
+  <use href="#m-brute" x="860" y="437"/>
+  <use href="#m-runner" x="1215" y="412"/>
+  <use href="#m-runner" x="1245" y="414"/>
+  <use href="#m-brute" x="1392" y="437"/>
+  <use href="#m-grunt" x="1424" y="440"/>
+
+  <!-- 小血條 -->
+  <g>
+    <rect x="142" y="426" width="18" height="4" fill="#241f2b"/><rect x="142" y="426" width="18" height="4" fill="#6fcf7f"/>
+    <rect x="782" y="426" width="18" height="4" fill="#241f2b"/><rect x="782" y="426" width="14" height="4" fill="#6fcf7f"/>
+    <rect x="1000" y="414" width="30" height="5" fill="#241f2b"/><rect x="1000" y="414" width="23" height="5" fill="#e7bb55"/>
+    <rect x="1382" y="418" width="30" height="5" fill="#241f2b"/><rect x="1382" y="418" width="20" height="5" fill="#6fcf7f"/>
+  </g>
+
+  <!-- 戰鬥 FX：水墨 / 金箔 / 剪紙 -->
+  <g>
+    <path d="M430 440 Q470 410 520 420" fill="none" stroke="#241f2b" stroke-width="3" opacity=".5" stroke-linecap="round"/>
+    <path d="M432 438 Q470 412 518 421" fill="none" stroke="#f0ce77" stroke-width="2" stroke-linecap="round"/>
+    <path d="M512 420 l10 -7 l-2 9 l9 2 l-10 3 Z" fill="#ffe066" stroke="#241f2b" stroke-width="1.2"/>
+    <circle cx="440" cy="436" r="9" fill="none" stroke="#d6493a" stroke-width="3" opacity=".8"/>
+    <path d="M930 424 L946 412 L938 426 L950 430 L934 432 Z" fill="#3a2c5c" opacity=".85"/>
+    <g fill="#d6493a" stroke="#241f2b" stroke-width="1">
+      <rect x="480" y="392" width="7" height="7" transform="rotate(18 483 395)"/>
+      <rect x="496" y="404" width="6" height="6" transform="rotate(-22 499 407)"/>
+      <rect x="1215" y="388" width="6" height="6" transform="rotate(30 1218 391)"/>
+    </g>
+  </g>
+  <g font-weight="700" paint-order="stroke" stroke="#f7eed9" stroke-width="4" stroke-linejoin="round">
+    <text x="486" y="432" font-size="13" fill="#a5322a">-12</text>
+    <text x="922" y="408" font-size="13" fill="#6a4b9c">-8</text>
+    <text x="1216" y="394" font-size="13" fill="#a5322a">-6</text>
+    <text x="130" y="404" font-size="13" fill="#2f8a5a">+3</text>
+  </g>
+  <rect x="0" y="44" width="1600" height="720" fill="url(#cool)" pointer-events="none"/>
+
+  <!-- ===== 頂欄 ===== -->
+  <rect x="0" y="0" width="1600" height="44" fill="#221d29"/>
+  <rect x="0" y="42" width="1600" height="2" fill="#c9962e"/>
+  <!-- 四營名牌（紙籤） -->
+  <g>
+    <rect x="6" y="3" width="100" height="38" rx="3" fill="#f8ddd2" stroke="#d6493a" stroke-width="2"/>
+    <circle cx="23" cy="21" r="12" fill="#d6493a" stroke="#241f2b" stroke-width="1.6"/>
+    <text x="23" y="26" font-size="13" font-weight="700" fill="#fff5e6" text-anchor="middle">紅</text>
+    <text x="40" y="19" font-size="13" font-weight="700" fill="#241f2b">紅 (你)</text>
+    <text x="40" y="34" font-size="11" fill="#5a3a34">HP100·資187</text>
+  </g>
+  <g>
+    <rect x="108" y="3" width="100" height="38" rx="3" fill="#f7eed9" stroke="#2f6fb3" stroke-width="1.8"/>
+    <circle cx="125" cy="21" r="12" fill="#2f6fb3" stroke="#241f2b" stroke-width="1.6"/>
+    <text x="125" y="26" font-size="13" font-weight="700" fill="#fff5e6" text-anchor="middle">藍</text>
+    <text x="142" y="19" font-size="13" font-weight="700" fill="#241f2b">藍</text>
+    <text x="142" y="34" font-size="11" fill="#4a4050">普通·HP100</text>
+  </g>
+  <g>
+    <rect x="210" y="3" width="100" height="38" rx="3" fill="#f7eed9" stroke="#2f9a6a" stroke-width="1.8"/>
+    <circle cx="227" cy="21" r="12" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.6"/>
+    <text x="227" y="26" font-size="13" font-weight="700" fill="#fff5e6" text-anchor="middle">綠</text>
+    <text x="244" y="19" font-size="13" font-weight="700" fill="#241f2b">綠</text>
+    <text x="244" y="34" font-size="11" fill="#4a4050">困難·HP100</text>
+  </g>
+  <g>
+    <rect x="312" y="3" width="100" height="38" rx="3" fill="#f7eed9" stroke="#e08a2c" stroke-width="1.8"/>
+    <circle cx="329" cy="21" r="12" fill="#e08a2c" stroke="#241f2b" stroke-width="1.6"/>
+    <text x="329" y="26" font-size="13" font-weight="700" fill="#241f2b" text-anchor="middle">橙</text>
+    <text x="346" y="19" font-size="13" font-weight="700" fill="#241f2b">橙</text>
+    <text x="346" y="34" font-size="11" fill="#4a4050">簡單·HP100</text>
+  </g>
+  <!-- 資源 / 狀態 -->
+  <g>
+    <circle cx="436" cy="22" r="10" fill="#e7bb55" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="432" y="18" width="8" height="8" fill="#221d29" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="452" y="28" font-size="15" font-weight="700" fill="#f6ecd6">資 187</text>
+    <text x="528" y="27" font-size="13" fill="#d9cfbf">收入 <tspan fill="#8fe0a0" font-weight="700">+70</tspan>／20s</text>
+    <text x="640" y="18" font-size="11.5" fill="#d9cfbf">下次收入 9.0s</text>
+    <rect x="640" y="26" width="124" height="7" rx="3" fill="#3a3342"/>
+    <rect x="640" y="26" width="92" height="7" rx="3" fill="url(#barGold)"/>
+    <path d="M788 20 q5 -7 10 0 q5 7 10 0 M788 20 v6 q10 6 20 0 v-6" fill="none" stroke="#d6493a" stroke-width="2"/>
+    <text x="818" y="27" font-size="13" fill="#f6ecd6">生命 <tspan font-weight="700">100／100</tspan></text>
+    <text x="1372" y="28" font-size="15" font-weight="700" fill="#f6ecd6">剩餘 14:09</text>
+    <text x="1522" y="27" font-size="12.5" fill="#cfc5b6">用時 00:50</text>
+  </g>
+
+  <!-- 波次 -->
+  <g>
+    <rect x="1440" y="52" width="152" height="24" rx="3" fill="#221d29" opacity=".92" stroke="#c9962e" stroke-width="1.5"/>
+    <text x="1448" y="68" font-size="12" fill="#f6ecd6">第3波 19.0s</text>
+    <rect x="1528" y="58" width="56" height="7" rx="3" fill="#3a3342"/>
+    <rect x="1528" y="58" width="28" height="7" rx="3" fill="#d6493a"/>
+  </g>
+
+  <!-- ===== 底欄 ===== -->
+  <rect x="0" y="764" width="1600" height="136" fill="#1a161f"/>
+  <rect x="0" y="764" width="1600" height="2" fill="#c9962e"/>
+
+  <!-- 戰報 -->
+  <g filter="url(#soft)">
+    <rect x="6" y="770" width="314" height="126" rx="3" fill="url(#paperPanel)" stroke="#241f2b" stroke-width="2"/>
+  </g>
+  <rect x="10" y="774" width="306" height="118" rx="2" fill="none" stroke="#c2ad84" stroke-width="1"/>
+  <rect x="16" y="777" width="10" height="10" fill="#d6493a" stroke="#241f2b" stroke-width="1"/>
+  <text x="32" y="787" font-size="13" font-weight="700" fill="#241f2b">戰報</text>
+  <g font-size="11.5" fill="#3a3340">
+    <text x="16" y="804">你派咗 幽影 ×4（-60 資）去打 藍營</text>
+    <text x="16" y="817">你派咗 破城 ×3（-84 資）去打 藍營</text>
+    <text x="16" y="830">藍營派咗 苔蘚怪 ×5 打你！</text>
+    <text x="16" y="843">綠營派咗 盾衛 ×4 打你！</text>
+    <text x="16" y="856">橙營派咗 石像鬼 ×2 打你！</text>
+    <text x="16" y="869">橙營派咗 暴群 ×12 打你！</text>
+    <text x="16" y="882">藍營第 3 波：小兵 ×10</text>
+  </g>
+
+  <!-- 戰場縮圖 -->
+  <g filter="url(#soft)">
+    <rect x="324" y="770" width="258" height="126" rx="3" fill="url(#paperPanel)" stroke="#241f2b" stroke-width="2"/>
+  </g>
+  <text x="332" y="787" font-size="11.5" font-weight="700" fill="#241f2b">戰場（撳小地圖 / 切換）</text>
+  <g>
+    <rect x="332" y="792" width="118" height="42" rx="2" fill="#2a2433" stroke="#d6493a" stroke-width="2.5"/>
+    <path d="M338 814 H444" stroke="#d6493a" stroke-width="3"/>
+    <path d="M338 814 V810 H392 V818 H444" fill="none" stroke="#d6493a" stroke-width="2" opacity=".5"/>
+    <circle cx="344" cy="814" r="4" fill="#f7eed9" stroke="#241f2b" stroke-width="1"/>
+    <rect x="366" y="806" width="5" height="5" fill="#f0ce77"/><rect x="378" y="812" width="5" height="5" fill="#f0ce77"/>
+    <rect x="420" y="808" width="5" height="5" fill="#f0ce77"/><rect x="432" y="815" width="5" height="5" fill="#f0ce77"/>
+  </g>
+  <g>
+    <rect x="456" y="792" width="118" height="42" rx="2" fill="#2a2433" stroke="#2f6fb3" stroke-width="1.8"/>
+    <path d="M462 814 H568" stroke="#2f6fb3" stroke-width="3"/>
+    <circle cx="466" cy="814" r="4" fill="#2f6fb3" stroke="#241f2b" stroke-width="1"/>
+    <rect x="492" y="806" width="5" height="5" fill="#f0ce77"/><rect x="530" y="812" width="5" height="5" fill="#f0ce77"/>
+  </g>
+  <g>
+    <rect x="332" y="838" width="118" height="42" rx="2" fill="#2a2433" stroke="#2f9a6a" stroke-width="1.8"/>
+    <path d="M338 860 H444" stroke="#2f9a6a" stroke-width="3"/>
+    <circle cx="342" cy="860" r="4" fill="#2f9a6a" stroke="#241f2b" stroke-width="1"/>
+    <rect x="380" y="852" width="5" height="5" fill="#f0ce77"/><rect x="412" y="858" width="5" height="5" fill="#f0ce77"/>
+  </g>
+  <g>
+    <rect x="456" y="838" width="118" height="42" rx="2" fill="#2a2433" stroke="#e08a2c" stroke-width="1.8"/>
+    <path d="M462 860 H568" stroke="#e08a2c" stroke-width="3"/>
+    <circle cx="466" cy="860" r="4" fill="#e08a2c" stroke="#241f2b" stroke-width="1"/>
+    <rect x="498" y="852" width="5" height="5" fill="#f0ce77"/><rect x="540" y="858" width="5" height="5" fill="#f0ce77"/>
+  </g>
+
+  <!-- 資訊面板 -->
+  <g filter="url(#soft)">
+    <rect x="586" y="770" width="190" height="126" rx="3" fill="url(#paperPanel)" stroke="#241f2b" stroke-width="2"/>
+  </g>
+  <rect x="594" y="779" width="8" height="10" fill="#d6493a"/>
+  <text x="608" y="788" font-size="13" font-weight="700" fill="#241f2b">資訊</text>
+  <text x="594" y="812" font-size="12" fill="#4a4050">揀卡牌或塔睇資料</text>
+  <text x="594" y="830" font-size="11" fill="#6a5f66">Q–Y 起塔 · 1–6 派怪</text>
+  <g font-size="11" fill="#241f2b" text-anchor="middle">
+    <rect x="684" y="862" width="28" height="22" rx="2" fill="#f7eed9" stroke="#241f2b" stroke-width="1.4"/>
+    <text x="698" y="877">說明</text>
+    <rect x="715" y="862" width="28" height="22" rx="2" fill="#f7eed9" stroke="#241f2b" stroke-width="1.4"/>
+    <text x="729" y="877">靜音</text>
+    <rect x="746" y="862" width="28" height="22" rx="2" fill="#f7eed9" stroke="#241f2b" stroke-width="1.4"/>
+    <text x="760" y="877">重開</text>
+  </g>
+
+  <!-- 建造卡（塔） -->
+  <g>
+    <rect x="780" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="783" y="773" width="18" height="16" rx="2" fill="#d6493a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="792" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">Q</text>
+    <use href="#t-arrow" transform="translate(806,830) scale(0.52)"/>
+    <text x="806" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">新塔</text>
+    <text x="806" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="806" y="891" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">40 資</text>
+  </g>
+  <g>
+    <rect x="836" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="839" y="773" width="18" height="16" rx="2" fill="#d6493a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="848" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">W</text>
+    <use href="#t-cannon" transform="translate(862,830) scale(0.52)"/>
+    <text x="862" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">砲塔</text>
+    <text x="862" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="862" y="891" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">75 資</text>
+  </g>
+  <g>
+    <rect x="892" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="895" y="773" width="18" height="16" rx="2" fill="#d6493a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="904" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">E</text>
+    <use href="#t-frost" transform="translate(918,830) scale(0.52)"/>
+    <text x="918" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">冰塔</text>
+    <text x="918" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="918" y="891" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">55 資</text>
+  </g>
+  <g>
+    <rect x="948" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="951" y="773" width="18" height="16" rx="2" fill="#d6493a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="960" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">R</text>
+    <use href="#t-watcher" transform="translate(974,830) scale(0.52)"/>
+    <text x="974" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">哨塔</text>
+    <text x="974" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="974" y="891" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">50 資</text>
+  </g>
+  <g>
+    <rect x="1004" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="1007" y="773" width="18" height="16" rx="2" fill="#8a7d88" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1016" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">T</text>
+    <use href="#t-tesla" transform="translate(1030,830) scale(0.52)"/>
+    <text x="1030" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">電塔</text>
+    <text x="1030" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="1030" y="885" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">85 資</text>
+    <text x="1030" y="897" font-size="10.5" font-weight="700" fill="#a5322a" text-anchor="middle">缺</text>
+  </g>
+  <g>
+    <rect x="1060" y="770" width="52" height="126" rx="3" fill="#faf1de" stroke="#241f2b" stroke-width="1.8"/>
+    <rect x="1063" y="773" width="18" height="16" rx="2" fill="#8a7d88" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1072" y="786" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">Y</text>
+    <use href="#t-venom" transform="translate(1086,830) scale(0.52)"/>
+    <text x="1086" y="858" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">毒塔</text>
+    <text x="1086" y="873" font-size="11" fill="#c9962e" text-anchor="middle">★</text>
+    <text x="1086" y="885" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">60 資</text>
+    <text x="1086" y="897" font-size="10.5" font-weight="700" fill="#a5322a" text-anchor="middle">缺</text>
+  </g>
+
+  <!-- 手牌（怪獸） -->
+  <g>
+    <rect x="1118" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#9a6a3c" stroke-width="2.2"/>
+    <rect x="1118" y="770" width="76" height="6" rx="3" fill="#9a6a3c"/>
+    <rect x="1122" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1131" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">1</text>
+    <text x="1189" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×10</text>
+    <use href="#m-grunt" transform="translate(1148,822) scale(0.95)"/>
+    <text x="1156" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">小兵</text>
+    <text x="1156" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">50 資</text>
+    <text x="1156" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +4</text>
+    <text x="1125" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1170" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1180" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+  <g>
+    <rect x="1196" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#9a6a3c" stroke-width="2.2"/>
+    <rect x="1196" y="770" width="76" height="6" rx="3" fill="#9a6a3c"/>
+    <rect x="1200" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1209" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">2</text>
+    <text x="1267" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×10</text>
+    <use href="#m-runner" transform="translate(1228,820) scale(0.95)"/>
+    <text x="1234" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">疾行</text>
+    <text x="1234" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">48 資</text>
+    <text x="1234" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +4</text>
+    <text x="1203" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1248" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1258" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+  <g>
+    <rect x="1274" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#b5723a" stroke-width="2.2"/>
+    <rect x="1274" y="770" width="76" height="6" rx="3" fill="#b5723a"/>
+    <rect x="1278" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1287" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">3</text>
+    <text x="1345" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×5</text>
+    <use href="#m-brute" transform="translate(1306,820) scale(0.8)"/>
+    <text x="1312" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">苔蘚怪</text>
+    <text x="1312" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">45 資</text>
+    <text x="1312" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +4</text>
+    <text x="1281" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1326" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1336" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+  <g>
+    <rect x="1352" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#c9962e" stroke-width="2.2"/>
+    <rect x="1352" y="770" width="76" height="6" rx="3" fill="#c9962e"/>
+    <rect x="1356" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1365" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">4</text>
+    <text x="1423" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×4</text>
+    <use href="#m-brute" transform="translate(1384,820) scale(0.85)"/>
+    <text x="1390" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">盾衛</text>
+    <text x="1390" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">56 資</text>
+    <text x="1390" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +5</text>
+    <text x="1359" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1404" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1414" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+  <g>
+    <rect x="1430" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#c9962e" stroke-width="2.2"/>
+    <rect x="1430" y="770" width="76" height="6" rx="3" fill="#c9962e"/>
+    <rect x="1434" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1443" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">5</text>
+    <text x="1501" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×4</text>
+    <use href="#m-shade" transform="translate(1470,820) scale(1.5)"/>
+    <text x="1468" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">幽影</text>
+    <text x="1468" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">60 資</text>
+    <text x="1468" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +5</text>
+    <text x="1437" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1482" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1492" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+  <g>
+    <rect x="1508" y="770" width="76" height="126" rx="3" fill="#faf1de" stroke="#6f9fd0" stroke-width="2.2"/>
+    <rect x="1508" y="770" width="76" height="6" rx="3" fill="#6f9fd0"/>
+    <rect x="1512" y="779" width="18" height="16" rx="2" fill="#241f2b"/>
+    <text x="1521" y="792" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">6</text>
+    <text x="1579" y="792" font-size="11" font-weight="700" fill="#5a4a3c" text-anchor="end">×3</text>
+    <use href="#m-ram" transform="translate(1542,822) scale(0.72)"/>
+    <text x="1546" y="848" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">破城</text>
+    <text x="1546" y="864" font-size="12.5" font-weight="700" fill="#241f2b" text-anchor="middle">84 資</text>
+    <text x="1546" y="878" font-size="11.5" fill="#2f8a5a" text-anchor="middle">收入 +7</text>
+    <text x="1515" y="892" font-size="11" fill="#4a4050">Lv1</text>
+    <rect x="1560" y="880" width="20" height="14" rx="2" fill="#2f9a6a" stroke="#241f2b" stroke-width="1.2"/>
+    <text x="1570" y="891" font-size="12" font-weight="700" fill="#fff5e6" text-anchor="middle">+</text>
+  </g>
+
+  <!-- 解鎖提示 -->
+  <g>
+    <rect x="668" y="690" width="256" height="40" rx="4" fill="#221d29" stroke="#6fd08a" stroke-width="2"/>
+    <text x="796" y="715" font-size="12.5" font-weight="700" fill="#a8f0bb" text-anchor="middle">50 秒到！派怪已解鎖（撳 1–6）</text>
+  </g>
+</g>
+</svg>
