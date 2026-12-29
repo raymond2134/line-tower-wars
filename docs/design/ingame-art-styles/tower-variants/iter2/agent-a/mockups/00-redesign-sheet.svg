@@ -1,0 +1,475 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" font-family="Noto Sans TC, sans-serif">
+<defs>
+  <linearGradient id="gMint" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9f5e4"/><stop offset="1" stop-color="#8fdfc2"/></linearGradient>
+  <linearGradient id="gCoral" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb9a8"/><stop offset="1" stop-color="#ff8a80"/></linearGradient>
+  <linearGradient id="gLilac" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ddd1fc"/><stop offset="1" stop-color="#b6a2ee"/></linearGradient>
+  <linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c8ecfc"/><stop offset="1" stop-color="#8fd0f2"/></linearGradient>
+  <linearGradient id="gButter" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff1b8"/><stop offset="1" stop-color="#ffd97a"/></linearGradient>
+  <linearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bdf0b4"/><stop offset="1" stop-color="#7fd07a"/></linearGradient>
+  <linearGradient id="gOrange" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc891"/><stop offset="1" stop-color="#ff9a4d"/></linearGradient>
+  <linearGradient id="gPlat" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8ead6"/><stop offset="1" stop-color="#ddc2a0"/></linearGradient>
+  <radialGradient id="gOrb" cx="0.38" cy="0.32" r="0.75"><stop offset="0" stop-color="#fffbe6"/><stop offset="0.55" stop-color="#ffd95e"/><stop offset="1" stop-color="#ffb347"/></radialGradient>
+  <pattern id="sheetTiles" x="0" y="0" width="144" height="144" patternUnits="userSpaceOnUse">
+    <rect width="144" height="144" fill="#e6c9a6"/>
+    <rect x="2" y="2" width="68" height="68" rx="14" fill="#fdf4e4"/>
+    <rect x="74" y="2" width="68" height="68" rx="14" fill="#f5e4ca"/>
+    <rect x="2" y="74" width="68" height="68" rx="14" fill="#f5e4ca"/>
+    <rect x="74" y="74" width="68" height="68" rx="14" fill="#fdf4e4"/>
+  </pattern>
+  <g id="tbase">
+    <ellipse cx="36" cy="54" rx="27" ry="9" fill="#b98d68" opacity="0.35"/>
+    <ellipse cx="36" cy="53" rx="22" ry="7.5" fill="none" stroke="#ff8a94" stroke-width="3.5"/>
+    <path d="M10,24 V52" stroke="#4a3a52" stroke-width="3" stroke-linecap="round"/>
+    <path d="M13,25 L27,30 L13,35 Z" fill="#ff6b78" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+  </g>
+
+  <!-- ============ PLAN 1: BRICK SET, big 80x88 ============ -->
+  <symbol id="b1-arrow" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="30" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <circle cx="22" cy="55" r="3.2" fill="#8fdfc2" stroke-width="1.6"/><circle cx="58" cy="55" r="3.2" fill="#8fdfc2" stroke-width="1.6"/>
+    <rect x="14" y="56" width="52" height="26" rx="4" fill="url(#gMint)"/>
+    <rect x="17" y="77" width="46" height="3.4" rx="1.7" fill="#6fc7a8" stroke="none" opacity="0.55"/>
+    <path d="M33,82 V70 A7,7 0 0 1 47,70 V82 Z" fill="#ff8a80" stroke-width="2"/><circle cx="44" cy="76.5" r="1.5" fill="#fff3da" stroke="none"/>
+    <rect x="50" y="64" width="10" height="10" rx="2" fill="#fffaf0" stroke-width="1.6"/><path d="M55,64 V74 M50,69 H60" stroke-width="1.2" fill="none"/>
+    <circle cx="24" cy="34" r="3.2" fill="#ffb3ab" stroke-width="1.6"/><circle cx="56" cy="34" r="3.2" fill="#ffb3ab" stroke-width="1.6"/>
+    <rect x="20" y="36" width="40" height="20" rx="3.5" fill="url(#gCoral)"/>
+    <rect x="23" y="51.5" width="34" height="3" rx="1.5" fill="#e46a76" stroke="none" opacity="0.55"/>
+    <rect x="32" y="42" width="16" height="10" rx="2.5" fill="#fffaf0" stroke-width="1.6"/><path d="M40,42 V52 M32,47 H48" stroke-width="1.3" fill="none"/>
+    <polygon points="40,16 16,36 64,36" fill="#8fdfc2"/>
+    <path d="M40,17 V36" stroke-width="1.4" fill="none" opacity="0.5"/>
+    <circle cx="29" cy="31" r="2.6" fill="#c9f5e4" stroke-width="1.4"/><circle cx="51" cy="31" r="2.6" fill="#c9f5e4" stroke-width="1.4"/>
+    <path d="M40,17 V9" stroke-width="4" fill="none"/>
+    <path d="M40,17 V9" stroke="#f7d9a8" stroke-width="2" fill="none"/>
+    <polygon points="40,1.5 33,9.5 47,9.5" fill="#ff8a80"/>
+    <path d="M36.5,7.5 L38.5,5.8" stroke="#ffffff" stroke-width="1.5" fill="none" opacity="0.7"/>
+  </g></symbol>
+  <symbol id="b1-cannon" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="34" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <circle cx="13" cy="61" r="3.2" fill="#c3b2f2" stroke-width="1.6"/><circle cx="67" cy="61" r="3.2" fill="#c3b2f2" stroke-width="1.6"/>
+    <rect x="8" y="62" width="64" height="22" rx="4" fill="url(#gLilac)"/>
+    <rect x="12" y="78" width="56" height="3.4" rx="1.7" fill="#8a74c0" stroke="none" opacity="0.5"/>
+    <circle cx="17" cy="79" r="6.5" fill="#ff9a4d" stroke-width="2"/><circle cx="17" cy="79" r="2.4" fill="#fff3da" stroke="none"/>
+    <circle cx="63" cy="79" r="6.5" fill="#ff9a4d" stroke-width="2"/><circle cx="63" cy="79" r="2.4" fill="#fff3da" stroke="none"/>
+    <rect x="56" y="48" width="14" height="13" rx="2" fill="#f2c58f" stroke-width="1.8"/><path d="M63,48 V61 M56,54.5 H70" stroke-width="1.2" fill="none"/>
+    <circle cx="40" cy="45" r="3.4" fill="#ffc891" stroke-width="1.6"/>
+    <rect x="24" y="46" width="32" height="16" rx="3.5" fill="url(#gOrange)"/>
+    <rect x="27" y="57.5" width="26" height="3" rx="1.5" fill="#e0823a" stroke="none" opacity="0.55"/>
+    <g transform="rotate(-26 40 46)">
+      <rect x="28" y="39" width="44" height="14" rx="6" fill="#ff9a4d" stroke-width="2.2"/>
+      <circle cx="38" cy="46" r="2.6" fill="#ffd3a2" stroke-width="1.4"/><circle cx="48" cy="46" r="2.6" fill="#ffd3a2" stroke-width="1.4"/><circle cx="58" cy="46" r="2.6" fill="#ffd3a2" stroke-width="1.4"/>
+      <circle cx="72" cy="46" r="8" fill="#4a3a52"/>
+      <circle cx="72" cy="46" r="4.6" fill="#ffb020" stroke="none"/><circle cx="70" cy="44" r="1.4" fill="#fffbe6" stroke="none"/>
+    </g>
+    <circle cx="67" cy="18" r="6.8" fill="url(#gCoral)"/><circle cx="64.8" cy="15.8" r="2" fill="#ffffff" opacity="0.7" stroke="none"/>
+  </g></symbol>
+  <symbol id="b1-frost" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="28" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <circle cx="22" cy="63" r="3" fill="#9bd7f5" stroke-width="1.6"/><circle cx="58" cy="63" r="3" fill="#9bd7f5" stroke-width="1.6"/>
+    <rect x="16" y="64" width="48" height="18" rx="4" fill="url(#gSky)"/>
+    <rect x="19" y="77.5" width="42" height="3" rx="1.5" fill="#5fb0d8" stroke="none" opacity="0.55"/>
+    <polygon points="22,64 30,64 26,75" fill="#dff4ff" stroke-width="1.6"/><polygon points="50,64 58,64 54,75" fill="#dff4ff" stroke-width="1.6"/>
+    <rect x="21" y="34" width="38" height="32" rx="4" fill="#bfe7fb"/>
+    <rect x="25" y="38" width="30" height="24" rx="2.5" fill="#dff4ff" stroke-width="1.6"/>
+    <rect x="28" y="46" width="5" height="14" rx="2.5" fill="#fffaf0" stroke-width="1.6"/>
+    <rect x="53" y="40" width="4.5" height="6" rx="1.5" fill="#9bd7f5" stroke-width="1.3"/><rect x="53" y="52" width="4.5" height="6" rx="1.5" fill="#9bd7f5" stroke-width="1.3"/>
+    <path d="M45,45 V57 M40,48 L50,54 M50,48 L40,54" stroke="#7cc4e8" stroke-width="1.8" fill="none"/>
+    <path d="M14,34 C14,22 24,18 40,18 C56,18 66,22 66,34 Z" fill="#fffaf0"/>
+    <circle cx="40" cy="15" r="4" fill="#dff4ff" stroke-width="1.8"/>
+    <polygon points="40,1.5 47,9.5 40,17 33,9.5" fill="#dff4ff" stroke-width="1.8"/>
+    <path d="M40,4.5 V14" stroke="#9bd7f5" stroke-width="1.4" fill="none"/>
+  </g></symbol>
+  <symbol id="b1-watcher" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="28" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <circle cx="26" cy="58" r="3.2" fill="#ffe08a" stroke-width="1.6"/><circle cx="54" cy="58" r="3.2" fill="#ffe08a" stroke-width="1.6"/>
+    <rect x="20" y="59" width="40" height="23" rx="4" fill="url(#gButter)"/>
+    <rect x="23" y="77" width="34" height="3.4" rx="1.7" fill="#e0a83c" stroke="none" opacity="0.55"/>
+    <path d="M33,81 V72 A4,4 0 0 1 41,72 V81 Z" fill="#a48cec" stroke-width="1.8"/>
+    <rect x="45" y="66" width="9" height="9" rx="2" fill="#fffaf0" stroke-width="1.5"/><path d="M49.5,66 V75 M45,70.5 H54" stroke-width="1.1" fill="none"/>
+    <rect x="30" y="42" width="20" height="17" rx="3" fill="#ffd166" stroke-width="2"/>
+    <circle cx="35" cy="40" r="3" fill="#ffe08a" stroke-width="1.6"/><circle cx="45" cy="40" r="3" fill="#ffe08a" stroke-width="1.6"/>
+    <path d="M6,21 L74,21 L66,12 L14,12 Z" fill="#ffe08a"/>
+    <rect x="10" y="21" width="60" height="25" rx="6" fill="url(#gLilac)"/>
+    <circle cx="40" cy="33.5" r="11" fill="#fffaf0" stroke-width="2"/>
+    <circle cx="42.5" cy="33.5" r="5.4" fill="#4a3a52" stroke="none"/><circle cx="39.6" cy="31" r="1.9" fill="#ffffff" stroke="none"/>
+    <path d="M32,29 C34,25.5 37,24 40,23.6" stroke="#a48cec" stroke-width="1.8" fill="none" opacity="0.7"/>
+    <rect x="65" y="29" width="6" height="9" rx="2" fill="#ffd166" stroke-width="1.6"/>
+    <path d="M40,12 V6" stroke-width="3.2" fill="none"/><circle cx="40" cy="4" r="3" fill="#ffe08a" stroke-width="1.8"/>
+  </g></symbol>
+  <symbol id="b1-tesla" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="30" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <circle cx="22" cy="63" r="3" fill="#c3b2f2" stroke-width="1.6"/><circle cx="58" cy="63" r="3" fill="#c3b2f2" stroke-width="1.6"/>
+    <rect x="14" y="64" width="52" height="18" rx="4" fill="url(#gLilac)"/>
+    <rect x="17" y="77.5" width="46" height="3.2" rx="1.6" fill="#8a74c0" stroke="none" opacity="0.55"/>
+    <rect x="54" y="68" width="10" height="10" rx="2" fill="#ffd95e" stroke-width="1.6"/><path d="M59,69 L57,73 L61,73.6 L58.6,77.4" stroke-width="1.2" fill="none"/>
+    <rect x="32" y="30" width="16" height="36" rx="4" fill="#c3b2f2" stroke-width="2.2"/>
+    <ellipse cx="40" cy="59" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="59" rx="15" ry="4.6" fill="none" stroke="#ffd95e" stroke-width="3.4"/>
+    <ellipse cx="40" cy="49" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="49" rx="15" ry="4.6" fill="none" stroke="#ffb020" stroke-width="3.4"/>
+    <ellipse cx="40" cy="39" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="39" rx="15" ry="4.6" fill="none" stroke="#ffd95e" stroke-width="3.4"/>
+    <circle cx="40" cy="20" r="10" fill="url(#gOrb)"/>
+    <circle cx="37" cy="17" r="2.6" fill="#ffffff" opacity="0.8" stroke="none"/>
+    <path d="M60,7 L54,18 L62,20 L54,33" stroke="#ffb020" stroke-width="3" fill="none"/>
+  </g></symbol>
+  <symbol id="b1-venom" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="26" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="20" y="70" width="40" height="12" rx="4" fill="#f2c58f"/>
+    <path d="M24,76 H42" stroke="#c99a62" stroke-width="1.8" fill="none"/>
+    <rect x="25" y="30" width="30" height="41" rx="10" fill="url(#gGreen)"/>
+    <rect x="28" y="36" width="4.5" height="14" rx="2.2" fill="#ffffff" opacity="0.5" stroke="none"/>
+    <rect x="28" y="46" width="24" height="15" rx="3" fill="#fffaf0" stroke-width="1.6"/>
+    <circle cx="40" cy="52" r="4.4" fill="#4a3a52" stroke="none"/>
+    <circle cx="38.4" cy="51" r="1" fill="#fffaf0" stroke="none"/><circle cx="41.6" cy="51" r="1" fill="#fffaf0" stroke="none"/>
+    <path d="M37.6,54.5 V56.5 M40,54.5 V56.5 M42.4,54.5 V56.5" stroke="#4a3a52" stroke-width="1.2" fill="none"/>
+    <rect x="33" y="22" width="14" height="10" rx="3" fill="#d8f8be" stroke-width="2"/>
+    <rect x="31" y="14" width="18" height="9" rx="3" fill="#e2b47a" stroke-width="2"/>
+    <polygon points="34,14 46,14 42,4 38,4" fill="#d8f8be" stroke-width="1.8"/>
+    <circle cx="62" cy="22" r="3.6" fill="#b8f0a0" stroke-width="1.5"/><circle cx="66" cy="13" r="2.4" fill="#b8f0a0" stroke-width="1.5"/>
+    <rect x="55" y="56" width="15" height="16" rx="3" fill="#8ad86a" stroke-width="1.8"/><ellipse cx="62.5" cy="57.5" rx="6.5" ry="2.4" fill="#d8f8be" stroke-width="1.4"/>
+  </g></symbol>
+
+  <!-- ============ PLAN 2: TECHNIC, big 80x88 ============ -->
+  <symbol id="t1-arrow" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="30" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="14" y="70" width="52" height="13" rx="5" fill="url(#gMint)"/>
+    <circle cx="22" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="40" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="58" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/>
+    <rect x="28" y="34" width="8" height="38" rx="4" fill="#8fdfc2" stroke-width="2"/>
+    <rect x="44" y="34" width="8" height="38" rx="4" fill="#8fdfc2" stroke-width="2"/>
+    <circle cx="32" cy="46" r="2" fill="#4a3a52" stroke="none"/><circle cx="32" cy="56" r="2" fill="#4a3a52" stroke="none"/>
+    <circle cx="48" cy="46" r="2" fill="#4a3a52" stroke="none"/><circle cx="48" cy="56" r="2" fill="#4a3a52" stroke="none"/>
+    <rect x="24" y="29" width="32" height="10" rx="4" fill="#c9f5e4" stroke-width="2"/>
+    <path d="M18,34 C14,8 66,8 62,34" stroke-width="8" fill="none"/>
+    <path d="M18,34 C14,8 66,8 62,34" stroke="#ff8a80" stroke-width="4.6" fill="none"/>
+    <path d="M18,34 L62,34" stroke="#fff3da" stroke-width="1.8" fill="none"/>
+    <rect x="20" y="24" width="34" height="4.4" rx="2.2" fill="#f7d9a8" stroke-width="1.8"/>
+    <polygon points="52,20 64,26.2 52,32.4" fill="#ff8a80"/>
+    <polygon points="20,22 20,30 26,26.2" fill="#fff3da" stroke-width="1.6"/>
+    <circle cx="62" cy="66" r="7" fill="#ffd166" stroke-width="2"/><circle cx="62" cy="66" r="2.6" fill="#4a3a52" stroke="none"/>
+  </g></symbol>
+  <symbol id="t2-cannon" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="34" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="8" y="68" width="64" height="14" rx="5" fill="url(#gLilac)"/>
+    <circle cx="15" cy="75" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="65" cy="75" r="2.6" fill="#4a3a52" stroke="none"/>
+    <circle cx="28" cy="52" r="3" fill="#a48cec" stroke-width="1.6"/><circle cx="52" cy="52" r="3" fill="#a48cec" stroke-width="1.6"/>
+    <circle cx="32" cy="68" r="3" fill="#a48cec" stroke-width="1.6"/><circle cx="48" cy="68" r="3" fill="#a48cec" stroke-width="1.6"/>
+    <circle cx="40" cy="57" r="15" fill="#a48cec"/>
+    <circle cx="40" cy="57" r="7" fill="#ffd166" stroke-width="1.8"/><circle cx="40" cy="57" r="2.6" fill="#4a3a52" stroke="none"/>
+    <g transform="rotate(-24 40 50)">
+      <rect x="30" y="43" width="44" height="14" rx="6" fill="#ff9a4d" stroke-width="2.2"/>
+      <circle cx="38" cy="50" r="2.4" fill="#ffd3a2" stroke-width="1.4"/><circle cx="48" cy="50" r="2.4" fill="#ffd3a2" stroke-width="1.4"/><circle cx="58" cy="50" r="2.4" fill="#ffd3a2" stroke-width="1.4"/>
+      <circle cx="74" cy="50" r="8" fill="#4a3a52"/>
+      <circle cx="74" cy="50" r="4.6" fill="#ffb020" stroke="none"/><circle cx="72" cy="48" r="1.4" fill="#fffbe6" stroke="none"/>
+    </g>
+    <circle cx="70" cy="22" r="6.6" fill="url(#gCoral)"/><circle cx="67.8" cy="19.8" r="1.9" fill="#ffffff" opacity="0.7" stroke="none"/>
+  </g></symbol>
+  <symbol id="t3-frost" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="28" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="14" y="70" width="52" height="13" rx="5" fill="url(#gSky)"/>
+    <circle cx="22" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="58" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/>
+    <rect x="26" y="30" width="28" height="42" rx="9" fill="url(#gSky)"/>
+    <ellipse cx="40" cy="37" rx="15" ry="4.2" fill="#bfe7fb" stroke-width="1.8"/>
+    <ellipse cx="40" cy="63" rx="15" ry="4.2" fill="#bfe7fb" stroke-width="1.8"/>
+    <path d="M40,45 V55 M35,47.5 L45,52.5 M45,47.5 L35,52.5" stroke="#7cc4e8" stroke-width="1.8" fill="none"/>
+    <rect x="36" y="16" width="8" height="16" rx="3" fill="#dff4ff" stroke-width="2"/>
+    <circle cx="40" cy="12" r="10" fill="#dff4ff"/>
+    <path d="M40,13 V5 M40,13 L47,16.6 M40,13 L33,16.6" stroke="#5fb0d8" stroke-width="3.6" fill="none"/>
+    <circle cx="40" cy="13" r="2.6" fill="#4a3a52" stroke="none"/>
+    <polygon points="2,52 8,46 14,52 8,60" fill="#dff4ff" stroke-width="1.8"/>
+    <polygon points="8,44 12,40 16,44 12,49" fill="#dff4ff" stroke-width="1.6"/>
+  </g></symbol>
+  <symbol id="t4-watcher" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="28" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="20" y="74" width="40" height="9" rx="4" fill="url(#gButter)"/>
+    <path d="M40,46 L28,76 M40,46 L52,76" stroke-width="7.5" fill="none"/>
+    <path d="M40,46 L28,76 M40,46 L52,76" stroke="#ffd166" stroke-width="4" fill="none"/>
+    <circle cx="40" cy="46" r="5" fill="#ffe08a" stroke-width="2"/>
+    <g transform="rotate(-22 40 12)">
+      <ellipse cx="40" cy="12" rx="19" ry="7" fill="#c3b2f2"/>
+      <ellipse cx="40" cy="12" rx="11" ry="3.4" fill="#e6dcff" stroke="none"/>
+      <circle cx="40" cy="12" r="2.4" fill="#4a3a52" stroke="none"/>
+    </g>
+    <rect x="22" y="24" width="36" height="20" rx="6" fill="url(#gButter)"/>
+    <circle cx="40" cy="34" r="8" fill="#fffaf0" stroke-width="2"/>
+    <circle cx="41.8" cy="34" r="4" fill="#4a3a52" stroke="none"/><circle cx="39.6" cy="32.2" r="1.4" fill="#ffffff" stroke="none"/>
+    <path d="M66,22 L72,11" stroke-width="3" fill="none"/><circle cx="73" cy="9" r="3" fill="#ffe08a" stroke-width="1.8"/>
+    <rect x="17" y="30" width="5" height="8" rx="2" fill="#ffd166" stroke-width="1.6"/>
+  </g></symbol>
+  <symbol id="t5-tesla" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="30" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="14" y="70" width="52" height="13" rx="5" fill="url(#gLilac)"/>
+    <circle cx="22" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="40" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/><circle cx="58" cy="76.5" r="2.6" fill="#4a3a52" stroke="none"/>
+    <rect x="35" y="20" width="10" height="52" rx="4" fill="#c3b2f2" stroke-width="2"/>
+    <ellipse cx="40" cy="62" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="62" rx="15" ry="4.6" fill="none" stroke="#ffd95e" stroke-width="3.4"/>
+    <ellipse cx="40" cy="52" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="52" rx="15" ry="4.6" fill="none" stroke="#ffb020" stroke-width="3.4"/>
+    <ellipse cx="40" cy="42" rx="15" ry="4.6" fill="none" stroke-width="6.6"/><ellipse cx="40" cy="42" rx="15" ry="4.6" fill="none" stroke="#ffd95e" stroke-width="3.4"/>
+    <circle cx="40" cy="14" r="10" fill="url(#gOrb)"/>
+    <circle cx="37" cy="11" r="2.6" fill="#ffffff" opacity="0.8" stroke="none"/>
+    <path d="M62,5 L56,16 L64,18 L56,31" stroke="#ffb020" stroke-width="3" fill="none"/>
+    <circle cx="64" cy="66" r="7" fill="#ffd166" stroke-width="2"/><circle cx="64" cy="66" r="2.6" fill="#4a3a52" stroke="none"/>
+  </g></symbol>
+  <symbol id="t6-venom" viewBox="0 0 80 88"><g stroke="#4a3a52" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="40" cy="84" rx="26" ry="5" fill="#b98d68" opacity="0.35" stroke="none"/>
+    <rect x="18" y="74" width="44" height="10" rx="4" fill="url(#gGreen)"/>
+    <circle cx="25" cy="79" r="2.2" fill="#4a3a52" stroke="none"/><circle cx="55" cy="79" r="2.2" fill="#4a3a52" stroke="none"/>
+    <rect x="20" y="5" width="28" height="7" rx="3.5" fill="#ffd166" stroke-width="2"/>
+    <rect x="30" y="11" width="8" height="14" rx="3" fill="#d8f8be" stroke-width="2"/>
+    <rect x="22" y="25" width="24" height="38" rx="5" fill="#e6fbd6" stroke-width="2.2"/>
+    <path d="M22,40 H46 M22,50 H46" stroke="#8ad86a" stroke-width="1.8" fill="none"/>
+    <rect x="24" y="51" width="20" height="11" rx="2.5" fill="url(#gGreen)" stroke-width="1.8"/>
+    <circle cx="30" cy="56" r="2" fill="#d8f8be" stroke-width="1.3"/><circle cx="37" cy="58" r="1.6" fill="#d8f8be" stroke-width="1.3"/>
+    <circle cx="64" cy="54" r="6.5" fill="#ffd166" stroke-width="2"/><circle cx="64" cy="54" r="2.4" fill="#4a3a52" stroke="none"/>
+    <path d="M46,32 H60 V48" stroke="#8ad86a" stroke-width="4" fill="none"/>
+    <circle cx="60" cy="18" r="3" fill="#b8f0a0" stroke-width="1.5"/><circle cx="64" cy="10" r="2" fill="#b8f0a0" stroke-width="1.5"/>
+  </g></symbol>
+
+  <!-- ============ small 40x44 field versions ============ -->
+  <symbol id="w1-arrow" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <circle cx="13" cy="27" r="1.9" fill="#8fdfc2" stroke-width="1.4"/><circle cx="27" cy="27" r="1.9" fill="#8fdfc2" stroke-width="1.4"/>
+    <rect x="9" y="29" width="22" height="10" rx="3" fill="url(#gMint)"/>
+    <rect x="12" y="19" width="16" height="9" rx="2.5" fill="url(#gCoral)"/>
+    <polygon points="20,8 9,19 31,19" fill="#8fdfc2"/>
+    <path d="M20,8 V3" stroke-width="3.6" fill="none"/><polygon points="20,0.5 14.8,5.6 25.2,5.6" fill="#ff8a80" stroke-width="1.8"/>
+    <path d="M16.5,36 V32 A3.5,3.5 0 0 1 23.5,32 V36 Z" fill="#ff8a80" stroke-width="1.6"/>
+  </g></symbol>
+  <symbol id="w1-cannon" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="4" y="30" width="32" height="12" rx="3.5" fill="url(#gLilac)"/>
+    <circle cx="9" cy="40" r="3" fill="#ff9a4d" stroke-width="1.8"/><circle cx="31" cy="40" r="3" fill="#ff9a4d" stroke-width="1.8"/>
+    <rect x="12" y="22" width="18" height="10" rx="3" fill="url(#gOrange)"/>
+    <g transform="rotate(-26 22 18)">
+      <rect x="12" y="13" width="24" height="10" rx="4.5" fill="#ff9a4d"/>
+      <circle cx="36" cy="18" r="5.4" fill="#4a3a52"/><circle cx="36" cy="18" r="3" fill="#ffb020" stroke="none"/><circle cx="34.8" cy="16.8" r="0.9" fill="#fffbe6" stroke="none"/>
+    </g>
+    <circle cx="31" cy="5" r="4.4" fill="url(#gCoral)"/>
+  </g></symbol>
+  <symbol id="w1-frost" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="10" y="33" width="20" height="9" rx="3" fill="url(#gSky)"/>
+    <rect x="10" y="16" width="20" height="19" rx="3" fill="#bfe7fb"/>
+    <rect x="13" y="23" width="3.4" height="8" rx="1.7" fill="#fffaf0" stroke-width="1.4"/>
+    <path d="M6,17 C6,9 14,6 20,6 C26,6 34,9 34,17 Z" fill="#fffaf0"/>
+    <polygon points="10,33 14,33 12,38" fill="#dff4ff" stroke-width="1.6"/><polygon points="26,33 30,33 28,38" fill="#dff4ff" stroke-width="1.6"/>
+    <path d="M24,24 V30 M21.5,25.5 L26.5,28.5 M26.5,25.5 L21.5,28.5" stroke="#7cc4e8" stroke-width="1.5" fill="none"/>
+  </g></symbol>
+  <symbol id="w1-watcher" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="11" y="32" width="18" height="10" rx="3" fill="url(#gButter)"/>
+    <path d="M3,10 L37,10 L32,3 L8,3 Z" fill="#ffe08a" stroke-width="2.2"/>
+    <rect x="6" y="10" width="28" height="23" rx="6" fill="url(#gLilac)"/>
+    <circle cx="20" cy="21.5" r="8.5" fill="#fffaf0" stroke-width="1.8"/>
+    <circle cx="21.6" cy="21.5" r="4" fill="#4a3a52" stroke="none"/><circle cx="19.4" cy="19.4" r="1.5" fill="#ffffff" stroke="none"/>
+  </g></symbol>
+  <symbol id="w1-tesla" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="7" y="32" width="26" height="10" rx="3" fill="url(#gLilac)"/>
+    <rect x="16" y="13" width="8" height="20" rx="3" fill="#c3b2f2"/>
+    <ellipse cx="20" cy="28" rx="11" ry="3.6" fill="none" stroke-width="5.6"/><ellipse cx="20" cy="28" rx="11" ry="3.6" fill="none" stroke="#ffd95e" stroke-width="2.8"/>
+    <ellipse cx="20" cy="21" rx="11" ry="3.6" fill="none" stroke-width="5.6"/><ellipse cx="20" cy="21" rx="11" ry="3.6" fill="none" stroke="#ffb020" stroke-width="2.8"/>
+    <circle cx="20" cy="8" r="5.6" fill="url(#gOrb)"/><circle cx="18.4" cy="6.4" r="1.6" fill="#ffffff" opacity="0.8" stroke="none"/>
+    <path d="M33,2 L29.5,8 L34.5,9.5 L30.5,16" stroke="#ffb020" stroke-width="2.4" fill="none"/>
+  </g></symbol>
+  <symbol id="w1-venom" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="9" y="34" width="22" height="8" rx="3" fill="#f2c58f"/>
+    <rect x="11" y="13" width="18" height="22" rx="6" fill="url(#gGreen)"/>
+    <rect x="14" y="20" width="12" height="10" rx="2" fill="#fffaf0" stroke-width="1.5"/>
+    <circle cx="18" cy="24" r="1.2" fill="#4a3a52" stroke="none"/><circle cx="22" cy="24" r="1.2" fill="#4a3a52" stroke="none"/>
+    <rect x="15" y="7" width="10" height="7" rx="2.5" fill="#e2b47a"/>
+    <polygon points="16.5,7 23.5,7 21,1 19,1" fill="#d8f8be" stroke-width="1.6"/>
+    <circle cx="31" cy="14" r="2.6" fill="#b8f0a0" stroke-width="1.4"/><circle cx="29" cy="8" r="1.8" fill="#b8f0a0" stroke-width="1.4"/>
+  </g></symbol>
+  <symbol id="w2-arrow" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="10" y="32" width="20" height="10" rx="3.5" fill="url(#gMint)"/>
+    <rect x="16.5" y="16" width="7" height="19" rx="3" fill="#8fdfc2"/>
+    <path d="M9,20 C7,5 33,5 31,20" stroke-width="6.4" fill="none"/>
+    <path d="M9,20 C7,5 33,5 31,20" stroke="#ff8a80" stroke-width="3.6" fill="none"/>
+    <rect x="13" y="13" width="18" height="4" rx="2" fill="#f7d9a8" stroke-width="1.6"/>
+    <polygon points="29,9 38,15 29,21" fill="#ff8a80" stroke-width="1.8"/>
+    <path d="M9,20 H31" stroke="#fff3da" stroke-width="1.6" fill="none"/>
+  </g></symbol>
+  <symbol id="w2-cannon" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="5" y="32" width="30" height="10" rx="3.5" fill="url(#gLilac)"/>
+    <circle cx="20" cy="30" r="8" fill="#a48cec" stroke-width="2"/><circle cx="20" cy="30" r="3" fill="#ffd166" stroke-width="1.4"/>
+    <g transform="rotate(-24 22 20)">
+      <rect x="12" y="15" width="25" height="10" rx="4.5" fill="#ff9a4d"/>
+      <circle cx="37" cy="20" r="5.4" fill="#4a3a52"/><circle cx="37" cy="20" r="3" fill="#ffb020" stroke="none"/>
+    </g>
+    <circle cx="31" cy="5" r="4.2" fill="url(#gCoral)"/>
+  </g></symbol>
+  <symbol id="w2-frost" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="11" y="34" width="18" height="8" rx="3" fill="url(#gSky)"/>
+    <rect x="13" y="16" width="14" height="20" rx="5" fill="url(#gSky)"/>
+    <rect x="17" y="7" width="6" height="11" rx="2.5" fill="#dff4ff" stroke-width="2"/>
+    <circle cx="20" cy="9" r="6" fill="#dff4ff" stroke-width="2"/>
+    <path d="M20,9 V4 M20,9 L24.4,11.6 M20,9 L15.6,11.6" stroke="#5fb0d8" stroke-width="2.8" fill="none"/>
+    <polygon points="3,31 8,25 13,31 8,39" fill="#dff4ff" stroke-width="1.6"/>
+  </g></symbol>
+  <symbol id="w2-watcher" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="10" y="37" width="20" height="6" rx="2.5" fill="url(#gButter)"/>
+    <path d="M20,22 L13,37 M20,22 L27,37" stroke-width="5.4" fill="none"/>
+    <path d="M20,22 L13,37 M20,22 L27,37" stroke="#ffd166" stroke-width="2.8" fill="none"/>
+    <rect x="11" y="16" width="18" height="12" rx="4" fill="url(#gButter)"/>
+    <circle cx="20" cy="22" r="4.6" fill="#fffaf0" stroke-width="1.6"/><circle cx="21" cy="22" r="2.2" fill="#4a3a52" stroke="none"/>
+    <g transform="rotate(-22 20 8)"><ellipse cx="20" cy="8" rx="11" ry="4.4" fill="#c3b2f2" stroke-width="2"/></g>
+  </g></symbol>
+  <symbol id="w2-tesla" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="7" y="32" width="26" height="10" rx="3.5" fill="url(#gLilac)"/>
+    <rect x="17" y="14" width="6" height="19" rx="2.5" fill="#c3b2f2"/>
+    <ellipse cx="20" cy="27" rx="10" ry="3.4" fill="none" stroke-width="5.4"/><ellipse cx="20" cy="27" rx="10" ry="3.4" fill="none" stroke="#ffd95e" stroke-width="2.6"/>
+    <ellipse cx="20" cy="20" rx="10" ry="3.4" fill="none" stroke-width="5.4"/><ellipse cx="20" cy="20" rx="10" ry="3.4" fill="none" stroke="#ffb020" stroke-width="2.6"/>
+    <circle cx="20" cy="8" r="5.4" fill="url(#gOrb)"/>
+    <circle cx="31" cy="34" r="4.4" fill="#ffd166" stroke-width="1.8"/>
+    <path d="M33,2 L29.5,8 L34.5,9.5 L30.5,16" stroke="#ffb020" stroke-width="2.4" fill="none"/>
+  </g></symbol>
+  <symbol id="w2-venom" viewBox="0 0 40 44"><g stroke="#4a3a52" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="11" y="33" width="18" height="9" rx="3" fill="url(#gGreen)"/>
+    <rect x="12" y="15" width="16" height="19" rx="4" fill="#e6fbd6"/>
+    <rect x="13" y="25" width="14" height="8" rx="2" fill="url(#gGreen)" stroke-width="1.4"/>
+    <rect x="17" y="8" width="6" height="9" rx="2" fill="#d8f8be" stroke-width="1.8"/>
+    <rect x="13" y="3" width="14" height="5" rx="2.2" fill="#ffd166" stroke-width="1.8"/>
+    <path d="M15,19 H25 M15,22 H25" stroke="#8ad86a" stroke-width="1.4" fill="none"/>
+    <circle cx="31" cy="20" r="2.8" fill="#b8f0a0" stroke-width="1.4"/>
+  </g></symbol>
+</defs>
+
+<rect width="1600" height="900" fill="#fff9ef"/>
+<rect width="1600" height="900" fill="url(#sheetTiles)" opacity="0.4"/>
+<rect x="0" y="0" width="1600" height="72" fill="#fffaf0" opacity="0.9"/>
+<text x="32" y="36" font-size="26" font-weight="700" fill="#4a3a52">疊疊積木 塔重設計｜2 方案（大圖細節 ＋ 場上 72×72 驗證）</text>
+<text x="32" y="59" font-size="13" fill="#8a7484">基準：柔光黏土玩具 Soft-Clay Toy（UI／場景／怪物不變）｜色碼固定：箭 薄荷+珊瑚・砲 薰衣草+橙・冰 天藍・哨 牛油+紫・電 紫+蛋黃・毒 綠｜描邊 #4a3a52</text>
+<path d="M0 72 H1600" stroke="#e2c8a5" stroke-width="2"/>
+
+<!-- ================= ROW 1 : BRICK SET ================= -->
+<rect x="16" y="76" width="1568" height="404" rx="18" fill="#fffaf0" stroke="#e2c8a5" stroke-width="1.5"/>
+<circle cx="48" cy="116" r="19" fill="#ffe1c8"/><text x="48" y="123" font-size="20" font-weight="700" fill="#4a3a52" text-anchor="middle">1</text>
+<text x="78" y="110" font-size="22" font-weight="700" fill="#4a3a52">凸粒積木盒組</text>
+<text x="78" y="131" font-size="13" fill="#8a7484">Brick Set｜brick-set</text>
+<text x="26" y="164" font-size="13" fill="#4a3a52"><tspan x="26" dy="0">似一盒盒積木說明書砌出嚟：</tspan><tspan x="26" dy="18">每層有凸粒 studs、板件接縫、</tspan><tspan x="26" dy="18">斜屋頂磚、門窗、旗同輪子。</tspan><tspan x="26" dy="18">6 座塔＝6 款唔同盒組，</tspan><tspan x="26" dy="18">功能道具融入屋身。</tspan></text>
+<text x="26" y="270" font-size="13" fill="#8a7484"><tspan x="26" dy="0">積木元素：studs、板縫、</tspan><tspan x="26" dy="18">斜磚屋頂、窗框十字格、</tspan><tspan x="26" dy="18">拱門、鉸鏈、木輪、旗。</tspan><tspan x="26" dy="28" fill="#4a3a52" font-weight="700">剪影策略：高窄／低闊／</tspan><tspan x="26" dy="18" fill="#4a3a52" font-weight="700">方盒／帽檐大眼／階梯球／</tspan><tspan x="26" dy="18" fill="#4a3a52" font-weight="700">圓肚瓶，6 款唔同。</tspan></text>
+
+<g transform="translate(210 76)">
+  <use href="#b1-arrow" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-arrow" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">箭雨瞭望盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">單體平價・箭</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">3 層塔盒＋斜屋頂磚</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">studs・拱門・十字窗・箭穿頂</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：高窄三角頂＋頂箭</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：箭尖輕彈、屋頂微跳</text>
+</g>
+<g transform="translate(438 76)">
+  <use href="#b1-cannon" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-cannon" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">重炮轉盤盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">範圍重炮・砲</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">闊底板＋迴轉台＋斜炮管</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">木輪・彈藥箱・炮管 studs</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：低闊＋斜炮口</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：炮管後座、車輪微震</text>
+</g>
+<g transform="translate(666 76)">
+  <use href="#b1-frost" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-frost" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">冰鎮雪櫃盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">減速・冰</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">底盒＋雪櫃門＋雪帽</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">門把手・鉸鏈・雪花・冰柱</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：方盒圓頂＋冰柱</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：雪帽抖雪、冰晶閃</text>
+</g>
+<g transform="translate(894 76)">
+  <use href="#b1-watcher" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-watcher" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">探照眼盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">偵隱・哨</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">底屋＋支柱＋眼盒＋帽檐</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">大眼框・反光・天線・旋鈕</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：扁帽檐＋大圓眼</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：瞳孔左右掃視</text>
+</g>
+<g transform="translate(1122 76)">
+  <use href="#b1-tesla" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-tesla" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">線圈發電盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">連鎖閃電・電</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">闊底盒＋線圈柱＋光球</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">三圈銅線・電箱・閃電</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：階梯＋頂球＋閃電</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：球呼吸光、閃電跳</text>
+</g>
+<g transform="translate(1350 76)">
+  <use href="#b1-venom" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w1-venom" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="222" font-size="19" font-weight="700" fill="#4a3a52">毒藥滴管盒</text>
+  <text x="90" y="241" font-size="13" fill="#8a7484">中毒・毒</text>
+  <text x="90" y="262" font-size="13" fill="#4a3a52">木底＋圓肚瓶＋滴管頂</text>
+  <text x="90" y="280" font-size="13" fill="#4a3a52">骷髏標籤・木塞・毒泡</text>
+  <text x="90" y="300" font-size="13" fill="#6a5670">剪影：圓肚瓶＋漏斗尖</text>
+  <text x="90" y="320" font-size="13" fill="#6a5670">動效：氣泡上升、瓶身晃</text>
+</g>
+<path d="M206 90 V466 M438 90 V466 M666 90 V466 M894 90 V466 M1122 90 V466 M1350 90 V466" stroke="#ecd8ba" stroke-width="1.5" fill="none"/>
+
+<!-- ================= ROW 2 : TECHNIC ================= -->
+<rect x="16" y="486" width="1568" height="404" rx="18" fill="#fffaf0" stroke="#e2c8a5" stroke-width="1.5"/>
+<circle cx="48" cy="526" r="19" fill="#d6d0f5"/><text x="48" y="533" font-size="20" font-weight="700" fill="#4a3a52" text-anchor="middle">2</text>
+<text x="78" y="520" font-size="22" font-weight="700" fill="#4a3a52">積木機械</text>
+<text x="78" y="541" font-size="13" fill="#8a7484">Technic｜technic</text>
+<text x="26" y="574" font-size="13" fill="#4a3a52"><tspan x="26" dy="0">用樑、插銷、齒輪、輪軸、</tspan><tspan x="26" dy="18">滑輪、三腳架砌成嘅工程機械塔：</tspan><tspan x="26" dy="18">每個功能＝一個可見機關，</tspan><tspan x="26" dy="18">軟膠積木色配深色技術件</tspan><tspan x="26" dy="18">（孔、軸、銷）。</tspan></text>
+<text x="26" y="680" font-size="13" fill="#8a7484"><tspan x="26" dy="0">機械元素：Technic 梁孔、</tspan><tspan x="26" dy="18">藍黑插銷、齒輪、輪軸、</tspan><tspan x="26" dy="18">滑輪、三腳架、曲柄。</tspan><tspan x="26" dy="28" fill="#4a3a52" font-weight="700">剪影策略：雙柱弓臂／</tspan><tspan x="26" dy="18" fill="#4a3a52" font-weight="700">大齒輪炮／氣缸風扇／</tspan><tspan x="26" dy="18" fill="#4a3a52" font-weight="700">三腳雷達／細柱線圈／</tspan><tspan x="26" dy="18" fill="#4a3a52" font-weight="700">針筒推柄。</tspan></text>
+
+<g transform="translate(210 486)">
+  <use href="#t1-arrow" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-arrow" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">弩臂發射架</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">單體平價・箭</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">孔梁底座＋雙柱＋C 弩臂</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">梁孔・弓弦・箭・側齒輪</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：雙柱＋C 形弓臂</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：弓臂拉滿彈回</text>
+</g>
+<g transform="translate(438 486)">
+  <use href="#t2-cannon" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-cannon" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">齒輪轉盤炮</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">範圍重炮・砲</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">框底座＋大齒輪＋斜炮管</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">齒圈・炮管孔・炮彈・軸</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：低闊＋大齒輪＋炮口</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：齒輪轉、炮管後座</text>
+</g>
+<g transform="translate(666 486)">
+  <use href="#t3-frost" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-frost" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">冷風壓縮機</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">減速・冰</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">底座＋立式氣缸＋活塞＋風扇</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">缸箍・風扇葉・冰晶・雪花</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：直立圓筒＋風扇頭</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：風扇轉、活塞上下</text>
+</g>
+<g transform="translate(894 486)">
+  <use href="#t4-watcher" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-watcher" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">旋轉雷達</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">偵隱・哨</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">底座＋三腳架＋鏡頭盒＋雷達鍋</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">斜鍋・鏡頭反光・天線</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：三腳＋碟形鍋</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：鍋左右擺動掃描</text>
+</g>
+<g transform="translate(1122 486)">
+  <use href="#t5-tesla" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-tesla" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">線圈塔</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">連鎖閃電・電</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">孔梁底座＋中軸＋三線圈＋光球</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">軸孔・線圈・閃電・側齒輪</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：細柱＋球＋環</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：球呼吸光、環互相閃</text>
+</g>
+<g transform="translate(1350 486)">
+  <use href="#t6-venom" x="26" y="6" width="176" height="194"/>
+  <rect x="10" y="206" width="72" height="72" rx="14" fill="#fdf4e4" stroke="#e6c9a6" stroke-width="1.5"/><use href="#tbase"/><use href="#w2-venom" x="16" y="8" width="40" height="44"/>
+  <text x="90" y="632" font-size="19" font-weight="700" fill="#4a3a52">注射泵筒</text>
+  <text x="90" y="651" font-size="13" fill="#8a7484">中毒・毒</text>
+  <text x="90" y="672" font-size="13" fill="#4a3a52">底座＋針筒＋推桿＋推柄</text>
+  <text x="90" y="690" font-size="13" fill="#4a3a52">刻度・毒液・氣泡・側齒輪</text>
+  <text x="90" y="710" font-size="13" fill="#6a5670">剪影：直筒＋T 形推柄</text>
+  <text x="90" y="730" font-size="13" fill="#6a5670">動效：推桿一壓、毒泡冒</text>
+</g>
+<path d="M206 500 V876 M438 500 V876 M666 500 V876 M894 500 V876 M1122 500 V876 M1350 500 V876" stroke="#ecd8ba" stroke-width="1.5" fill="none"/>
+</svg>

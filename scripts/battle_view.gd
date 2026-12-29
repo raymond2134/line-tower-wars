@@ -14,6 +14,12 @@ const GRUNT_ANCHOR := Vector2(116.4, 186.7)
 const TOWER_SPRITE_SCALE := 0.25
 const TOWER_SPRITE_ANCHOR := Vector2(107.9, 190.3)
 const CREEP_RADIUS := GameData.MONSTER_RADIUS
+# 凸粒積木塔（iter3）：固定 BASE + 可旋轉 TURRET，art 40×44 放喺 72×72 格嘅 (16,8)。
+# 尺寸／樞軸都係 _draw_tower_art 嘅 local 座標（local = (格內 px - 36) / 1.5）。
+const BRICK_TYPES := ["arrow", "cannon", "frost", "watcher", "tesla", "venom"]
+const BRICK_ART_RECT := Rect2(-13.3333, -18.6667, 26.6667, 29.3333)
+const BRICK_PIVOT_Y := {"arrow": -2.3333, "cannon": -2.3333, "frost": -1.6667, "watcher": -1.6667, "tesla": -2.3333, "venom": -1.6667}
+const BRICK_TURRET_TILT := 1.2217305  # ±70°：炮塔只圍頸環左右擺，唔會轉到反地心
 
 var _canvas: CanvasItem = null
 var _sim: Simulation = null
@@ -96,8 +102,15 @@ func draw_icon(canvas: CanvasItem, rect: Rect2, kind: String, type_key: String, 
 	if kind == "tower":
 		var def: Dictionary = GameData.TOWERS.get(type_key, {})
 		# 塔美術而家喺 _draw_tower_art 入面放大 TILE/48 倍，所以 icon 基准相應縮細。
-		var s: float = minf(rect.size.x / 87.0, rect.size.y / 111.0)
-		var origin_a: Vector2 = rect.position + rect.size * 0.5 + Vector2(0, 6.0 * s)
+		# 凸粒積木塔 art 本身只有 40×44（舊塔約 58×72 local），所以用另一組基準放大返。
+		var s: float
+		var origin_a: Vector2
+		if BRICK_TYPES.has(type_key):
+			s = minf(rect.size.x / 66.4, rect.size.y / 84.7)
+			origin_a = rect.position + rect.size * 0.5 + Vector2(0, 3.0 * s)
+		else:
+			s = minf(rect.size.x / 87.0, rect.size.y / 111.0)
+			origin_a = rect.position + rect.size * 0.5 + Vector2(0, 6.0 * s)
 		_base_xform = Transform2D(0.0, Vector2(s, s), 0.0, origin_a)
 		_cur_xform = _base_xform
 		canvas.draw_set_transform(origin_a, 0.0, Vector2(s, s))
@@ -487,7 +500,7 @@ func _draw_flag(base: Vector2, height: float, col: Color, phase: float, width: f
 	_line(base, base + Vector2(0, -height), _a(COL_TEXT, col.a), 1.4)
 	var wave: float = sin(_anim * 4.0 + phase) * 2.0
 	var top: Vector2 = base + Vector2(0, -height)
-	var fh: float = maxf(8.0, height * 0.44)
+	var fh: float = maxf(6.0, height * 0.44)
 	var pts := PackedVector2Array([
 		top + Vector2(1, 1), top + Vector2(width, 4 + wave),
 		top + Vector2(width - 2, fh + wave), top + Vector2(1, fh),
@@ -731,7 +744,9 @@ func _draw_items(lane_i: int, st: Dictionary) -> void:
 
 
 func _tower_aim_angle(tw) -> float:
-	var pivot := cell_px(tw.col, tw.row) + Vector2(0, -30)
+	# 凸粒積木塔嘅樞軸喺頸環（格內 y≈32.5），舊塔喺塔頂附近。
+	var pivot_y: float = -3.5 if BRICK_TYPES.has(tw.type) else -30.0
+	var pivot := cell_px(tw.col, tw.row) + Vector2(0, pivot_y)
 	var m = _sim.aim_target(tw) if _sim != null else null
 	if m == null:
 		return -PI * 0.5
@@ -747,14 +762,19 @@ func _draw_tower(tw, lane_i: int, st: Dictionary) -> void:
 		return
 	var team: Color = GameData.faction_color(tw.owner)
 	var aim: float = -PI * 0.5
-	if tw.type == "arrow" or tw.type == "cannon" or tw.type == "sniper" or tw.type == "twin" or tw.type == "venom":
+	if BRICK_TYPES.has(tw.type) or tw.type == "sniper" or tw.type == "twin":
 		aim = _tower_aim_angle(tw)
 	var iv: float = float(def.get("interval", 0.0))
 	var fire: float = 0.0
 	if iv > 0.0:
 		fire = clampf(float(tw.cooldown) / iv, 0.0, 1.0)
-	_fill_ellipse(c + Vector2(0, 22.0), 28.0, 10.0, Color(0, 0, 0, 0.32))
-	_ring(c + Vector2(0, 22.0), 28.0, _a(team, 0.42), 1.8)
+	if BRICK_TYPES.has(tw.type):
+		# 凸粒積木塔跟 iter3 tbase：影 ellipse (cy 54, rx 27, ry 9) + 陣營色圈 (cy 53, rx 22, ry 7.5)
+		_fill_ellipse(c + Vector2(0, 17.3), 27.0, 9.0, Color(0, 0, 0, 0.32))
+		_outline(_ellipse_pts(c + Vector2(0, 16.7), 22.0, 7.5, 28), _a(team.lightened(0.15), 0.72), 2.8)
+	else:
+		_fill_ellipse(c + Vector2(0, 22.0), 28.0, 10.0, Color(0, 0, 0, 0.32))
+		_ring(c + Vector2(0, 22.0), 28.0, _a(team, 0.42), 1.8)
 	if int(st.get("selected_tower_id", -1)) == tw.id:
 		_fill_ellipse(c, 34.0, 34.0, _a(COL_GOLD, 0.10))
 	var skin_id: String = str(_tower_skins.get(GameData.card_tier(tw.type), ""))
@@ -767,7 +787,7 @@ func _draw_tower_bars(tw, c: Vector2) -> void:
 	var w: float = 50.0
 	var ratio: float = clampf(float(tw.hp) / float(max(1, tw.max_hp)), 0.0, 1.0)
 	var x0: float = c.x - w * 0.5
-	var y0: float = c.y - 48.0
+	var y0: float = c.y - (36.0 if BRICK_TYPES.has(tw.type) else 48.0)
 	_canvas.draw_rect(Rect2(x0 - 1.5, y0 - 1.5, w + 3.0, 8.0), Color(0, 0, 0, 0.65))
 	_canvas.draw_rect(Rect2(x0, y0, w * ratio, 5.0), _hp_color(ratio))
 
@@ -780,33 +800,81 @@ func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire:
 	c = Vector2.ZERO
 	var skin_def: Dictionary = GameData.tower_skin_def(skin_id) if skin_id != "" else {}
 	var skin_col: Color = GameData.tier_color(str(skin_def.get("tier", ""))) if not skin_def.is_empty() else Color.WHITE
+	var brick: bool = BRICK_TYPES.has(type_key)
+	if brick:
+		# 陣營小旗（iter3 tbase：旗杆 cell x 11 y 22–44，畫喺塔後面）
+		_draw_flag(Vector2(-16.667, 5.333), 14.667, _a(team, A * 0.95), wc_x * 0.02, 9.333)
 	if not skin_def.is_empty() and not ghost:
 		# 塔皮膚：階色底座光環（只改外觀）
-		_fill_ellipse(b + Vector2(0, 9), 25.0, 10.0, _a(skin_col, 0.24 * A), 24)
-		_fill_ellipse(b + Vector2(0, 9), 19.0, 7.0, _a(skin_col.lightened(0.35), 0.42 * A), 20)
-		_fill_ellipse(b + Vector2(0, 9), 12.0, 4.2, _a(Color("#ffffff"), 0.22 * A), 16)
-	match type_key:
-		"arrow": _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
-		"cannon": _draw_cannon_tower(c, b, level, aim, fire, A, team, ghost)
-		"frost": _draw_frost_tower(c, b, level, aim, fire, A, team, ghost)
-		"watcher": _draw_watcher_tower(c, b, level, aim, fire, A, team, ghost)
-		"tesla": _draw_tesla_tower(c, b, level, aim, fire, A, team, ghost)
-		"venom": _draw_venom_tower(c, b, level, aim, fire, A, team, ghost)
-		"sniper": _draw_sniper_tower(c, b, level, aim, fire, A, team, ghost)
-		"flame": _draw_flame_tower(c, b, level, aim, fire, A, team, ghost)
-		"amplifier": _draw_amplifier_tower(c, b, level, aim, fire, A, team, ghost)
-		"armorBreaker": _draw_armor_breaker_tower(c, b, level, aim, fire, A, team, ghost)
-		"vault": _draw_vault_tower(c, b, level, aim, fire, A, team, ghost)
-		"twin": _draw_twin_tower(c, b, level, aim, fire, A, team, ghost)
-		_: _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
+		if brick:
+			_fill_ellipse(Vector2(0, 11.333), 18.0, 6.4, _a(skin_col, 0.26 * A), 24)
+			_fill_ellipse(Vector2(0, 11.333), 14.0, 4.6, _a(skin_col.lightened(0.35), 0.42 * A), 20)
+			_fill_ellipse(Vector2(0, 11.333), 9.0, 2.8, _a(Color("#ffffff"), 0.22 * A), 16)
+		else:
+			_fill_ellipse(b + Vector2(0, 9), 25.0, 10.0, _a(skin_col, 0.24 * A), 24)
+			_fill_ellipse(b + Vector2(0, 9), 19.0, 7.0, _a(skin_col.lightened(0.35), 0.42 * A), 20)
+			_fill_ellipse(b + Vector2(0, 9), 12.0, 4.2, _a(Color("#ffffff"), 0.22 * A), 16)
+	var brick_drawn: bool = brick and _draw_brick_tower(type_key, aim, fire, A, ghost)
+	if not brick_drawn:
+		match type_key:
+			"arrow": _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
+			"cannon": _draw_cannon_tower(c, b, level, aim, fire, A, team, ghost)
+			"frost": _draw_frost_tower(c, b, level, aim, fire, A, team, ghost)
+			"watcher": _draw_watcher_tower(c, b, level, aim, fire, A, team, ghost)
+			"tesla": _draw_tesla_tower(c, b, level, aim, fire, A, team, ghost)
+			"venom": _draw_venom_tower(c, b, level, aim, fire, A, team, ghost)
+			"sniper": _draw_sniper_tower(c, b, level, aim, fire, A, team, ghost)
+			"flame": _draw_flame_tower(c, b, level, aim, fire, A, team, ghost)
+			"amplifier": _draw_amplifier_tower(c, b, level, aim, fire, A, team, ghost)
+			"armorBreaker": _draw_armor_breaker_tower(c, b, level, aim, fire, A, team, ghost)
+			"vault": _draw_vault_tower(c, b, level, aim, fire, A, team, ghost)
+			"twin": _draw_twin_tower(c, b, level, aim, fire, A, team, ghost)
+			_: _draw_arrow_tower(c, b, level, aim, fire, A, team, ghost)
+	if brick_drawn:
+		# 升級標記（同舊箭塔一樣：Lv2 金鑽、Lv4 白鑽）
+		if level >= 2:
+			_diamond(Vector2(0, -22.0), 4.0, _a(COL_GOLD, A), _a(COL_OUTLINE, A))
+		if level >= 4:
+			_diamond(Vector2(0, -28.0), 3.2, _a(Color("#fff1b8"), A), _a(COL_OUTLINE, A))
 	if not skin_def.is_empty() and not ghost:
 		# 塔皮膚徽記：塔頂階色鑽石＋兩側小光點
-		_diamond(Vector2(0, -36.0), 5.2, _a(skin_col.lightened(0.15), A), _a(COL_OUTLINE, A * 0.9))
-		_fill_ellipse(Vector2(-14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
-		_fill_ellipse(Vector2(14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
-	# 陣營小旗（一眼睇到座塔屬於邊營）
-	_draw_flag(Vector2(c.x - 21.0, c.y + 10.0), 17.0, _a(team, A * 0.95), wc_x * 0.02, 6.0)
+		if brick_drawn:
+			_diamond(Vector2(0, -34.0), 4.6, _a(skin_col.lightened(0.15), A), _a(COL_OUTLINE, A * 0.9))
+			_fill_ellipse(Vector2(-12.0, -30.0), 2.0, 2.0, _a(skin_col, 0.75 * A), 10)
+			_fill_ellipse(Vector2(12.0, -30.0), 2.0, 2.0, _a(skin_col, 0.75 * A), 10)
+		else:
+			_diamond(Vector2(0, -36.0), 5.2, _a(skin_col.lightened(0.15), A), _a(COL_OUTLINE, A * 0.9))
+			_fill_ellipse(Vector2(-14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
+			_fill_ellipse(Vector2(14.0, -28.0), 2.2, 2.2, _a(skin_col, 0.75 * A), 10)
+	if not brick_drawn:
+		# 陣營小旗（一眼睇到座塔屬於邊營）；凸粒積木塔已經喺塔後面畫咗
+		_draw_flag(Vector2(c.x - 21.0, c.y + 10.0), 17.0, _a(team, A * 0.95), wc_x * 0.02, 6.0)
 	_pop_xform()
+
+
+## 凸粒積木塔（iter3 推薦方案）：固定 base sprite，再將 turret sprite 圍住頸環樞軸轉向；
+## 開火時沿炮口反方向後坐。冇 sprite 檔就回傳 false，caller 畫返舊有程序版本。
+func _draw_brick_tower(type_key: String, aim: float, fire: float, A: float, ghost: bool) -> bool:
+	var base_tex: Texture2D = _sprite_tex("brick_%s_base.png" % type_key)
+	var turret_tex: Texture2D = _sprite_tex("brick_%s_turret.png" % type_key)
+	if base_tex == null or turret_tex == null:
+		return false
+	var tint := Color(1.0, 1.0, 1.0, A)
+	_canvas.draw_texture_rect(base_tex, BRICK_ART_RECT, false, tint)
+	# 炮塔預設向上；圍頸環左右擺到 ±70°，target 喺後面就 clamp 住。
+	var pivot := Vector2(0.0, float(BRICK_PIVOT_Y.get(type_key, -2.0)))
+	var tilt: float = clampf(wrapf(aim + PI * 0.5, -PI, PI), -BRICK_TURRET_TILT, BRICK_TURRET_TILT)
+	var muzzle: Vector2 = Vector2.from_angle(tilt - PI * 0.5)
+	var idle_bob: float = 0.0
+	if not ghost:
+		# 少量 idle 動效：炮塔微弱呼吸（唔郁 base）
+		idle_bob = sin(_anim * 2.2 + float(type_key.length())) * 0.35
+	var recoil_px: float = (2.4 if type_key == "cannon" else 1.2) * fire + idle_bob
+	var recoil: Vector2 = -muzzle * (recoil_px / 1.5)
+	_push_xform(Transform2D(tilt, Vector2.ONE, 0.0, pivot + recoil) * Transform2D(0.0, Vector2.ONE, 0.0, -pivot))
+	_canvas.draw_texture_rect(turret_tex, BRICK_ART_RECT, false, tint)
+	_pop_xform()
+	return true
 
 
 func _draw_anchored_tex(tex: Texture2D, anchor: Vector2, pos: Vector2, sc: float, tint: Color, alpha: float) -> void:

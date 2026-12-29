@@ -1,0 +1,214 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='1600' height='900' viewBox='0 0 1600 900' font-family='Noto Sans TC, sans-serif' stroke-linejoin='round' stroke-linecap='round'>
+<defs>
+<linearGradient id='a' x2='0' y2='1'><stop offset='0' stop-color='#c6f4e0'/><stop offset='1' stop-color='#7fd3b4'/></linearGradient>
+<linearGradient id='c' x2='0' y2='1'><stop offset='0' stop-color='#ffb3ab'/><stop offset='1' stop-color='#ff7d87'/></linearGradient>
+<linearGradient id='l' x2='0' y2='1'><stop offset='0' stop-color='#dcd0ff'/><stop offset='1' stop-color='#a48cec'/></linearGradient>
+<linearGradient id='s' x2='0' y2='1'><stop offset='0' stop-color='#d6f2ff'/><stop offset='1' stop-color='#86cdf5'/></linearGradient>
+<linearGradient id='b' x2='0' y2='1'><stop offset='0' stop-color='#fff3c8'/><stop offset='1' stop-color='#ffd166'/></linearGradient>
+<linearGradient id='g' x2='0' y2='1'><stop offset='0' stop-color='#d8f8be'/><stop offset='1' stop-color='#8ad86a'/></linearGradient>
+<linearGradient id='w' x2='0' y2='1'><stop offset='0' stop-color='#fbe3bf'/><stop offset='1' stop-color='#e2b47a'/></linearGradient>
+<radialGradient id='r' cx='.4' cy='.35' r='.7'><stop offset='0' stop-color='#fffbe0'/><stop offset='1' stop-color='#ffd24a'/></radialGradient>
+<pattern id='tiles' x='0' y='44' width='144' height='144' patternUnits='userSpaceOnUse'><rect width='144' height='144' fill='#e6c9a6'/><rect x='2' y='2' width='68' height='68' rx='14' fill='#fdf4e4'/><rect x='74' y='2' width='68' height='68' rx='14' fill='#f5e2c4'/><rect x='2' y='74' width='68' height='68' rx='14' fill='#f5e2c4'/><rect x='74' y='74' width='68' height='68' rx='14' fill='#fdf4e4'/></pattern>
+<path id='r' d='M36 440H612V368H900V440H1188V368H1476V440H1612'/>
+<g id='tb'><ellipse cx='36' cy='54' rx='27' ry='9' fill='#b98d68' opacity='.35'/><ellipse cx='36' cy='53' rx='22' ry='7.5' fill='none' stroke='#ff8a94' stroke-width='3.5'/><path d='M11 22V44' stroke='#4a3a52' stroke-width='3'/><path d='M12 23L26 28 12 33Z' fill='#ff6b78' stroke='#4a3a52' stroke-width='2'/></g>
+<symbol id='w-a' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><rect x='8' y='23.5' width='24' height='14' rx='4' fill='url(#a)'/><rect x='17' y='27.5' width='6' height='5.5' rx='2.2' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='11' ry='3' fill='url(#c)'/><rect x='18.6' y='3' width='2.8' height='12' fill='#fff8ea' stroke-width='1.8'/><path d='M20 .5 26.5 7 20 6 13.5 7Z' fill='url(#c)'/><rect x='11' y='10' width='18' height='9.5' rx='4' fill='url(#w)'/></symbol>
+<symbol id='w-c' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><rect x='8' y='23.5' width='24' height='14' rx='4' fill='url(#l)'/><rect x='17' y='28.5' width='6' height='7' rx='3' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='11' ry='3' fill='url(#w)'/><g transform='rotate(-24 21 14.5)'><rect x='19' y='11.6' width='17' height='5.8' rx='2.9' fill='#ff9a4d'/><ellipse cx='36' cy='14.5' rx='2.2' ry='3.4' fill='url(#c)'/></g><rect x='9.5' y='10.5' width='15' height='9.5' rx='4' fill='url(#l)'/><circle cx='13.5' cy='16.5' r='3.4' fill='url(#w)'/><circle cx='13.5' cy='16.5' r='1.2' fill='#fff8ea'/></symbol>
+<symbol id='w-f' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><path d='M10 37.5 12.5 23.5H27.5L30 37.5Z' fill='url(#s)'/><path d='M20 26.5 23 30 20 33.5 17 30Z' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='10.5' ry='3' fill='url(#w)'/><rect x='13' y='15.5' width='14' height='5.5' rx='2.5' fill='url(#w)'/><path d='M28.5 10.5 32.5 15.5 29.5 19 26.5 15Z' fill='url(#s)'/><path d='M20 0 27 10 24 19.5H16L13 10Z' fill='url(#s)'/><path d='M20 5V17M15.5 12 20 8 24.5 12' fill='none' stroke='#fff' stroke-width='1.8' opacity='.8'/></symbol>
+<symbol id='w-w' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><rect x='8' y='23.5' width='24' height='14' rx='4' fill='url(#b)'/><rect x='17.5' y='29' width='5.5' height='7' rx='2.7' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='11' ry='3' fill='url(#l)'/><path d='M8.5 11V2l7 2.6Z' fill='url(#c)'/><rect x='12.5' y='10.5' width='15' height='9.5' rx='4.5' fill='url(#b)'/><circle cx='25' cy='13.5' r='6.8' fill='#fff8ea'/><circle cx='25' cy='13.5' r='4.2' fill='url(#l)'/><circle cx='26' cy='13.5' r='2' fill='#3f3148'/><circle cx='23.6' cy='11.8' r='1.2' fill='#fff'/></symbol>
+<symbol id='w-t' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><path d='M10 37.5 12.5 23.5H27.5L30 37.5Z' fill='url(#l)'/><circle cx='20' cy='30' r='3' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='10.5' ry='3' fill='url(#w)'/><rect x='17' y='14' width='6' height='6' rx='2.5' fill='url(#w)'/><path d='M30 1.5l3.8 4.8-3 2.7 3.3 5' fill='none' stroke='#ffb020' stroke-width='2.6'/><circle cx='20' cy='8.2' r='7' fill='url(#r)'/><circle cx='17.4' cy='5.6' r='2' fill='#fff' opacity='.85'/></symbol>
+<symbol id='w-v' viewBox='0 0 40 44' stroke='#4a3a52' stroke-width='2.4'><rect x='4' y='36' width='32' height='7' rx='3.5' fill='url(#w)'/><rect x='8' y='23.5' width='24' height='14' rx='4' fill='url(#g)'/><circle cx='20' cy='30' r='3' fill='#fff8ea' stroke-width='1.8'/><ellipse cx='20' cy='22.5' rx='11' ry='3' fill='url(#w)'/><rect x='17' y='2.5' width='6' height='6.5' rx='2.6' fill='#fff8ea'/><circle cx='20' cy='12.5' r='7.8' fill='url(#g)'/><circle cx='16.4' cy='17' r='2' fill='#fff' opacity='.7'/><circle cx='23' cy='18' r='1.5' fill='#fff' opacity='.7'/><circle cx='16.2' cy='9.6' r='2.2' fill='#fff' opacity='.55'/></symbol>
+<g id='tw-arrow'><use href='#tb'/><use href='#w-a' x='16' y='8' width='40' height='44'/></g>
+<g id='tw-cannon'><use href='#tb'/><use href='#w-c' x='16' y='8' width='40' height='44'/></g>
+<g id='tw-frost'><use href='#tb'/><use href='#w-f' x='16' y='8' width='40' height='44'/></g>
+<g id='tw-watcher'><use href='#tb'/><use href='#w-w' x='16' y='8' width='40' height='44'/></g>
+<g id='tw-tesla'><use href='#tb'/><use href='#w-t' x='16' y='8' width='40' height='44'/></g>
+<g id='tw-venom'><use href='#tb'/><use href='#w-v' x='16' y='8' width='40' height='44'/></g>
+<symbol id='coin' viewBox='0 0 24 24'><circle cx='12' cy='12' r='11' fill='url(#r)' stroke='#4a3a52' stroke-width='2.4'/><circle cx='12' cy='12' r='7' fill='none' stroke='#fffaf0' stroke-width='2'/></symbol>
+<symbol id='hp' viewBox='0 0 52 10'><rect width='52' height='10' rx='5' fill='#4a3a52'/><rect x='2' y='2' width='44' height='6' rx='3' fill='#7ee787'/></symbol>
+<symbol id='dm' viewBox='0 0 14 14'><path d='M7 0 14 7 7 14 0 7Z' fill='#ffd166' stroke='#4a3a52' stroke-width='2'/></symbol>
+<symbol id='ar-r' viewBox='0 0 20 20'><path d='M4 4 16 10 4 16Z' fill='#ff7d87' stroke='#fffaf0' stroke-width='2.4'/></symbol>
+<symbol id='ar-u' viewBox='0 0 20 20'><path d='M4 16 10 4 16 16Z' fill='#ff7d87' stroke='#fffaf0' stroke-width='2.4'/></symbol>
+<symbol id='ar-d' viewBox='0 0 20 20'><path d='M4 4 10 16 16 4Z' fill='#ff7d87' stroke='#fffaf0' stroke-width='2.4'/></symbol>
+<symbol id='sp' viewBox='0 0 16 16'><path d='M8 0 10 6 16 8 10 10 8 16 6 10 0 8 6 6Z' fill='#fffaf0'/></symbol>
+<symbol id='rock' viewBox='0 0 64 56'><ellipse cx='32' cy='50' rx='27' ry='6' fill='#b98d68' opacity='.4'/><path d='M10 44C5 30 13 15 30 13 47 11 59 24 57 38 56 47 46 51 32 51 20 51 12 50 10 44Z' fill='#cdbbe8' stroke='#4a3a52' stroke-width='3'/></symbol>
+<symbol id='portal' viewBox='0 0 140 140'><ellipse cx='70' cy='112' rx='62' ry='13' fill='#b98d68' opacity='.4'/><rect x='14' y='88' width='112' height='32' rx='15' fill='#ecd3b0' stroke='#4a3a52' stroke-width='3'/><rect x='20' y='42' width='16' height='52' rx='8' fill='#ffe9c9' stroke='#4a3a52' stroke-width='3'/><rect x='104' y='42' width='16' height='52' rx='8' fill='#ffe9c9' stroke='#4a3a52' stroke-width='3'/><ellipse cx='70' cy='66' rx='33' ry='40' fill='#43334e' stroke='#4a3a52' stroke-width='3'/><ellipse cx='70' cy='66' rx='24' ry='30' fill='#6a4c7a'/><ellipse cx='70' cy='66' rx='10' ry='13' fill='#ffe9c4'/></symbol>
+<symbol id='mlane' viewBox='0 0 105 40'><rect width='105' height='40' rx='6' fill='#fdf4e4' stroke='#e0c39c' stroke-width='1.5'/><path d='M8 22H38V13H64V22H96' fill='none' stroke='#ff7d87' stroke-width='3'/><rect x='93' y='17' width='8' height='10' rx='2' fill='#ff6b78'/></symbol>
+<symbol id='tc' viewBox='0 0 55 128'><rect width='55' height='128' rx='10' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.4'/></symbol>
+<symbol id='mc' viewBox='0 0 72 128'><rect width='72' height='128' rx='10' fill='#fffaf0' stroke='#3fbf7f' stroke-width='2.6'/></symbol>
+<symbol id='c-grunt' viewBox='0 0 32 32' stroke='#4a3a52' stroke-width='2'><path d='M13 10C14 5 18 5 19 10' fill='#a6e07a'/><ellipse cx='16' cy='19' rx='11' ry='9.5' fill='#b6e884'/><circle cx='12' cy='18' r='2' fill='#3f3148'/><circle cx='20' cy='18' r='2' fill='#3f3148'/></symbol>
+<symbol id='c-runner' viewBox='0 0 32 32' stroke='#4a3a52' stroke-width='2'><path d='M9 11C7 4 11 3 12 9M23 11C25 4 21 3 20 9' fill='#ffcf9e'/><ellipse cx='16' cy='19' rx='11' ry='9' fill='#ffb066'/><circle cx='12' cy='18' r='2' fill='#3f3148'/><circle cx='20' cy='18' r='2' fill='#3f3148'/></symbol>
+<symbol id='c-moss' viewBox='0 0 32 32' stroke='#4a3a52' stroke-width='2'><ellipse cx='16' cy='20' rx='12' ry='9' fill='#9fe3c8'/><circle cx='10' cy='11' r='4' fill='#8fdcbc'/><circle cx='20' cy='10' r='4.5' fill='#c6f4e0'/><circle cx='12' cy='20' r='2' fill='#3f3148'/><circle cx='20' cy='20' r='2' fill='#3f3148'/></symbol>
+<symbol id='c-shield' viewBox='0 0 32 34' stroke='#4a3a52' stroke-width='2'><ellipse cx='16' cy='17' rx='11' ry='10' fill='#b9c6dc'/><path d='M10 22H22L20 30 16 33 12 30Z' fill='#c9e9fa'/><circle cx='11' cy='15' r='2' fill='#3f3148'/><circle cx='19' cy='15' r='2' fill='#3f3148'/></symbol>
+<symbol id='c-shade' viewBox='0 0 32 34' stroke='#4a3a52' stroke-width='2'><path d='M16 4C25 4 28 12 27 22 26 29 21 31 16 29 11 31 6 29 5 22 4 12 7 4 16 4Z' fill='#8a74c8'/><circle cx='12' cy='16' r='2.4' fill='#ffe08a'/><circle cx='20' cy='16' r='2.4' fill='#ffe08a'/></symbol>
+<symbol id='c-bat' viewBox='0 0 48 44' stroke='#4a3a52' stroke-width='2'><path d='M20 18C12 8 4 10 2 18 6 18 8 22 6 27 12 27 18 24 22 22Z' fill='#b6a0f0'/><path d='M28 18C36 8 44 10 46 18 42 18 40 22 42 27 36 27 30 24 26 22Z' fill='#b6a0f0'/><ellipse cx='24' cy='22' rx='9' ry='8' fill='#efe6ff'/><circle cx='21' cy='22' r='1.8' fill='#3f3148'/><circle cx='27' cy='22' r='1.8' fill='#3f3148'/></symbol>
+<symbol id='c-monk' viewBox='0 0 52 52' stroke='#4a3a52' stroke-width='2.2'><path d='M26 7C37 7 43 18 43 32 43 41 37 46 26 46 15 46 9 41 9 32 9 18 15 7 26 7Z' fill='#ffb6c4'/><circle cx='20' cy='30' r='2.4' fill='#3f3148'/><circle cx='32' cy='30' r='2.4' fill='#3f3148'/><path d='M42 18V45' stroke='#4a3a52' stroke-width='2.6'/><circle cx='42' cy='14' r='5' fill='#ffd166'/></symbol>
+<symbol id='c-ram' viewBox='0 0 64 52' stroke='#4a3a52' stroke-width='2.2'><rect x='10' y='22' width='44' height='20' rx='9' fill='#ffd98a'/><rect x='15' y='13' width='23' height='13' rx='6' fill='#ffe9b0'/><circle cx='22' cy='20' r='2' fill='#3f3148'/><circle cx='18' cy='44' r='6' fill='#ff8a94'/><circle cx='45' cy='44' r='6' fill='#ff8a94'/></symbol>
+</defs>
+<rect x='0' y='44' width='1600' height='720' fill='url(#tiles)'/>
+<rect x='0' y='44' width='1600' height='720' fill='#fff4d8' opacity='.18'/>
+<path d='M1240 44 1600 44 1600 120 1320 44Z' fill='#fffbe8' opacity='.35'/>
+<path d='M0 720 420 764 0 764Z' fill='#8a6a9a' opacity='.08'/>
+<use href='#rock' x='90' y='130' width='72' height='63'/>
+<use href='#rock' x='760' y='600' width='62' height='54'/>
+<use href='#rock' x='1420' y='630' width='58' height='51'/>
+<use href='#rock' x='470' y='612' width='52' height='46'/>
+<use href='#r' fill='none' stroke='#b98d68' stroke-width='26' opacity='.4' transform='translate(0 5)'/>
+<use href='#r' fill='none' stroke='#cfa57e' stroke-width='24'/>
+<use href='#r' fill='none' stroke='#f6e2c6' stroke-width='14'/>
+<use href='#r' fill='none' stroke='#ff7d87' stroke-width='6'/>
+<use href='#ar-r' x='130' y='430' width='20' height='20'/>
+<use href='#ar-r' x='280' y='430' width='20' height='20'/>
+<use href='#ar-r' x='430' y='430' width='20' height='20'/>
+<use href='#ar-r' x='570' y='430' width='20' height='20'/>
+<use href='#ar-u' x='602' y='388' width='20' height='20'/>
+<use href='#ar-r' x='680' y='358' width='20' height='20'/>
+<use href='#ar-r' x='780' y='358' width='20' height='20'/>
+<use href='#ar-r' x='860' y='358' width='20' height='20'/>
+<use href='#ar-d' x='890' y='396' width='20' height='20'/>
+<use href='#ar-r' x='940' y='430' width='20' height='20'/>
+<use href='#ar-r' x='1040' y='430' width='20' height='20'/>
+<use href='#ar-r' x='1140' y='430' width='20' height='20'/>
+<use href='#ar-u' x='1178' y='388' width='20' height='20'/>
+<use href='#ar-r' x='1220' y='358' width='20' height='20'/>
+<use href='#ar-r' x='1320' y='358' width='20' height='20'/>
+<use href='#ar-d' x='1466' y='396' width='20' height='20'/>
+<use href='#ar-r' x='1420' y='430' width='20' height='20'/>
+<use href='#ar-r' x='1508' y='430' width='20' height='20'/>
+<use href='#ar-r' x='1568' y='430' width='20' height='20'/>
+<circle cx='220' cy='440' r='9' fill='#fffaf0' stroke='#ff7d87' stroke-width='3'/>
+<circle cx='716' cy='368' r='9' fill='#fffaf0' stroke='#ff7d87' stroke-width='3'/>
+<circle cx='1352' cy='368' r='9' fill='#fffaf0' stroke='#ff7d87' stroke-width='3'/>
+<use href='#portal' x='-5' y='368' width='140' height='140'/>
+<circle cx='250' cy='453' r='24' fill='#bfe6ff' opacity='.35' stroke='#7db9e0' stroke-width='2.5'/>
+<ellipse cx='558' cy='452' rx='20' ry='12' fill='none' stroke='#7db9e0' stroke-width='2.5' stroke-dasharray='5 4'/>
+<ellipse cx='816' cy='452' rx='20' ry='12' fill='none' stroke='#7db9e0' stroke-width='2.5' stroke-dasharray='5 4'/>
+<circle cx='972' cy='456' r='26' fill='#bfe6ff' opacity='.3' stroke='#7db9e0' stroke-width='2.5'/>
+<circle cx='1222' cy='458' r='28' fill='#bfe6ff' opacity='.3' stroke='#7db9e0' stroke-width='2.5'/>
+<use href='#c-grunt' x='84' y='420' width='34' height='34'/>
+<use href='#c-grunt' x='102' y='430' width='34' height='34'/>
+<use href='#c-grunt' x='120' y='434' width='34' height='34'/>
+<use href='#c-grunt' x='140' y='428' width='34' height='34'/>
+<use href='#hp' x='62' y='404' width='52' height='10'/>
+<use href='#c-grunt' x='228' y='416' width='44' height='44'/>
+<use href='#hp' x='224' y='396' width='52' height='10'/>
+<use href='#c-bat' x='534' y='388' width='48' height='44'/>
+<use href='#hp' x='532' y='372' width='52' height='10'/>
+<use href='#c-bat' x='792' y='388' width='48' height='44'/>
+<use href='#hp' x='790' y='372' width='52' height='10'/>
+<use href='#c-monk' x='946' y='414' width='52' height='52'/>
+<use href='#hp' x='946' y='378' width='52' height='10'/>
+<use href='#c-ram' x='1190' y='416' width='64' height='52'/>
+<use href='#hp' x='1194' y='378' width='52' height='10'/>
+<use href='#tw-arrow' x='360' y='44'/><use href='#tw-arrow' x='360' y='116'/><use href='#tw-cannon' x='360' y='188'/><use href='#tw-cannon' x='360' y='260'/><use href='#tw-frost' x='360' y='332'/>
+<use href='#tw-frost' x='648' y='404'/><use href='#tw-watcher' x='648' y='476'/><use href='#tw-watcher' x='648' y='548'/><use href='#tw-tesla' x='648' y='620'/><use href='#tw-tesla' x='648' y='692'/>
+<use href='#tw-arrow' x='936' y='44'/><use href='#tw-cannon' x='936' y='116'/><use href='#tw-cannon' x='936' y='188'/><use href='#tw-frost' x='936' y='260'/><use href='#tw-frost' x='936' y='332'/>
+<use href='#tw-watcher' x='1224' y='404'/><use href='#tw-tesla' x='1224' y='476'/><use href='#tw-tesla' x='1224' y='548'/><use href='#tw-venom' x='1224' y='620'/><use href='#tw-venom' x='1224' y='692'/>
+<use href='#tw-arrow' x='1512' y='44'/><use href='#tw-arrow' x='1512' y='116'/><use href='#tw-cannon' x='1512' y='188'/><use href='#tw-frost' x='1512' y='260'/><use href='#tw-watcher' x='1512' y='332'/>
+<use href='#hp' x='659' y='386' width='50' height='10'/>
+<use href='#hp' x='1235' y='458' width='50' height='10'/>
+<use href='#hp' x='1235' y='602' width='50' height='10'/>
+<use href='#dm' x='389' y='100' width='14' height='14'/>
+<use href='#dm' x='677' y='460' width='14' height='14'/>
+<use href='#dm' x='965' y='244' width='14' height='14'/>
+<use href='#dm' x='1253' y='604' width='14' height='14'/>
+<use href='#dm' x='1541' y='316' width='14' height='14'/>
+<use href='#sp' x='546' y='372' width='16' height='16'/>
+<use href='#sp' x='976' y='394' width='16' height='16'/>
+<use href='#sp' x='1226' y='400' width='16' height='16'/>
+<use href='#sp' x='712' y='436' width='16' height='16'/>
+<use href='#sp' x='1136' y='448' width='16' height='16'/>
+<rect x='672' y='691' width='296' height='38' rx='19' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.4'/>
+<use href='#sp' x='686' y='702' width='16' height='16'/>
+<text x='824' y='713' font-size='15' font-weight='700' fill='#4a3a52' text-anchor='middle'>50 秒到！派怪已解鎖（撳 1–6）</text>
+<rect width='1600' height='44' fill='#fff5e2'/>
+<rect y='41' width='1600' height='4' fill='#4a3a52'/>
+<rect x='6' y='5' width='126' height='34' rx='17' fill='#ffd6da' stroke='#4a3a52' stroke-width='2.6'/>
+<circle cx='24' cy='22' r='12' fill='#b23a4a' stroke='#4a3a52' stroke-width='2'/>
+<text x='24' y='27' font-size='14' font-weight='700' fill='#fffaf0' text-anchor='middle'>紅</text>
+<text x='42' y='20' font-size='13' font-weight='700' fill='#4a3a52'>紅（你）</text>
+<text x='42' y='35' font-size='11' fill='#6a5670'>HP 100・資187</text>
+<rect x='138' y='5' width='116' height='34' rx='17' fill='#c9e9fa' stroke='#4a3a52' stroke-width='2.2'/>
+<circle cx='156' cy='22' r='12' fill='#1f6a9c' stroke='#4a3a52' stroke-width='2'/>
+<text x='156' y='27' font-size='14' font-weight='700' fill='#fffaf0' text-anchor='middle'>藍</text>
+<text x='174' y='20' font-size='13' font-weight='700' fill='#4a3a52'>藍</text>
+<text x='174' y='35' font-size='11' fill='#6a5670'>普通・HP 100</text>
+<rect x='270' y='5' width='116' height='34' rx='17' fill='#c8f0d6' stroke='#4a3a52' stroke-width='2.2'/>
+<circle cx='288' cy='22' r='12' fill='#237a52' stroke='#4a3a52' stroke-width='2'/>
+<text x='288' y='27' font-size='14' font-weight='700' fill='#fffaf0' text-anchor='middle'>綠</text>
+<text x='306' y='20' font-size='13' font-weight='700' fill='#4a3a52'>綠</text>
+<text x='306' y='35' font-size='11' fill='#6a5670'>困難・HP 100</text>
+<rect x='402' y='5' width='116' height='34' rx='17' fill='#ffe1bd' stroke='#4a3a52' stroke-width='2.2'/>
+<circle cx='420' cy='22' r='12' fill='#b0651f' stroke='#4a3a52' stroke-width='2'/>
+<text x='420' y='27' font-size='14' font-weight='700' fill='#fffaf0' text-anchor='middle'>橙</text>
+<text x='438' y='20' font-size='13' font-weight='700' fill='#4a3a52'>橙</text>
+<text x='438' y='35' font-size='11' fill='#6a5670'>簡單・HP 100</text>
+<rect x='541' y='8' width='3' height='28' fill='#e0c39c'/>
+<use href='#coin' x='545' y='11' width='22' height='22'/>
+<text x='572' y='28' font-size='17' font-weight='700' fill='#4a3a52'>資 187</text>
+<text x='646' y='28' font-size='13' font-weight='700' fill='#2f9e6a'>收入 +70／20s</text>
+<text x='752' y='17' font-size='12' fill='#6a5670'>下次收入 9.0s</text>
+<rect x='752' y='22' width='148' height='7' rx='3.5' fill='#f0dcc0'/>
+<rect x='752' y='22' width='66' height='7' rx='3.5' fill='#ffd166'/>
+<text x='916' y='28' font-size='14' font-weight='700' fill='#e0525f'>生命 100／100</text>
+<text x='1438' y='30' font-size='20' font-weight='700' fill='#4a3a52' text-anchor='end'>剩餘 14:09</text>
+<text x='1592' y='28' font-size='13' fill='#6a5670' text-anchor='end'>用時 00:50</text>
+<rect x='1442' y='48' width='148' height='30' rx='15' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.2'/>
+<text x='1452' y='63' font-size='13' font-weight='700' fill='#4a3a52'>第3波 19.0s</text>
+<rect x='1452' y='67' width='128' height='6' rx='3' fill='#f0dcc0'/>
+<rect x='1452' y='67' width='78' height='6' rx='3' fill='#ff7d87'/>
+<rect y='764' width='1600' height='136' fill='#fff5e2'/>
+<rect y='764' width='1600' height='4' fill='#4a3a52'/>
+<rect y='768' width='1600' height='6' fill='#4a3a52' opacity='.08'/>
+<rect x='8' y='770' width='314' height='124' rx='12' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.2'/>
+<text x='20' y='792' font-size='13' font-weight='700' fill='#6a5670'>戰報</text>
+<text x='20' y='813' font-size='12' fill='#4a3a52'>你派咗 <tspan fill='#8f6ae0' font-weight='700'>幽影×4（60 資）</tspan>去打<tspan fill='#1f6a9c' font-weight='700'>藍營</tspan></text>
+<text x='20' y='830' font-size='12' fill='#4a3a52'>你派咗 <tspan fill='#8f6ae0' font-weight='700'>破城×3（84 資）</tspan>去打<tspan fill='#1f6a9c' font-weight='700'>藍營</tspan></text>
+<text x='20' y='847' font-size='12' fill='#4a3a52'>你派咗 <tspan fill='#8f6ae0' font-weight='700'>破城×3（84 資）</tspan>去打<tspan fill='#237a52' font-weight='700'>綠營</tspan></text>
+<text x='20' y='864' font-size='12' fill='#4a3a52'><tspan fill='#b0651f' font-weight='700'>橙</tspan>派咗 石像鬼×2 打你！</text>
+<text x='20' y='881' font-size='12' fill='#4a3a52'><tspan fill='#237a52' font-weight='700'>綠</tspan>派咗 僧侶×3 打你！</text>
+<text x='20' y='896' font-size='12' fill='#4a3a52'><tspan fill='#1f6a9c' font-weight='700'>藍</tspan>派咗 蟲群×12 打你！</text>
+<rect x='328' y='770' width='250' height='124' rx='12' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.2'/>
+<text x='340' y='790' font-size='13' font-weight='700' fill='#6a5670'>戰場（撳切換／跳位）</text>
+<rect x='338' y='796' width='230' height='90' rx='8' fill='#f6e7cf' stroke='#e0c39c' stroke-width='1.5'/>
+<use href='#mlane' x='343' y='800' width='105' height='40'/>
+<use href='#mlane' x='457' y='800' width='105' height='40'/>
+<use href='#mlane' x='343' y='843' width='105' height='40'/>
+<use href='#mlane' x='457' y='843' width='105' height='40'/>
+<rect x='343' y='800' width='105' height='40' rx='6' fill='none' stroke='#ff7d87' stroke-width='3'/>
+<rect x='584' y='770' width='200' height='124' rx='12' fill='#fffaf0' stroke='#4a3a52' stroke-width='2.2'/>
+<text x='596' y='790' font-size='13' font-weight='700' fill='#6a5670'>資訊</text>
+<text x='596' y='816' font-size='12' fill='#6a5670'>揀卡牌或塔睇資料</text>
+<rect x='596' y='856' width='52' height='26' rx='13' fill='#fff5e2' stroke='#4a3a52' stroke-width='2'/>
+<text x='622' y='874' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>說明</text>
+<rect x='654' y='856' width='52' height='26' rx='13' fill='#fff5e2' stroke='#4a3a52' stroke-width='2'/>
+<text x='680' y='874' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>靜音</text>
+<rect x='712' y='856' width='52' height='26' rx='13' fill='#fff5e2' stroke='#4a3a52' stroke-width='2'/>
+<text x='738' y='874' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>重開</text>
+<use href='#tc' x='788' y='766' width='55' height='128'/><use href='#tc' x='847' y='766' width='55' height='128'/><use href='#tc' x='906' y='766' width='55' height='128'/><use href='#tc' x='965' y='766' width='55' height='128'/><use href='#tc' x='1024' y='766' width='55' height='128'/><use href='#tc' x='1083' y='766' width='55' height='128'/>
+<rect x='791' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='801' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>Q</text>
+<rect x='817' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='828' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-a' x='795' y='790' width='40' height='44'/><text x='815' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>箭塔</text><text x='815' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='815' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>40 資</text>
+<rect x='850' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='860' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>W</text>
+<rect x='876' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='887' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-c' x='854' y='790' width='40' height='44'/><text x='874' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>砲塔</text><text x='874' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='874' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>75 資</text>
+<rect x='909' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='919' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>E</text>
+<rect x='935' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='946' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-f' x='913' y='790' width='40' height='44'/><text x='933' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>冰塔</text><text x='933' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='933' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>55 資</text>
+<rect x='968' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='978' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>R</text>
+<rect x='994' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='1005' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-w' x='972' y='790' width='40' height='44'/><text x='992' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>哨塔</text><text x='992' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='992' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>50 資</text>
+<rect x='1027' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='1037' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>T</text>
+<rect x='1053' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='1064' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-t' x='1031' y='790' width='40' height='44'/><text x='1051' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>電塔</text><text x='1051' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='1051' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>85 資</text>
+<rect x='1086' y='769' width='20' height='20' rx='5' fill='#ff8a94'/><text x='1096' y='784' font-size='13' font-weight='700' fill='#fffaf0' text-anchor='middle'>Y</text>
+<rect x='1112' y='769' width='22' height='20' rx='5' fill='#ffe1bd'/><text x='1123' y='784' font-size='12' font-weight='700' fill='#6a5670' text-anchor='middle'>地</text>
+<use href='#w-v' x='1090' y='790' width='40' height='44'/><text x='1110' y='848' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>毒塔</text><text x='1110' y='862' font-size='10' fill='#c9a84a' text-anchor='middle'>★★</text><text x='1110' y='880' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>60 資</text>
+<use href='#mc' x='1146' y='766' width='72' height='128'/><use href='#mc' x='1221' y='766' width='72' height='128'/><use href='#mc' x='1296' y='766' width='72' height='128'/><use href='#mc' x='1371' y='766' width='72' height='128'/><use href='#mc' x='1446' y='766' width='72' height='128'/><use href='#mc' x='1521' y='766' width='72' height='128'/>
+<rect x='1149' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1158' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>1</text><rect x='1172' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1193' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×10</text><text x='1182' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>小兵</text><use href='#c-grunt' x='1164' y='808' width='36' height='36'/><text x='1182' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>50 資</text><text x='1182' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +4</text><rect x='1192' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1203 885v11M1197.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1151' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect x='1224' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1233' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>2</text><rect x='1247' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1268' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×6</text><text x='1257' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>疾行</text><use href='#c-runner' x='1239' y='808' width='36' height='36'/><text x='1257' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>48 資</text><text x='1257' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +4</text><rect x='1267' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1278 885v11M1272.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1226' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect x='1299' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1308' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>3</text><rect x='1322' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1343' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×5</text><text x='1332' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>苔蘚怪</text><use href='#c-moss' x='1314' y='808' width='36' height='36'/><text x='1332' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>45 資</text><text x='1332' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +4</text><rect x='1342' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1353 885v11M1347.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1301' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect x='1374' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1383' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>4</text><rect x='1397' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1418' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×4</text><text x='1407' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>盾衛</text><use href='#c-shield' x='1389' y='806' width='36' height='38'/><text x='1407' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>56 資</text><text x='1407' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +5</text><rect x='1417' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1428 885v11M1422.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1376' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect x='1449' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1458' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>5</text><rect x='1472' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1493' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×4</text><text x='1482' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>幽影</text><use href='#c-shade' x='1464' y='806' width='36' height='38'/><text x='1482' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>60 資</text><text x='1482' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +5</text><rect x='1492' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1503 885v11M1497.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1451' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect x='1524' y='769' width='18' height='18' rx='5' fill='#fff5e2' stroke='#4a3a52' stroke-width='1.8'/><text x='1533' y='783' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>6</text><rect x='1547' y='769' width='42' height='18' rx='9' fill='#e8f7ee'/><text x='1568' y='782' font-size='11' font-weight='700' fill='#2f9e6a' text-anchor='middle'>×3</text><text x='1557' y='803' font-size='12' font-weight='700' fill='#4a3a52' text-anchor='middle'>破城</text><use href='#c-ram' x='1539' y='808' width='50' height='41'/><text x='1557' y='858' font-size='12' font-weight='700' fill='#2f9e6a' text-anchor='middle'>84 資</text><text x='1557' y='872' font-size='10' fill='#6a5670' text-anchor='middle'>收入 +7</text><rect x='1567' y='880' width='22' height='21' rx='6' fill='#7ee787' stroke='#4a3a52' stroke-width='1.8'/><path d='M1578 885v11M1572.5 890.5h11' stroke='#1c6b3a' stroke-width='2.4'/><text x='1526' y='895' font-size='9' fill='#6a5670'>Lv1</text>
+<rect width='1600' height='900' fill='none' stroke='#4a3a52' stroke-width='6'/>
+</svg>
