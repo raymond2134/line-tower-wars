@@ -32,6 +32,12 @@ func _initialize() -> void:
 	_test_leaderboard()
 	_test_missions()
 	_test_cosmetics_and_shop()
+	_test_talent_xp_curve()
+	_test_talent_nodes_and_mods()
+	_test_talent_sanitize_normalize()
+	_test_talent_xp_sources()
+	_test_talent_migration_v5()
+	_test_talent_api_and_builds()
 	for f in _files:
 		for candidate in [f, f + ".tmp", f + ".bak"]:
 			if FileAccess.file_exists(candidate):
@@ -231,9 +237,9 @@ func _test_save_load_roundtrip() -> void:
 	m.save_profile()
 	_check(FileAccess.file_exists(p), "profile file written")
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
-	_check(int(parsed.get("version", 0)) == 4, "saved version 4")
+	_check(int(parsed.get("version", 0)) == 5, "saved version 5")
 	_check(int(parsed["inventory"].get("version", 0)) == 4, "saved inventory version 4")
-	_check(parsed.has("inventory") and parsed.has("deck") and parsed.has("presets"), "saved keys")
+	_check(parsed.has("inventory") and parsed.has("deck") and parsed.has("presets") and parsed.has("talent"), "saved keys")
 	var m2 := GameMeta.new(p)
 	_check(m2.is_unlocked("arrow") and m2.get_stars("arrow") == 2 and m2.get_shards("arrow") == 4, "roundtrip arrow 2★/4")
 	_check(m2.get_stars("grunt") == 3, "roundtrip grunt 3★")
@@ -311,7 +317,7 @@ func _test_corrupted_and_bad_files() -> void:
 	m.save_profile()
 	var parsed: Dictionary = JSON.parse_string(_read_text(p))
 	_check(not parsed.has("extra"), "unknown keys dropped on save")
-	_check(int(parsed.get("version", 0)) == 4, "resaved version 4")
+	_check(int(parsed.get("version", 0)) == 5, "resaved version 5")
 	# 寫入唔到（目錄路徑）唔會 crash
 	var m2 := GameMeta.new("user://test_meta_dir_that_is_a_dir/profile.json")
 	m2.save_profile()
@@ -765,12 +771,16 @@ func _test_monster_tiers_and_migration() -> void:
 	# 寫返檔案係 version 4、全部卡齊
 	mm.save_profile()
 	var saved: Dictionary = JSON.parse_string(_read_text(p))
-	_check(int(saved.get("version", 0)) == 4, "migrated save writes version 4")
+	_check(int(saved.get("version", 0)) == 5, "migrated save writes version 5")
 	_check(int(saved["inventory"].get("version", 0)) == 4, "migrated inventory version 4")
 	_check(saved["inventory"]["cards"].size() == 32, "migrated save has 32 cards")
 	_check(int(saved["inventory"]["cards"]["grunt"]["stars"]) == 3 and int(saved["inventory"]["cards"]["grunt"]["shards"]) == 7 and saved["inventory"]["cards"]["grunt"]["unlocked"] == true, "migrated save keeps grunt")
 	_check(int(saved["inventory"]["cards"]["titan"]["stars"]) == 1 and saved["inventory"]["cards"]["titan"]["unlocked"] == true, "migrated save adds titan 1★ unlocked")
 	_check(int(saved["inventory"]["universal_shards"]["monster"]["gold"]) == 3 and int(saved["inventory"]["universal_shards"]["tower"]["gold"]) == 0, "migrated save keeps monster gold universal 3")
+	_check(mm.migrated_from_legacy == true, "migrate v1: migrated_from_legacy true")
+	_check(int(mm.talent.get("xp", -1)) == 0 and mm.talent_points_total() == 1 and mm.talent_points_used() == 0 and mm.talent_available() == 1, "migrate v1: talent starts Lv1 / 1 point / xp 0")
+	_check(mm.talent.get("spent", {}) == _empty_spent(), "migrate v1: spent all zero")
+	_check(saved.get("talent", null) is Dictionary and int(saved["talent"].get("xp", -1)) == 0, "migrate v1: saved talent.xp 0")
 	# 再次載入冇變
 	var mm2 := GameMeta.new(p)
 	_check(mm2.get_stars("grunt") == 3 and mm2.get_shards("grunt") == 7 and mm2.get_stars("titan") == 1, "migrated profile reloads")
@@ -1386,3 +1396,677 @@ func _test_cosmetics_and_shop() -> void:
 	_check(all_gem, "allmax chest: every reveal is 5 gems")
 	_check(ma.gems == 115 and ma.silver == 20 and ma.chests() == 0, "allmax chest: +15 gems / +20 silver / chest -1 (got %d/%d)" % [ma.gems, ma.silver])
 	_check(int(ma.stats["chests_opened"]) == 1 and int(ma.mission_state("daily", "d_chest")["progress"]) == 1, "allmax chest: stats + daily mission progress")
+
+
+# ---------------------------------------------------------------------------
+# 局外天賦（docs/design/talent/design-pack.md v2）
+# ---------------------------------------------------------------------------
+func _approx(a: float, b: float, eps: float = 1e-6) -> bool:
+	return absf(a - b) <= eps
+
+
+func _empty_spent() -> Dictionary:
+	return {
+		"tower": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+		"monster": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+		"gold": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+	}
+
+
+func _spent_tree(tree: String, small: Array, strong: Array, core: String = "", mastery: int = 0) -> Dictionary:
+	var s: Dictionary = _empty_spent()
+	s[tree] = {"small": small.duplicate(), "strong": strong.duplicate(), "core": core, "mastery": mastery}
+	return s
+
+
+## 該版小＋強全滿（塔／怪 [3,2]＋[2,3]；金 [4,1]＋[3,2]）。
+func _spent_route(tree: String, core: String = "", mastery: int = 0) -> Dictionary:
+	if tree == "gold":
+		return _spent_tree("gold", [4, 1], [3, 2], core, mastery)
+	return _spent_tree(tree, [3, 2], [2, 3], core, mastery)
+
+
+func _talent_meta(tag: String, xp: int = 0, spent = null, date = null) -> GameMeta:
+	var m := GameMeta.new(_temp_path(tag))
+	if date != null:
+		m.clock_override = date
+		m.ranked["season"] = m.current_season_id()
+		m.ranked["ranked_day"] = ""
+		m.ranked["placement_left"] = 0
+	m.refresh_season()
+	m.refresh_missions()
+	m.talent = {"xp": xp, "spent": _empty_spent() if spent == null else spent}
+	m.milestones["claimed"] = int(GameData.MILESTONE_THRESHOLDS[GameData.MILESTONE_THRESHOLDS.size() - 1])
+	m.save_profile()
+	return m
+
+
+func _buy_n(m: GameMeta, id: String, n: int) -> bool:
+	for _i in range(n):
+		if not _ok(m.talent_buy(id)):
+			return false
+	return true
+
+
+func _identity_mods_expect() -> Dictionary:
+	return {
+		"tower_hp_mult": 1.0, "tower_damage_mult": 1.0, "tower_interval_mult": 1.0,
+		"tower_build_mult": 1.0, "tower_upgrade_mult": 1.0,
+		"monster_hp_mult": 1.0, "monster_speed_mult": 1.0, "monster_armor_bonus": 0.0,
+		"monster_upgrade_mult": 1.0,
+		"base_wave_count": 10, "base_wave_hp_mult": 1.0, "base_wave_leak_bonus": 0,
+		"start_gold_bonus": 0, "income_bonus": 0, "bounty_mult": 1.0,
+		"vault_bonus": 0, "vault_cost_mult": 1.0,
+		"core": {"tower": "", "monster": "", "gold": ""},
+	}
+
+
+func _route_base(tree: String) -> Dictionary:
+	var e: Dictionary = _identity_mods_expect()
+	if tree == "tower":
+		e["tower_hp_mult"] = 1.21
+		e["tower_damage_mult"] = 1.16
+	elif tree == "monster":
+		e["monster_hp_mult"] = 1.21
+		e["monster_speed_mult"] = 1.16
+	else:
+		e["start_gold_bonus"] = 30
+		e["income_bonus"] = 5
+	return e
+
+
+func _expect(base: Dictionary, tree: String, core_id: String, overrides: Dictionary) -> Dictionary:
+	var e: Dictionary = base.duplicate(true)
+	e["core"][tree] = core_id
+	for k in overrides:
+		e[k] = overrides[k]
+	return e
+
+
+func _check_mods(mods: Dictionary, expect: Dictionary, label: String) -> void:
+	for k in expect:
+		var want = expect[k]
+		var got = mods.get(k)
+		if want is Dictionary:
+			_check(got == want, "mods %s: %s (got %s)" % [label, str(k), str(got)])
+		elif want is int:
+			_check(got is int and int(got) == int(want), "mods %s: %s == %d (got %s)" % [label, str(k), int(want), str(got)])
+		elif want is float:
+			_check((got is float or got is int) and _approx(float(got), float(want)), "mods %s: %s == %.6f (got %s)" % [label, str(k), float(want), str(got)])
+		else:
+			_check(got == want, "mods %s: %s == %s (got %s)" % [label, str(k), str(want), str(got)])
+
+
+func _test_talent_xp_curve() -> void:
+	_check(GameData.TALENT_LEVEL_CAP == 30 and GameData.XP_TOTAL_CAP == 4680, "xp curve: cap 30 / total 4680")
+	var need_table: Array = [25, 30, 36, 42, 49, 56, 64, 72, 81, 90, 100, 110, 121, 132, 144, 156, 169, 182, 196, 210, 225, 240, 256, 272, 289, 306, 324, 342, 361, 0]
+	var sum_need: int = 0
+	for lv in range(1, 31):
+		_check(GameData.xp_need(lv) == int(need_table[lv - 1]), "xp curve: xp_need(%d) == %d (got %d)" % [lv, int(need_table[lv - 1]), GameData.xp_need(lv)])
+		if lv < 30:
+			sum_need += GameData.xp_need(lv)
+	_check(sum_need == 4680 and GameData.XP_TOTAL_CAP == sum_need, "xp curve: sum xp_need 1..29 == 4680 (got %d)" % sum_need)
+	_check(GameData.xp_need(0) == 0 and GameData.xp_need(-3) == 0 and GameData.xp_need(31) == 0 and GameData.xp_need(99) == 0, "xp curve: xp_need out of range -> 0")
+	var for_level: Dictionary = {0: 0, 1: 0, 2: 25, 5: 133, 10: 455, 15: 1008, 20: 1855, 25: 3058, 29: 4319, 30: 4680, 31: 4680, 99: 4680, -2: 0}
+	for lv in for_level:
+		_check(GameData.xp_for_level(int(lv)) == int(for_level[lv]), "xp curve: xp_for_level(%d) == %d (got %d)" % [int(lv), int(for_level[lv]), GameData.xp_for_level(int(lv))])
+	var acc: int = 0
+	for lv in range(1, 31):
+		_check(GameData.xp_for_level(lv) == acc, "xp curve: cumulative xp_for_level(%d) == %d (got %d)" % [lv, acc, GameData.xp_for_level(lv)])
+		acc += GameData.xp_need(lv)
+	var lvl_cases: Array = [[-10, 1], [0, 1], [24, 1], [25, 2], [54, 2], [55, 3], [132, 4], [133, 5], [454, 9], [455, 10], [1007, 14], [1008, 15], [1854, 19], [1855, 20], [3057, 24], [3058, 25], [4679, 29], [4680, 30], [4681, 30], [999999, 30]]
+	for lc in lvl_cases:
+		_check(GameData.level_from_xp(int(lc[0])) == int(lc[1]), "xp curve: level_from_xp(%d) == %d (got %d)" % [int(lc[0]), int(lc[1]), GameData.level_from_xp(int(lc[0]))])
+	for lv in range(2, 31):
+		var th: int = GameData.xp_for_level(lv)
+		_check(GameData.level_from_xp(th - 1) == lv - 1 and GameData.level_from_xp(th) == lv, "xp curve: boundary Lv%d at %d" % [lv, th])
+	# GameMeta wrappers 一致
+	var m := GameMeta.new(_temp_path("xp_curve_meta"))
+	for lv in [0, 1, 2, 10, 19, 30, 31]:
+		_check(m.xp_need(int(lv)) == GameData.xp_need(int(lv)) and m.xp_for_level(int(lv)) == GameData.xp_for_level(int(lv)), "xp curve: meta wrapper level %d" % int(lv))
+	_check(m.level_from_xp(455) == 10 and m.level_from_xp(-5) == 1, "xp curve: meta level_from_xp")
+
+
+func _test_talent_nodes_and_mods() -> void:
+	_check(GameData.TALENT_TREES == ["tower", "monster", "gold"], "talent: TALENT_TREES order")
+	_check(GameData.TALENT_TREE_NAMES == {"tower": "塔類", "monster": "怪類", "gold": "金幣"}, "talent: tree names")
+	_check(GameData.TALENT_TREE_SHORT == {"tower": "塔", "monster": "怪", "gold": "金"}, "talent: tree short names")
+	_check(GameData.TALENT_TREE_ACCENT["tower"].is_equal_approx(Color("#86cdf5")) and GameData.TALENT_TREE_ACCENT["monster"].is_equal_approx(Color("#ff9f43")) and GameData.TALENT_TREE_ACCENT["gold"].is_equal_approx(Color("#ffd166")), "talent: tree accent colours")
+	_check(GameData.TALENT_CORE_COST == 10 and GameData.TALENT_MASTERY_MAX_RANK == 10, "talent: core cost 10 / mastery max 10")
+	_check(GameData.TALENT_TIER_POINTS == {"small": 5, "strong": 5}, "talent: tier points small 5 / strong 5")
+	var expected: Dictionary = {
+		"tower": {
+			"small": [["t_s_hp", "堅壁", 3], ["t_s_dmg", "鋒刃", 2]],
+			"strong": [["t_k_hp", "鐵壁", 2, 0, "堅壁"], ["t_k_dmg", "重刃", 3, 1, "鋒刃"]],
+			"cores": [["break", "破陣"], ["swift", "疾風"], ["artisan", "巧築"]],
+			"mastery": ["t_mastery", "核心精研"],
+		},
+		"monster": {
+			"small": [["m_s_hp", "強軀", 3], ["m_s_spd", "快足", 2]],
+			"strong": [["m_k_hp", "厚骨", 2, 0, "強軀"], ["m_k_spd", "迅足", 3, 1, "快足"]],
+			"cores": [["beast", "獸王"], ["warlord", "督軍"], ["tide", "潮湧"]],
+			"mastery": ["m_mastery", "核心精研"],
+		},
+		"gold": {
+			"small": [["g_s_start", "起步", 4], ["g_s_income", "精算", 1]],
+			"strong": [["g_k_start", "厚蓄", 3, 0, "起步"], ["g_k_income", "善算", 2, 1, "精算"]],
+			"cores": [["tax", "稅收"], ["bounty", "賞金"], ["vault", "金庫"]],
+			"mastery": ["g_mastery", "核心精研"],
+		},
+	}
+	var node_count: int = 0
+	for tree in GameData.TALENT_TREES:
+		var nodes: Dictionary = GameData.TALENT_NODES[tree]
+		var exp: Dictionary = expected[tree]
+		_check(nodes["small"].size() == 2 and nodes["strong"].size() == 2 and nodes["cores"].size() == 3, "talent %s: 2 small + 2 strong + 3 cores" % tree)
+		var small_sum: int = 0
+		for i in range(2):
+			var n: Dictionary = nodes["small"][i]
+			var e: Array = exp["small"][i]
+			_check(str(n["id"]) == str(e[0]) and str(n["name"]) == str(e[1]) and int(n["max_rank"]) == int(e[2]) and int(n["cost"]) == 1 and str(n["desc"]) != "", "talent %s small[%d] def" % [tree, i])
+			_check(GameData.TALENT_NODE_INDEX.get(str(e[0]), {}) == {"tree": tree, "tier": "small", "idx": i}, "talent index %s" % str(e[0]))
+			small_sum += int(n["max_rank"])
+			node_count += 1
+		var strong_sum: int = 0
+		for i in range(2):
+			var n2: Dictionary = nodes["strong"][i]
+			var e2: Array = exp["strong"][i]
+			_check(str(n2["id"]) == str(e2[0]) and str(n2["name"]) == str(e2[1]) and int(n2["max_rank"]) == int(e2[2]) and int(n2["cost"]) == 1 and str(n2["desc"]) != "", "talent %s strong[%d] def" % [tree, i])
+			_check(int(n2.get("link", -1)) == int(e2[3]) and str(n2.get("link_name", "")) == str(e2[4]), "talent %s strong[%d] link %s" % [tree, i, str(e2[4])])
+			_check(str(nodes["small"][int(e2[3])]["name"]) == str(e2[4]), "talent %s strong[%d] link_name matches small name" % [tree, i])
+			_check(GameData.TALENT_NODE_INDEX.get(str(e2[0]), {}) == {"tree": tree, "tier": "strong", "idx": i}, "talent index %s" % str(e2[0]))
+			strong_sum += int(n2["max_rank"])
+			node_count += 1
+		_check(small_sum == 5 and strong_sum == 5, "talent %s: small sum 5 / strong sum 5 (got %d/%d)" % [tree, small_sum, strong_sum])
+		for j in range(3):
+			var c: Dictionary = nodes["cores"][j]
+			var ec: Array = exp["cores"][j]
+			_check(str(c["id"]) == str(ec[0]) and str(c["name"]) == str(ec[1]) and int(c["max_rank"]) == 1 and int(c["cost"]) == 10 and str(c["desc"]) != "" and str(c.get("mastery_desc", "")) != "", "talent %s core[%d] def" % [tree, j])
+			_check(GameData.TALENT_NODE_INDEX.get(str(ec[0]), {}) == {"tree": tree, "tier": "core", "idx": j}, "talent index %s" % str(ec[0]))
+			node_count += 1
+		var ms: Dictionary = nodes["mastery"]
+		var em: Array = exp["mastery"]
+		_check(str(ms["id"]) == str(em[0]) and str(ms["name"]) == str(em[1]) and int(ms["max_rank"]) == 10 and int(ms["cost"]) == 1 and str(ms["desc"]) != "", "talent %s mastery def" % tree)
+		_check(GameData.TALENT_NODE_INDEX.get(str(em[0]), {}) == {"tree": tree, "tier": "mastery", "idx": 0}, "talent index %s" % str(em[0]))
+		node_count += 1
+	_check(node_count == 24 and GameData.TALENT_NODE_INDEX.size() == 24, "talent: 24 nodes indexed (got %d / %d)" % [node_count, GameData.TALENT_NODE_INDEX.size()])
+	_check(GameData.TALENT_NODE_INDEX.has("vault") and str(GameData.TALENT_NODE_INDEX["vault"]["tree"]) == "gold", "talent: gold core 'vault' indexed in gold tree")
+
+	# identity
+	var idm: Dictionary = GameData.identity_talent_mods()
+	_check(idm == GameData.talent_mods({}), "talent: identity_talent_mods == talent_mods({})")
+	_check(idm.size() == 18, "talent mods: 18 keys (got %d)" % idm.size())
+	_check_mods(idm, _identity_mods_expect(), "identity")
+
+	# 9 核心：m0 / m5 / m10
+	var tb: Dictionary = _route_base("tower")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "break", 0)), _expect(tb, "tower", "break", {"tower_damage_mult": 1.334}), "break m0")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "break", 5)), _expect(tb, "tower", "break", {"tower_damage_mult": 1.421}), "break m5")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "break", 10)), _expect(tb, "tower", "break", {"tower_damage_mult": 1.508}), "break m10")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "swift", 0)), _expect(tb, "tower", "swift", {"tower_interval_mult": 0.85}), "swift m0")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "swift", 5)), _expect(tb, "tower", "swift", {"tower_interval_mult": 0.82}), "swift m5")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "swift", 10)), _expect(tb, "tower", "swift", {"tower_interval_mult": 0.79}), "swift m10")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "artisan", 0)), _expect(tb, "tower", "artisan", {"tower_build_mult": 0.85, "tower_upgrade_mult": 0.80}), "artisan m0")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "artisan", 5)), _expect(tb, "tower", "artisan", {"tower_build_mult": 0.825, "tower_upgrade_mult": 0.725}), "artisan m5")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "artisan", 10)), _expect(tb, "tower", "artisan", {"tower_build_mult": 0.80, "tower_upgrade_mult": 0.65}), "artisan m10")
+	var mb: Dictionary = _route_base("monster")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "beast", 0)), _expect(mb, "monster", "beast", {"monster_hp_mult": 1.41, "monster_armor_bonus": 1.0}), "beast m0")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "beast", 5)), _expect(mb, "monster", "beast", {"monster_hp_mult": 1.51, "monster_armor_bonus": 1.0}), "beast m5")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "beast", 10)), _expect(mb, "monster", "beast", {"monster_hp_mult": 1.61, "monster_armor_bonus": 1.0}), "beast m10")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "warlord", 0)), _expect(mb, "monster", "warlord", {"monster_speed_mult": 1.28, "monster_upgrade_mult": 0.75}), "warlord m0")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "warlord", 5)), _expect(mb, "monster", "warlord", {"monster_speed_mult": 1.33, "monster_upgrade_mult": 0.75}), "warlord m5")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "warlord", 10)), _expect(mb, "monster", "warlord", {"monster_speed_mult": 1.38, "monster_upgrade_mult": 0.75}), "warlord m10")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "tide", 0)), _expect(mb, "monster", "tide", {"base_wave_count": 11, "base_wave_hp_mult": 1.10, "base_wave_leak_bonus": 1}), "tide m0")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "tide", 5)), _expect(mb, "monster", "tide", {"base_wave_count": 11, "base_wave_hp_mult": 1.15, "base_wave_leak_bonus": 1}), "tide m5")
+	_check_mods(GameData.talent_mods(_spent_route("monster", "tide", 10)), _expect(mb, "monster", "tide", {"base_wave_count": 11, "base_wave_hp_mult": 1.20, "base_wave_leak_bonus": 1}), "tide m10")
+	var gb: Dictionary = _route_base("gold")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "tax", 0)), _expect(gb, "gold", "tax", {"income_bonus": 7, "vault_bonus": 0}), "tax m0")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "tax", 4)), _expect(gb, "gold", "tax", {"income_bonus": 7, "vault_bonus": 0}), "tax m4")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "tax", 5)), _expect(gb, "gold", "tax", {"income_bonus": 7, "vault_bonus": 1}), "tax m5")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "tax", 10)), _expect(gb, "gold", "tax", {"income_bonus": 7, "vault_bonus": 2}), "tax m10")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "bounty", 0)), _expect(gb, "gold", "bounty", {"bounty_mult": 1.30}), "bounty m0")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "bounty", 5)), _expect(gb, "gold", "bounty", {"bounty_mult": 1.40}), "bounty m5")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "bounty", 10)), _expect(gb, "gold", "bounty", {"bounty_mult": 1.50}), "bounty m10")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "vault", 0)), _expect(gb, "gold", "vault", {"vault_bonus": 3, "vault_cost_mult": 0.80}), "vault m0")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "vault", 5)), _expect(gb, "gold", "vault", {"vault_bonus": 3, "vault_cost_mult": 0.75}), "vault m5")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "vault", 10)), _expect(gb, "gold", "vault", {"vault_bonus": 3, "vault_cost_mult": 0.70}), "vault m10")
+
+	# 部分點法／無效資料／cross-tree 隔離
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [3, 2], [0, 0])), _expect(_identity_mods_expect(), "tower", "", {"tower_hp_mult": 1.09, "tower_damage_mult": 1.04}), "partial: tower small only")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [0, 0], [2, 3])), _identity_mods_expect(), "partial: strong without small ignored")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [0, 2], [0, 3])), _expect(_identity_mods_expect(), "tower", "", {"tower_damage_mult": 1.16}), "partial: small[1] 2 + strong[1] 3")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [3, 2], [2, 3], "", 4)), _route_base("tower"), "partial: mastery without core ignored")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [3, 2], [2, 3], "nope", 4)), _route_base("tower"), "invalid: unknown core ignored")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [3, 2], [2, 3], "beast", 4)), _route_base("tower"), "invalid: wrong-tree core ignored")
+	_check_mods(GameData.talent_mods(_spent_tree("tower", [-5, 99], [99, -1])), _expect(_identity_mods_expect(), "tower", "", {"tower_damage_mult": 1.04}), "clamp: small [-5,99] -> [0,2], strong [99,-1] -> [2,0]")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "swift", 99)), _expect(tb, "tower", "swift", {"tower_interval_mult": 0.79}), "clamp: mastery 99 -> 10 (swift 0.79)")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "artisan", 99)), _expect(tb, "tower", "artisan", {"tower_build_mult": 0.80, "tower_upgrade_mult": 0.65}), "clamp: mastery 99 -> 10 (artisan 0.80/0.65)")
+	_check_mods(GameData.talent_mods(_spent_route("gold", "vault", 99)), _expect(gb, "gold", "vault", {"vault_bonus": 3, "vault_cost_mult": 0.70}), "clamp: mastery 99 -> 10 (vault 0.70)")
+	_check_mods(GameData.talent_mods(_spent_route("tower", "swift", -5)), _expect(tb, "tower", "swift", {"tower_interval_mult": 0.85}), "clamp: mastery -5 -> 0")
+	for m99 in [_spent_route("tower", "swift", 99), _spent_route("tower", "artisan", 99), _spent_route("gold", "vault", 99)]:
+		var mods99: Dictionary = GameData.talent_mods(m99)
+		_check(float(mods99["tower_interval_mult"]) >= 0.50 and float(mods99["tower_build_mult"]) >= 0.50 and float(mods99["tower_upgrade_mult"]) >= 0.50 and float(mods99["vault_cost_mult"]) >= 0.50, "clamp: all mults >= 0.50 floor")
+
+
+func _test_talent_sanitize_normalize() -> void:
+	var empty_tree: Dictionary = {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0}
+	_check(GameData.sanitize_tree_spent(null, "tower") == empty_tree, "sanitize: null -> empty")
+	_check(GameData.sanitize_tree_spent("bad", "tower") == empty_tree, "sanitize: string -> empty")
+	_check(GameData.sanitize_tree_spent([1, 2], "gold") == empty_tree, "sanitize: array -> empty")
+	_check(GameData.sanitize_tree_spent({}, "monster") == empty_tree, "sanitize: {} -> empty")
+	_check(GameData.sanitize_tree_spent({"small": "x", "strong": 5}, "tower") == empty_tree, "sanitize: non-array ranks -> empty")
+	_check(GameData.sanitize_tree_spent({"small": [2]}, "tower") == {"small": [2, 0], "strong": [0, 0], "core": "", "mastery": 0}, "sanitize: short array -> [2,0]")
+	_check(GameData._talent_to_int("25") == 25 and GameData._talent_to_int("abc") == 0 and GameData._talent_to_int(true) == 1 and GameData._talent_to_int(false) == 0 and GameData._talent_to_int(null) == 0 and GameData._talent_to_int(12.9) == 12 and GameData._talent_to_int("2.5") == 0, "_talent_to_int conversions")
+	_check(GameData.sanitize_tree_spent({"small": [99, -5], "strong": [99, 99]}, "tower") == {"small": [3, 0], "strong": [2, 0], "core": "", "mastery": 0}, "sanitize: clamp small 3/0 + linked strong 2/0")
+	_check(GameData.sanitize_tree_spent({"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 99}, "tower") == {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 10}, "sanitize: mastery clamp 10")
+	_check(GameData.sanitize_tree_spent({"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": -5}, "tower") == {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 0}, "sanitize: mastery -5 -> 0")
+	_check(GameData.sanitize_tree_spent({"small": [3, 2], "strong": [2, 3], "core": "beast", "mastery": 4}, "tower") == {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}, "sanitize: wrong-tree core cleared + mastery 0")
+	_check(GameData.sanitize_tree_spent({"small": [3, 2], "strong": [2, 3], "core": 123, "mastery": 4}, "tower") == {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}, "sanitize: non-string core cleared")
+	_check(GameData.sanitize_tree_spent({"small": [3, 0], "strong": [2, 3], "core": "break", "mastery": 4}, "tower") == {"small": [3, 0], "strong": [2, 0], "core": "", "mastery": 0}, "sanitize: broken prereq clears strong + core + mastery")
+	_check(GameData.sanitize_tree_spent({"small": [4, 1], "strong": [3, 2], "core": "vault", "mastery": 3}, "gold") == {"small": [4, 1], "strong": [3, 2], "core": "vault", "mastery": 3}, "sanitize: gold vault with full prereq kept")
+
+	# talent_points_spent
+	_check(GameData.talent_points_spent({}) == 0, "points spent: {} -> 0")
+	_check(GameData.talent_points_spent({"junk": {"small": [9, 9]}}) == 0, "points spent: unknown tree ignored")
+	_check(GameData.talent_points_spent(_spent_route("tower")) == 10, "points spent: route 10")
+	_check(GameData.talent_points_spent(_spent_route("tower", "break")) == 20, "points spent: route + core 20")
+	_check(GameData.talent_points_spent(_spent_route("tower", "break", 4)) == 24, "points spent: route + core + mastery 4 = 24")
+	_check(GameData.talent_points_spent(_spent_tree("tower", [0, 0], [2, 3])) == 0, "points spent: forged strong without small = 0")
+	_check(GameData.talent_points_spent(_spent_tree("tower", [3, 2], [0, 0], "break", 5)) == 5, "points spent: core without strong prereq = 5 only")
+	var build_a: Dictionary = _spent_route("tower", "break")
+	build_a["monster"] = {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}
+	_check(GameData.talent_points_spent(build_a) == 30, "points spent: Build A 30")
+	var build_d: Dictionary = _empty_spent()
+	for tree in GameData.TALENT_TREES:
+		build_d[tree] = _spent_route(tree)[tree]
+	_check(GameData.talent_points_spent(build_d) == 30, "points spent: Build D 30")
+	_check(GameData.talent_points_spent({"tower": {"small": [3, 2], "strong": [2, 3], "core": "tide", "mastery": 5}}) == 10, "points spent: tower tree ignores monster core id")
+
+	# normalize_talent
+	var init: Dictionary = GameMeta.create_initial_talent()
+	_check(init == {"xp": 0, "spent": _empty_spent()}, "normalize: create_initial_talent shape")
+	_check(GameMeta.normalize_talent(null) == init and GameMeta.normalize_talent("x") == init and GameMeta.normalize_talent([1]) == init and GameMeta.normalize_talent(5) == init, "normalize: non-dict -> initial")
+	_check(GameMeta.normalize_talent({"xp": "abc"}) == init and GameMeta.normalize_talent({"xp": null}) == init and GameMeta.normalize_talent({"xp": -50}) == init, "normalize: bad/negative xp -> 0")
+	_check(GameMeta.normalize_talent({"xp": 99999}) == {"xp": 4680, "spent": _empty_spent()}, "normalize: xp 99999 -> 4680")
+	_check(int(GameMeta.normalize_talent({"xp": "25"})["xp"]) == 25, "normalize: xp '25' -> 25")
+	_check(int(GameMeta.normalize_talent({"xp": 12.9})["xp"]) == 12, "normalize: xp 12.9 -> 12")
+	_check(GameMeta.normalize_talent({"xp": 0, "spent": {"junk": 1}, "extra": 2}) == init, "normalize: extra keys / junk tree stripped")
+	var kept2: Dictionary = GameMeta.normalize_talent({"xp": 25, "spent": _spent_tree("tower", [2, 0], [0, 0])})
+	_check(int(kept2["xp"]) == 25 and kept2["spent"] == _spent_tree("tower", [2, 0], [0, 0]), "normalize: 2 points spent at Lv2 kept")
+	_check(kept2.keys().size() == 2 and kept2["spent"].keys().size() == 3, "normalize: output only xp/spent + 3 trees")
+	_check(GameMeta.normalize_talent({"xp": 0, "spent": _spent_tree("tower", [1, 0], [0, 0])}) == {"xp": 0, "spent": _spent_tree("tower", [1, 0], [0, 0])}, "normalize: 1 pt at Lv1 kept")
+	_check(GameMeta.normalize_talent({"xp": 0, "spent": _spent_tree("tower", [2, 0], [0, 0])}) == init, "normalize: overspend (2 pts at Lv1) -> spent cleared, xp kept")
+	_check(GameMeta.normalize_talent({"xp": 24, "spent": _spent_tree("tower", [2, 0], [0, 0])}) == {"xp": 24, "spent": _empty_spent()}, "normalize: overspend (2 pts at 24 xp) -> cleared")
+	_check(GameMeta.normalize_talent({"xp": 25, "spent": _spent_tree("tower", [3, 0], [0, 0])}) == {"xp": 25, "spent": _empty_spent()}, "normalize: overspend (3 pts at 25 xp) -> cleared")
+	var ok10: Dictionary = _spent_route("tower")
+	_check(GameMeta.normalize_talent({"xp": 455, "spent": ok10}) == {"xp": 455, "spent": ok10}, "normalize: 10 pts at 455 xp kept")
+	_check(GameMeta.normalize_talent({"xp": 455, "spent": _spent_route("tower", "break")}) == {"xp": 455, "spent": _empty_spent()}, "normalize: 20 pts at 455 xp cleared")
+	_check(GameMeta.normalize_talent({"xp": 1855, "spent": _spent_route("tower", "break")}) == {"xp": 1855, "spent": _spent_route("tower", "break")}, "normalize: 20 pts at 1855 xp kept")
+	_check(GameMeta.normalize_talent({"xp": 1855, "spent": _spent_route("tower", "break", 1)}) == {"xp": 1855, "spent": _empty_spent()}, "normalize: 21 pts at 1855 xp cleared")
+	_check(GameMeta.normalize_talent({"xp": 4680, "spent": build_a}) == {"xp": 4680, "spent": build_a}, "normalize: Build A 30 pts at 4680 xp kept")
+	_check(GameMeta.normalize_talent({"xp": 4680, "spent": _spent_tree("tower", [3, 2], [2, 3], "nope", 4)}) == {"xp": 4680, "spent": _spent_tree("tower", [3, 2], [2, 3], "", 0)}, "normalize: invalid core sanitized, xp kept")
+
+
+func _test_talent_xp_sources() -> void:
+	var m := _talent_meta("xp_add")
+	_check(m.talent_points_total() == 1 and m.talent_points_used() == 0 and m.talent_available() == 1, "xp: fresh Lv1 / 0 used / 1 available")
+	_check(m.add_xp(24) == 24 and int(m.talent["xp"]) == 24 and m.talent_points_total() == 1, "xp: add 24 -> 24 / still Lv1")
+	_check(m.add_xp(1) == 1 and int(m.talent["xp"]) == 25 and m.talent_points_total() == 2 and m.talent_available() == 2, "xp: +1 -> 25 / Lv2 / 2 points")
+	var xp_before: int = int(m.talent["xp"])
+	_check(m.add_xp(0) == 0 and m.add_xp(-5) == 0 and int(m.talent["xp"]) == xp_before, "xp: add 0 / negative -> 0 gain")
+	var mc := _talent_meta("xp_cap")
+	_check(mc.add_xp(5000) == 4680 and int(mc.talent["xp"]) == 4680 and mc.talent_points_total() == 30, "xp: add 5000 clamps to 4680 / Lv30")
+	_check(mc.add_xp(100) == 0 and int(mc.talent["xp"]) == 4680, "xp: capped add -> 0 gain")
+
+	# 對局名次 XP
+	var ranks: Array = [[1, 120, 4, 3], [2, 90, 3, 2], [3, 70, 3, 2], [4, 50, 2, 1]]
+	for rr in ranks:
+		var mr := _talent_meta("xp_rank_%d" % int(rr[0]), 0, null, {"year": 2026, "month": 12, "day": 10})
+		var res: Dictionary = mr.apply_match(int(rr[0]))
+		_check(int(res.get("xp_match", -1)) == int(rr[1]), "xp: rank %d xp_match == %d (got %s)" % [int(rr[0]), int(rr[1]), str(res.get("xp_match"))])
+		_check(int(res.get("xp", -1)) == int(rr[1]), "xp: rank %d xp == %d (got %s)" % [int(rr[0]), int(rr[1]), str(res.get("xp"))])
+		_check(int(res.get("level_before", -1)) == 1 and int(res.get("level_after", -1)) == int(rr[2]), "xp: rank %d level 1 -> %d (got %s -> %s)" % [int(rr[0]), int(rr[2]), str(res.get("level_before")), str(res.get("level_after"))])
+		_check(int(res.get("levels_gained", -1)) == int(rr[3]) and int(res.get("points_gained", -1)) == int(rr[3]), "xp: rank %d levels_gained / points_gained == %d" % [int(rr[0]), int(rr[3])])
+		_check(int(mr.talent["xp"]) == int(rr[1]) and mr.talent_points_total() == int(rr[2]) and mr.talent_available() == int(rr[2]), "xp: rank %d meta xp/total/available updated" % int(rr[0]))
+		var saved_r: Dictionary = JSON.parse_string(_read_text(mr.path))
+		_check(int(saved_r.get("talent", {}).get("xp", -1)) == int(rr[1]), "xp: rank %d saved talent.xp" % int(rr[0]))
+		if int(rr[0]) == 1:
+			_check(mr.achievements.get("claimed", []).has("first_win"), "xp: rank 1 unlocks first_win achievement (0 xp)")
+	var mf := _talent_meta("xp_forfeit", 0, null, {"year": 2026, "month": 12, "day": 10})
+	var fres: Dictionary = mf.apply_match(1, true)
+	_check(int(fres.get("xp_match", -1)) == 0 and int(fres.get("xp", -1)) == 0 and int(fres.get("levels_gained", -1)) == 0 and int(fres.get("points_gained", -1)) == 0, "xp: forfeit xp_match/xp/gained all 0")
+	_check(int(fres.get("level_before", -1)) == 1 and int(fres.get("level_after", -1)) == 1 and int(mf.talent["xp"]) == 0, "xp: forfeit level stays 1 / xp 0")
+	_check(int(mf.stats.get("matches", 0)) == 0 and mf.achievements.get("claimed", []).is_empty(), "xp: forfeit doesn't count match/achievement")
+	var mcap := _talent_meta("xp_match_cap", 4650, null, {"year": 2026, "month": 12, "day": 10})
+	var rcap: Dictionary = mcap.apply_match(1)
+	_check(int(rcap.get("xp_match", -1)) == 120 and int(rcap.get("xp", -1)) == 30, "xp: rank 1 at 4650 -> xp_match 120 / gained 30")
+	_check(int(rcap.get("level_before", -1)) == 29 and int(rcap.get("level_after", -1)) == 30 and int(rcap.get("levels_gained", -1)) == 1 and int(rcap.get("points_gained", -1)) == 1, "xp: rank 1 at 4650 -> Lv29->30 (+1)")
+	_check(int(mcap.talent["xp"]) == 4680 and mcap.talent_points_total() == 30 and mcap.talent_available() == 30, "xp: capped at 4680 / 30 points available")
+	var mcap2 := _talent_meta("xp_match_cap2", 4680, null, {"year": 2026, "month": 12, "day": 10})
+	var rcap2: Dictionary = mcap2.apply_match(1)
+	_check(int(rcap2.get("xp_match", -1)) == 120 and int(rcap2.get("xp", -1)) == 0 and int(rcap2.get("level_before", -1)) == 30 and int(rcap2.get("level_after", -1)) == 30 and int(rcap2.get("levels_gained", -1)) == 0 and int(rcap2.get("points_gained", -1)) == 0, "xp: rank 1 at cap -> xp_match 120 / xp 0 / no level")
+	_check(int(mcap2.talent["xp"]) == 4680, "xp: cap stays 4680")
+
+	# 寶箱 XP
+	var mch := _talent_meta("xp_chest")
+	mch.add_chests(1)
+	var rev: Array = mch.open_chest()
+	_check(rev.size() == 3, "xp: open_chest reveals unchanged (3)")
+	_check(int(mch.talent["xp"]) == 10 and int(mch.stats.get("chests_opened", 0)) == 1, "xp: open chest +10 xp")
+	_check(mch.open_chest() == [] and int(mch.talent["xp"]) == 10, "xp: empty chest -> [] no xp")
+	var mch2 := _talent_meta("xp_chest_cap", 4675)
+	mch2.add_chests(1)
+	mch2.open_chest()
+	_check(int(mch2.talent["xp"]) == 4680, "xp: chest at 4675 caps to 4680")
+
+	# 任務 XP
+	var mms := _talent_meta("xp_mission", 0, null, {"year": 2026, "month": 12, "day": 10})
+	mms.missions["daily"]["d_play"]["progress"] = 2
+	var cd: Dictionary = mms.claim_mission("daily", "d_play")
+	_check(bool(cd.get("ok", false)) and int(cd.get("xp", -1)) == 25, "xp: daily mission claim xp 25 (got %s)" % str(cd.get("xp")))
+	_check(int(mms.talent["xp"]) == 25, "xp: daily mission adds 25 to talent.xp")
+	var cd2: Dictionary = mms.claim_mission("daily", "d_play")
+	_check(bool(cd2.get("ok", true)) == false and str(cd2.get("reason", "")) == "claimed" and int(cd2.get("xp", -1)) == 0, "xp: claimed mission -> xp 0")
+	var cnd: Dictionary = mms.claim_mission("daily", "d_podium")
+	_check(bool(cnd.get("ok", true)) == false and str(cnd.get("reason", "")) == "not_done" and int(cnd.get("xp", -1)) == 0, "xp: not done mission -> xp 0")
+	var cunk: Dictionary = mms.claim_mission("daily", "nope")
+	_check(bool(cunk.get("ok", true)) == false and str(cunk.get("reason", "")) == "unknown" and int(cunk.get("xp", -1)) == 0, "xp: unknown mission -> xp 0")
+	var cunkp: Dictionary = mms.claim_mission("nope", "d_play")
+	_check(bool(cunkp.get("ok", true)) == false and str(cunkp.get("reason", "")) == "unknown" and int(cunkp.get("xp", -1)) == 0, "xp: unknown period -> xp 0")
+	mms.missions["weekly"]["w_play"]["progress"] = 12
+	var cw: Dictionary = mms.claim_mission("weekly", "w_play")
+	_check(bool(cw.get("ok", false)) and int(cw.get("xp", -1)) == 75, "xp: weekly mission claim xp 75 (got %s)" % str(cw.get("xp")))
+	_check(int(mms.talent["xp"]) == 100, "xp: daily 25 + weekly 75 = 100")
+
+	# 里程碑 XP（成就 0 XP）
+	var mm1 := GameMeta.new(_temp_path("xp_milestone"))
+	_check(mm1.cards_progress_s() == 12 and mm1._check_milestones() == {"silver": 0, "gems": 0, "xp": 0}, "xp: fresh 12 starter cards -> no milestone")
+	for id in GameData.ALL_CARD_IDS:
+		mm1.inventory["cards"][id]["unlocked"] = true
+		mm1.inventory["cards"][id]["stars"] = 1
+	_check(mm1.cards_progress_s() == 32, "xp: 32 unlocked 1★ -> progress 32")
+	var ms1: Dictionary = mm1._check_milestones()
+	_check(int(ms1.get("xp", -1)) == 50 and int(ms1.get("silver", -1)) == 300 and int(ms1.get("gems", -1)) == 15, "xp: milestone 20 grants silver 300 / gems 15 / xp 50 (got %s)" % str(ms1))
+	_check(int(mm1.talent["xp"]) == 50 and int(mm1.milestones["claimed"]) == 20, "xp: milestone xp applied / claimed 20")
+	_check(mm1._check_milestones() == {"silver": 0, "gems": 0, "xp": 0} and int(mm1.talent["xp"]) == 50, "xp: milestone already claimed -> 0")
+	var mm2 := GameMeta.new(_temp_path("xp_achievement"))
+	for id in GameData.ALL_CARD_IDS:
+		mm2.inventory["cards"][id]["unlocked"] = true
+		mm2.inventory["cards"][id]["stars"] = 1
+	var pr: Dictionary = mm2._check_progress()
+	_check(int(pr.get("xp", -1)) == 50, "xp: _check_progress fresh 32 cards xp 50 only (achievements 0 xp)")
+	_check(mm2.achievements.get("claimed", []).has("unlock_32") and mm2.achievements.get("claimed", []).has("unlock_4"), "xp: achievements unlocked by progress")
+	var mm3 := GameMeta.new(_temp_path("xp_milestone_all"))
+	for id in GameData.ALL_CARD_IDS:
+		mm3.inventory["cards"][id]["unlocked"] = true
+		mm3.inventory["cards"][id]["stars"] = 5
+	_check(mm3.cards_progress_s() == 160, "xp: 32 cards 5★ -> progress 160")
+	var exp_s: int = 0
+	var exp_g: int = 0
+	for i in range(GameData.MILESTONE_THRESHOLDS.size()):
+		exp_s += int(GameData.MILESTONE_SILVER[i])
+		exp_g += int(GameData.MILESTONE_GEMS[i])
+	var ms3: Dictionary = mm3._check_milestones()
+	_check(int(ms3.get("xp", -1)) == 400 and int(ms3.get("silver", -1)) == exp_s and int(ms3.get("gems", -1)) == exp_g, "xp: 8 milestones at 5★ -> xp 400 / silver %d / gems %d (got %s)" % [exp_s, exp_g, str(ms3)])
+	_check(int(mm3.talent["xp"]) == 400 and mm3.talent_points_total() == 9 and int(mm3.milestones["claimed"]) == 160, "xp: 400 xp -> Lv9 / claimed 160")
+	_check(mm3._check_milestones() == {"silver": 0, "gems": 0, "xp": 0}, "xp: all milestones claimed -> 0")
+	var mm4 := GameMeta.new(_temp_path("xp_milestone_cap"))
+	mm4.talent["xp"] = 4670
+	for id in GameData.ALL_CARD_IDS:
+		mm4.inventory["cards"][id]["unlocked"] = true
+		mm4.inventory["cards"][id]["stars"] = 5
+	var ms4: Dictionary = mm4._check_milestones()
+	_check(int(ms4.get("xp", -1)) == 10 and int(mm4.talent["xp"]) == 4680, "xp: milestone XP clamps to 4680 (got %s)" % str(ms4))
+
+
+func _test_talent_migration_v5() -> void:
+	# v4 -> v5：舊欄位保留、talent 由 Lv1 開始、即寫 v5
+	var p4: String = _temp_path("migrate_v4")
+	var v4: Dictionary = {
+		"version": 4,
+		"inventory": {
+			"version": 4,
+			"cards": {"arrow": {"unlocked": true, "stars": 2, "shards": 4}, "grunt": {"unlocked": true, "stars": 3, "shards": 2}},
+			"universal_shards": {"tower": {"wood": 3}, "monster": {"bronze": 2}},
+			"chests": 3,
+		},
+		"deck": {"tower_cards": GameData.DEFAULT_TOWER_DECK.duplicate(), "monster_cards": GameData.DEFAULT_MONSTER_DECK.duplicate()},
+		"presets": {},
+		"tutorial_seen": true,
+		"muted": true,
+		"silver": 777,
+		"gems": 33,
+		"stats": {"matches": 5, "wins": 3, "silver_earned": 111, "gems_earned": 22},
+		"milestones": {"claimed": 20},
+		"achievements": {"claimed": ["first_win"]},
+		"cosmetics": {"owned": ["frame_gold"], "equipped": {"title": "", "frame": "frame_gold", "theme": ""}},
+		"ranked": {"season": "2026-12", "points": 150, "peak_points": 200},
+		"missions": {},
+	}
+	_write_text(p4, JSON.stringify(v4))
+	var m4 := GameMeta.new(p4)
+	_check(m4.migrated_from_legacy == true, "migrate v4: migrated_from_legacy true")
+	_check(m4.silver == 777 and m4.gems == 33 and int(m4.stats.get("matches", 0)) == 5 and int(m4.stats.get("wins", 0)) == 3, "migrate v4: silver/gems/stats kept")
+	_check(m4.chests() == 3 and m4.get_stars("arrow") == 2 and m4.get_shards("arrow") == 4 and m4.get_stars("grunt") == 3 and m4.get_universal("tower", "wood") == 3, "migrate v4: inventory kept")
+	_check(m4.tutorial_seen == true and m4.muted == true, "migrate v4: flags kept")
+	_check(int(m4.milestones.get("claimed", 0)) == 20 and m4.achievements.get("claimed", []).has("first_win"), "migrate v4: milestones/achievements kept")
+	_check(m4.owns_cosmetic("frame_gold") and m4.equipped_cosmetic("frame") == "frame_gold", "migrate v4: cosmetics kept")
+	_check(int(m4.ranked.get("points", 0)) == 150 and int(m4.ranked.get("peak_points", 0)) == 200, "migrate v4: ranked kept")
+	_check(m4.talent == GameMeta.create_initial_talent(), "migrate v4: talent starts Lv1 (xp 0, spent empty)")
+	_check(m4.talent_points_total() == 1 and m4.talent_points_used() == 0 and m4.talent_available() == 1, "migrate v4: Lv1 / 1 point")
+	var saved4: Dictionary = JSON.parse_string(_read_text(p4))
+	_check(int(saved4.get("version", 0)) == 5 and saved4.has("talent"), "migrate v4: auto-saved version 5 with talent")
+	_check(GameMeta.normalize_talent(saved4.get("talent", {})) == {"xp": 0, "spent": _empty_spent()}, "migrate v4: saved talent xp 0 / empty spent")
+	_check(int(saved4.get("silver", 0)) == 777 and int(saved4.get("gems", 0)) == 33, "migrate v4: saved old fields kept")
+	var r4 := GameMeta.new(p4)
+	_check(r4.migrated_from_legacy == false and r4.silver == 777 and r4.talent_available() == 1, "migrate v4: reload no longer migrated / same talent")
+
+	# v5 讀回：合法點法保留
+	var p5: String = _temp_path("migrate_v5_keep")
+	var v5: Dictionary = v4.duplicate(true)
+	v5["version"] = 5
+	v5["talent"] = {"xp": 455, "spent": _spent_route("tower")}
+	_write_text(p5, JSON.stringify(v5))
+	var m5 := GameMeta.new(p5)
+	_check(m5.migrated_from_legacy == false and int(m5.talent["xp"]) == 455 and m5.talent_points_total() == 10, "v5 read: xp 455 / Lv10 kept")
+	_check(m5.talent_points_used() == 10 and m5.talent_available() == 0, "v5 read: 10 used / 0 available")
+	_check(m5.talent_state()["spent"] == _spent_route("tower"), "v5 read: spent kept")
+
+	# v5 超支：清 spent 保留 xp
+	var p5b: String = _temp_path("migrate_v5_over")
+	var v5b: Dictionary = v4.duplicate(true)
+	v5b["version"] = 5
+	v5b["talent"] = {"xp": 100, "spent": _spent_route("tower")}
+	_write_text(p5b, JSON.stringify(v5b))
+	var m5b := GameMeta.new(p5b)
+	_check(int(m5b.talent["xp"]) == 100 and m5b.talent_points_used() == 0 and m5b.talent_state()["spent"] == _empty_spent(), "v5 over-budget: spent cleared / xp 100 kept")
+
+	# v5 非法核心：sanitize
+	var p5c: String = _temp_path("migrate_v5_core")
+	var v5c: Dictionary = v4.duplicate(true)
+	v5c["version"] = 5
+	v5c["talent"] = {"xp": 4680, "spent": _spent_tree("tower", [3, 2], [2, 3], "beast", 4)}
+	_write_text(p5c, JSON.stringify(v5c))
+	var m5c := GameMeta.new(p5c)
+	_check(int(m5c.talent["xp"]) == 4680 and m5c.talent_state()["spent"] == _spent_tree("tower", [3, 2], [2, 3], "", 0), "v5 invalid core: core/mastery cleared, route kept")
+
+	# v5 冇 talent 鍵 → initial
+	var p5d: String = _temp_path("migrate_v5_notalent")
+	var v5d: Dictionary = v4.duplicate(true)
+	v5d["version"] = 5
+	_write_text(p5d, JSON.stringify(v5d))
+	var m5d := GameMeta.new(p5d)
+	_check(m5d.migrated_from_legacy == false and m5d.talent == GameMeta.create_initial_talent() and m5d.talent_available() == 1, "v5 no talent key: initial Lv1 talent, not migrated")
+
+	# v3 -> v5：舊遷移規則不變 + talent 由 Lv1 開始
+	var p3: String = _temp_path("migrate_v3")
+	var v3_cards: Dictionary = {}
+	for id in GameData.ALL_CARD_IDS:
+		v3_cards[id] = {"unlocked": true, "stars": 5, "shards": 0}
+	var v3: Dictionary = {
+		"version": 3,
+		"inventory": {"version": 3, "cards": v3_cards, "universal_shards": {"wood": 4}},
+		"deck": {"tower_cards": GameData.DEFAULT_TOWER_DECK.duplicate(), "monster_cards": GameData.DEFAULT_MONSTER_DECK.duplicate()},
+		"tutorial_seen": true,
+		"muted": false,
+		"silver": 0,
+		"gems": 999,
+		"stats": {"matches": 99, "wins": 50},
+		"milestones": {"claimed": 160},
+		"achievements": {"claimed": ["first_win"]},
+		"ranked": {"season": "2025-01", "points": 999, "peak_points": 999},
+	}
+	_write_text(p3, JSON.stringify(v3))
+	var m3 := GameMeta.new(p3)
+	_check(m3.migrated_from_legacy == true, "migrate v3: migrated_from_legacy true")
+	_check(m3.silver == 10000 and m3.gems == 665, "migrate v3: legacy 3000 + milestones 5200 + status achievements 1800 / gems 665 (got %d/%d)" % [m3.silver, m3.gems])
+	_check(int(m3.milestones.get("claimed", 0)) == 160, "migrate v3: milestones claimed 160")
+	_check(m3.achievements.get("claimed", []).has("first_5star") and m3.achievements.get("claimed", []).has("all_5star") and not m3.achievements.get("claimed", []).has("first_win"), "migrate v3: status achievements only (first_win reset)")
+	_check(m3.get_stars("arrow") == 5 and m3.is_unlocked("titan"), "migrate v3: inventory stars kept")
+	_check(m3.get_universal("tower", "wood") == 2 and m3.get_universal("monster", "wood") == 2, "migrate v3: flat universal pool split 2/2")
+	_check(m3.talent == GameMeta.create_initial_talent(), "migrate v3: talent starts Lv1 (no backfill XP)")
+	_check(m3.talent_points_total() == 1 and m3.talent_points_used() == 0 and m3.talent_available() == 1, "migrate v3: Lv1 / 1 point")
+	var saved3: Dictionary = JSON.parse_string(_read_text(p3))
+	_check(int(saved3.get("version", 0)) == 5 and int(saved3.get("talent", {}).get("xp", -1)) == 0, "migrate v3: auto-saved version 5 talent.xp 0")
+	_check(GameMeta.normalize_talent(saved3.get("talent", {})) == {"xp": 0, "spent": _empty_spent()}, "migrate v3: saved spent empty")
+
+
+func _test_talent_api_and_builds() -> void:
+	var m := _talent_meta("api_fresh")
+	_check(m.talent_can_buy("nope") == {"ok": false, "reason": "unknown", "id": "nope", "tier": "", "tree": "", "cost": 0}, "api: can_buy unknown node")
+	_check(m.talent_buy("nope") == {"ok": false, "reason": "unknown", "id": "nope", "tier": "", "tree": "", "cost": 0}, "api: buy unknown node")
+	_check(m.talent_core_state("nope", "break") == "unknown" and m.talent_core_state("tower", "nope") == "unknown" and m.talent_core_state("tower", "vault") == "unknown", "api: core_state unknown tree/core")
+	_check(m.talent_tree_state("nope") == {"used": 0, "available": 1, "core": "", "core_state": {}, "small_sum": 0, "strong_sum": 0}, "api: tree_state unknown")
+	_check(m.talent_can_buy("t_s_hp") == {"ok": true, "reason": "ok", "id": "t_s_hp", "tier": "small", "tree": "tower", "cost": 1}, "api: can_buy t_s_hp ok")
+	var b1: Dictionary = m.talent_buy("t_s_hp")
+	_check(b1 == {"ok": true, "reason": "ok", "id": "t_s_hp", "tier": "small", "tree": "tower", "cost": 1, "rank": 1}, "api: buy t_s_hp returns rank 1")
+	_check(m.talent_points_used() == 1 and m.talent_available() == 0 and m.talent_state() == {"xp": 0, "spent": _spent_tree("tower", [1, 0], [0, 0])}, "api: used 1 / avail 0 / state")
+	_check(str(m.talent_can_buy("t_s_hp").get("reason", "")) == "points" and str(m.talent_can_buy("t_s_dmg").get("reason", "")) == "points" and str(m.talent_can_buy("m_s_hp").get("reason", "")) == "points", "api: 0 points -> reason points")
+	_check(str(m.talent_can_buy("t_k_hp").get("reason", "")) == "locked" and str(m.talent_can_buy("break").get("reason", "")) == "locked" and str(m.talent_can_buy("t_mastery").get("reason", "")) == "locked", "api: fresh 0 pts -> strong/core/mastery locked")
+	var st_before: Dictionary = m.talent_state()
+	var bf: Dictionary = m.talent_buy("t_k_hp")
+	_check(not _ok(bf) and str(bf.get("reason", "")) == "locked" and m.talent_state() == st_before, "api: failed buy leaves state unchanged")
+	_check(m.talent_reset() == {"ok": true, "refunded": 1}, "api: reset refunds 1")
+	_check(m.talent_available() == 1 and m.talent_points_used() == 0 and m.talent_state() == {"xp": 0, "spent": _empty_spent()}, "api: reset restores point / empty state")
+	_check(m.talent_reset() == {"ok": false, "refunded": 0}, "api: reset with 0 used -> ok false")
+
+	# Lv30 全路線：買齊次序、maxRank
+	var m30 := _talent_meta("api_lv30", 4680)
+	var ladder: Array = [["t_s_hp", 3], ["t_s_dmg", 2], ["t_k_hp", 2], ["t_k_dmg", 3], ["break", 1], ["t_mastery", 10]]
+	for step in ladder:
+		for r in range(1, int(step[1]) + 1):
+			var br: Dictionary = m30.talent_buy(str(step[0]))
+			_check(_ok(br) and int(br.get("rank", -1)) == r, "api Lv30: %s rank %d (got %s)" % [str(step[0]), r, str(br.get("rank"))])
+	_check(m30.talent_points_used() == 30 and m30.talent_available() == 0 and m30.talent_points_total() == 30, "api Lv30: 30/30 points used")
+	for id in ["t_s_hp", "t_s_dmg", "t_k_hp", "t_k_dmg", "break", "t_mastery"]:
+		_check(str(m30.talent_can_buy(id).get("reason", "")) == "maxRank", "api Lv30: can_buy %s maxRank" % id)
+		var bmx: Dictionary = m30.talent_buy(id)
+		_check(not _ok(bmx) and str(bmx.get("reason", "")) == "maxRank", "api Lv30: buy %s fails maxRank" % id)
+	_check(m30.talent_tree_state("tower") == {"used": 30, "available": 0, "core": "break", "core_state": {"break": "chosen", "swift": "locked_core", "artisan": "locked_core"}, "small_sum": 5, "strong_sum": 5}, "api Lv30: tree_state tower summary")
+	_check(str(m30.talent_can_buy("swift").get("reason", "")) == "coreChosen" and str(m30.talent_can_buy("artisan").get("reason", "")) == "coreChosen", "api Lv30: other cores coreChosen")
+
+	# Build A：塔 20（破陣）＋怪 10（小 5 強 5）
+	var spent_a: Dictionary = _spent_route("tower", "break")
+	spent_a["monster"] = {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}
+	var ma := _talent_meta("build_a", 4680, spent_a)
+	_check(ma.talent_points_total() == 30 and ma.talent_points_used() == 30 and ma.talent_available() == 0, "build A: 30/30 used")
+	_check(ma.talent_tree_state("tower")["used"] == 20 and ma.talent_tree_state("monster")["used"] == 10 and ma.talent_tree_state("gold")["used"] == 0, "build A: per-tree used 20/10/0")
+	_check(str(ma.talent_tree_state("tower")["core_state"]["break"]) == "chosen", "build A: tower core break chosen")
+	_check(str(ma.talent_tree_state("monster")["core_state"]["beast"]) == "points" and str(ma.talent_tree_state("monster")["core_state"]["warlord"]) == "points" and str(ma.talent_tree_state("monster")["core_state"]["tide"]) == "points", "build A: monster cores points")
+	_check(str(ma.talent_tree_state("gold")["core_state"]["tax"]) == "locked_prereq" and str(ma.talent_tree_state("gold")["core_state"]["bounty"]) == "locked_prereq" and str(ma.talent_tree_state("gold")["core_state"]["vault"]) == "locked_prereq", "build A: gold cores locked_prereq")
+	_check(ma.talent_short_summary() == "塔：破陣｜怪：小 5・強 5｜金：—", "build A: summary")
+	_check(str(ma.talent_can_buy("swift").get("reason", "")) == "coreChosen", "build A: swift coreChosen")
+	var a_before: Dictionary = ma.talent_state()
+	var a_swift: Dictionary = ma.talent_buy("swift")
+	_check(not _ok(a_swift) and str(a_swift.get("reason", "")) == "coreChosen" and ma.talent_state() == a_before, "build A: buy swift rejected coreChosen, state unchanged")
+
+	# Build B：怪（獸王）＋金 10
+	var spent_b: Dictionary = _spent_route("monster", "beast")
+	spent_b["gold"] = _spent_route("gold")["gold"]
+	var mb := _talent_meta("build_b", 4680, spent_b)
+	_check(mb.talent_points_used() == 30 and str(mb.talent_tree_state("monster")["core_state"]["beast"]) == "chosen", "build B: 30 used / monster beast chosen")
+	_check(str(mb.talent_tree_state("gold")["core_state"]["tax"]) == "points" and str(mb.talent_tree_state("gold")["core_state"]["bounty"]) == "points" and str(mb.talent_tree_state("gold")["core_state"]["vault"]) == "points", "build B: gold cores points")
+	_check(str(mb.talent_tree_state("tower")["core_state"]["break"]) == "locked_prereq" and str(mb.talent_tree_state("tower")["core_state"]["swift"]) == "locked_prereq", "build B: tower cores locked_prereq")
+	_check(mb.talent_short_summary() == "塔：—｜怪：獸王｜金：小 5・強 5", "build B: summary")
+
+	# Build C：金（賞金）＋精研 10
+	var mc := _talent_meta("build_c", 4680, _spent_route("gold", "bounty", 10))
+	_check(mc.talent_points_used() == 30 and mc.talent_tree_state("gold")["used"] == 30, "build C: gold 30 used")
+	_check(mc.talent_tree_state("gold")["core"] == "bounty" and str(mc.talent_tree_state("gold")["core_state"]["bounty"]) == "chosen" and str(mc.talent_tree_state("gold")["core_state"]["tax"]) == "locked_core" and str(mc.talent_tree_state("gold")["core_state"]["vault"]) == "locked_core", "build C: gold bounty chosen, tax/vault locked_core")
+	_check(str(mc.talent_tree_state("tower")["core_state"]["break"]) == "locked_prereq" and str(mc.talent_tree_state("monster")["core_state"]["beast"]) == "locked_prereq", "build C: tower/monster locked_prereq")
+	_check(str(mc.talent_can_buy("g_mastery").get("reason", "")) == "maxRank", "build C: mastery maxRank")
+	_check(mc.talent_short_summary() == "塔：—｜怪：—｜金：賞金＋精研 10", "build C: summary with mastery")
+
+	# Build D：三版各 10 點、無核心
+	var spent_d: Dictionary = _empty_spent()
+	for tree in GameData.TALENT_TREES:
+		spent_d[tree] = _spent_route(tree)[tree]
+	var md := _talent_meta("build_d", 4680, spent_d)
+	_check(md.talent_points_used() == 30 and md.talent_available() == 0, "build D: 30 spent across 3 trees")
+	for tree in GameData.TALENT_TREES:
+		for c in GameData.TALENT_NODES[tree]["cores"]:
+			var cid: String = str(c["id"])
+			_check(md.talent_core_state(tree, cid) == "points", "build D: %s core %s points" % [tree, cid])
+			_check(str(md.talent_can_buy(cid).get("reason", "")) == "points", "build D: can_buy %s points" % cid)
+			var bd: Dictionary = md.talent_buy(cid)
+			_check(not _ok(bd) and str(bd.get("reason", "")) == "points", "build D: buy %s rejected points" % cid)
+	_check(md.talent_short_summary() == "塔：小 5・強 5｜怪：小 5・強 5｜金：小 5・強 5", "build D: summary")
+
+	# Build E：即場買（塔 20 → 剩 10；怪未點前置→點完前置→points）
+	var me := _talent_meta("build_e", 4680)
+	_check(_buy_n(me, "t_s_hp", 3) and _buy_n(me, "t_s_dmg", 2) and _buy_n(me, "t_k_hp", 2) and _buy_n(me, "t_k_dmg", 3) and _ok(me.talent_buy("break")), "build E: live tower route + break")
+	_check(me.talent_points_used() == 20 and me.talent_available() == 10, "build E: 20 used, 10 available")
+	_check(me.talent_core_state("monster", "beast") == "locked_prereq" and str(me.talent_can_buy("beast").get("reason", "")) == "locked" and str(me.talent_buy("beast").get("reason", "")) == "locked", "build E: monster core locked without prereq")
+	_check(me.talent_tree_state("gold")["core_state"]["tax"] == "locked_prereq", "build E: gold locked_prereq")
+	_check(_buy_n(me, "m_s_hp", 3) and _buy_n(me, "m_s_spd", 2), "build E: monster small 5 bought")
+	_check(me.talent_available() == 5 and me.talent_core_state("monster", "beast") == "locked_prereq" and str(me.talent_can_buy("beast").get("reason", "")) == "locked", "build E: small only -> still locked")
+	_check(_buy_n(me, "m_k_hp", 2) and _buy_n(me, "m_k_spd", 3), "build E: monster strong 5 bought")
+	_check(me.talent_available() == 0 and me.talent_core_state("monster", "beast") == "points" and str(me.talent_can_buy("beast").get("reason", "")) == "points" and str(me.talent_buy("beast").get("reason", "")) == "points", "build E: prereq met, 0 points -> points")
+	_check(me.talent_tree_state("gold")["core_state"]["tax"] == "locked_prereq", "build E: gold stays locked_prereq")
+
+	# Build F：重置
+	var mf := _talent_meta("build_f", 4680, spent_a)
+	_check(mf.talent_reset() == {"ok": true, "refunded": 30}, "build F: reset refunds 30")
+	_check(mf.talent_available() == 30 and mf.talent_points_used() == 0 and int(mf.talent["xp"]) == 4680, "build F: 30 available / 0 used / xp kept")
+	_check(mf.talent_state() == {"xp": 4680, "spent": _empty_spent()}, "build F: state empty after reset")
+	_check(mf.talent_short_summary() == "—" and mf.talent_core_state("tower", "break") == "locked_prereq", "build F: summary — / core locked_prereq")
+	_check(mf.talent_reset() == {"ok": false, "refunded": 0}, "build F: second reset ok false")
+	var mf2 := _talent_meta("build_f_lv2", 25, _spent_tree("tower", [2, 0], [0, 0]))
+	_check(mf2.talent_reset() == {"ok": true, "refunded": 2} and mf2.talent_available() == 2 and int(mf2.talent["xp"]) == 25, "build F: Lv2 reset refunds 2 / xp 25 kept")
+
+	# Build G：重置後改點怪＋金
+	var mg := _talent_meta("build_g", 4680, spent_a)
+	_check(_ok(mg.talent_reset()), "build G: reset Build A")
+	_check(_buy_n(mg, "m_s_hp", 3) and _buy_n(mg, "m_s_spd", 2) and _buy_n(mg, "m_k_hp", 2) and _buy_n(mg, "m_k_spd", 3) and _ok(mg.talent_buy("beast")), "build G: buy monster route + beast")
+	_check(_buy_n(mg, "g_s_start", 4) and _buy_n(mg, "g_s_income", 1) and _buy_n(mg, "g_k_start", 3) and _buy_n(mg, "g_k_income", 2), "build G: buy gold route 10")
+	_check(mg.talent_points_used() == 30 and mg.talent_available() == 0, "build G: 30 used (20 monster + 10 gold)")
+	_check(str(mg.talent_tree_state("tower")["core_state"]["break"]) == "locked_prereq" and str(mg.talent_tree_state("monster")["core_state"]["beast"]) == "chosen" and str(mg.talent_tree_state("gold")["core_state"]["bounty"]) == "points", "build G: tower locked_prereq / monster chosen / gold points")
+	_check(mg.talent_short_summary() == "塔：—｜怪：獸王｜金：小 5・強 5", "build G: summary")
+
+	# 摘要：核心＋精研
+	_check(_talent_meta("summary_m4", 4680, _spent_route("tower", "break", 4)).talent_short_summary() == "塔：破陣＋精研 4｜怪：—｜金：—", "summary: core + mastery 4")
+
+	# 快照隔離
+	var mc2 := _talent_meta("state_copy", 455, _spent_tree("tower", [1, 0], [0, 0]))
+	var st_copy: Dictionary = mc2.talent_state()
+	st_copy["xp"] = 0
+	st_copy["spent"]["tower"]["small"][0] = 9
+	_check(int(mc2.talent["xp"]) == 455 and int(mc2.talent["spent"]["tower"]["small"][0]) == 1, "state copy: mutating talent_state doesn't touch meta")
+	var snap: Dictionary = mc2.talent_snapshot()
+	snap["tower"]["small"][0] = 9
+	_check(int(mc2.talent["spent"]["tower"]["small"][0]) == 1, "state copy: mutating talent_snapshot doesn't touch meta")
+	var opts1: Dictionary = mc2.new_match_options()
+	_check(opts1["talents"] == mc2.talent_snapshot(), "options: new_match_options includes talent snapshot")
+	opts1["talents"]["tower"]["small"][0] = 7
+	_check(int(mc2.talent["spent"]["tower"]["small"][0]) == 1, "options: mutating options talents doesn't touch meta")
+	_check(_ok(mc2.talent_buy("t_s_hp")), "snapshot: buy t_s_hp after options taken")
+	_check(int(opts1["talents"]["tower"]["small"][0]) == 7 and int(mc2.talent_snapshot()["tower"]["small"][0]) == 2, "snapshot: old options unchanged / new snapshot updated")
+
+	# 買賣後重載一致
+	var mr := _talent_meta("reload_talent", 455)
+	_check(_ok(mr.talent_buy("t_s_hp")), "reload: buy t_s_hp at xp 455")
+	var mr2 := GameMeta.new(mr.path)
+	_check(int(mr2.talent["xp"]) == 455 and mr2.talent_state() == {"xp": 455, "spent": _spent_tree("tower", [1, 0], [0, 0])}, "reload: bought state persisted")
+	_check(mr2.talent_reset() == {"ok": true, "refunded": 1}, "reload: reset")
+	var mr3 := GameMeta.new(mr.path)
+	_check(int(mr3.talent["xp"]) == 455 and mr3.talent_state() == {"xp": 455, "spent": _empty_spent()} and mr3.talent_available() == 10, "reload: reset persisted / xp 455 kept")

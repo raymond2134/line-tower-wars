@@ -31,6 +31,11 @@ func _initialize() -> void:
 	_test_time_limit_ranking()
 	_test_determinism()
 	_test_full_ai_match()
+	_test_talent_mods_formulas()
+	_test_talent_sim_combat()
+	_test_talent_sim_costs()
+	_test_talent_sim_income()
+	_test_talent_sim_monsters()
 	print("")
 	if failures == 0:
 		print("ALL TESTS PASSED (%d checks)" % checks)
@@ -2403,3 +2408,511 @@ func _test_full_ai_match() -> void:
 	for required in ["income", "towerBuilt", "summoned", "kill", "leak", "baseWave", "teleport", "towersCleared", "eliminated", "matchEnd"]:
 		_check(int(event_counts.get(required, 0)) > 0, "event %s occurred (%d)" % [required, int(event_counts.get(required, 0))])
 	print("    full AI match: t=%.1fs winner=%s reason=%s ticks=%d wall=%dms action_failures=%d events=%s" % [s.state.t, str(s.state.winner), s.state.end_reason, ticks, elapsed_ms, action_failures, str(event_counts)])
+
+
+# ---------------------------------------------------------------------------
+# 局外天賦（test_sim）
+# ---------------------------------------------------------------------------
+func _tal_empty_tree() -> Dictionary:
+	return {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0}
+
+
+func _tal_spent(tree: String, small: Array, strong: Array, core: String = "", mastery: int = 0) -> Dictionary:
+	var out := {"tower": _tal_empty_tree(), "monster": _tal_empty_tree(), "gold": _tal_empty_tree()}
+	out[tree] = {
+		"small": [int(small[0]), int(small[1])],
+		"strong": [int(strong[0]), int(strong[1])],
+		"core": core, "mastery": mastery,
+	}
+	return out
+
+
+func _tal_route(tree: String, core: String = "", mastery: int = 0) -> Dictionary:
+	if tree == "gold":
+		return _tal_spent(tree, [4, 1], [3, 2], core, mastery)
+	return _tal_spent(tree, [3, 2], [2, 3], core, mastery)
+
+
+## 起塔並設定金幣（唔自動補錢），回傳 apply_action 結果。
+func _tal_build(s: Simulation, player_index: int, tower_type: String, col: int, row: int, gold: int = 100000) -> Dictionary:
+	var p = s.state.players[player_index]
+	if not p.tower_cards.has(tower_type):
+		p.tower_cards.append(tower_type)
+	p.gold = gold
+	var r: Dictionary = s.apply_action(p.id, {"kind": "build", "tower_type": tower_type, "col": col, "row": row})
+	s.drain_events()
+	return r
+
+
+func _run_base_wave(s: Simulation) -> Array:
+	var events: Array = []
+	var guard: int = 0
+	while s.state.monsters.is_empty() and guard < 600:
+		events.append_array(_step_once(s))
+		guard += 1
+	return events
+
+
+func _test_talent_mods_formulas() -> void:
+	var ident: Dictionary = GameData.talent_mods({})
+	_check(ident.size() == 18, "talent_mods identity has 18 keys (got %d)" % ident.size())
+	_check(ident == GameData.identity_talent_mods(), "identity_talent_mods == talent_mods({})")
+	_check(_approx(float(ident["tower_hp_mult"]), 1.0) and _approx(float(ident["tower_damage_mult"]), 1.0), "identity tower hp/dmg 1.0")
+	_check(_approx(float(ident["tower_interval_mult"]), 1.0) and _approx(float(ident["tower_build_mult"]), 1.0) and _approx(float(ident["tower_upgrade_mult"]), 1.0), "identity tower interval/build/upgrade 1.0")
+	_check(_approx(float(ident["monster_hp_mult"]), 1.0) and _approx(float(ident["monster_speed_mult"]), 1.0) and _approx(float(ident["monster_armor_bonus"]), 0.0) and _approx(float(ident["monster_upgrade_mult"]), 1.0), "identity monster mods")
+	_check(int(ident["base_wave_count"]) == 10 and _approx(float(ident["base_wave_hp_mult"]), 1.0) and int(ident["base_wave_leak_bonus"]) == 0, "identity base wave")
+	_check(int(ident["start_gold_bonus"]) == 0 and int(ident["income_bonus"]) == 0 and _approx(float(ident["bounty_mult"]), 1.0) and int(ident["vault_bonus"]) == 0 and _approx(float(ident["vault_cost_mult"]), 1.0), "identity gold mods")
+	_check(ident["core"] == {"tower": "", "monster": "", "gold": ""}, "identity cores empty")
+
+	# --- 塔類：小強滿（無核心）---
+	var t_base: Dictionary = GameData.talent_mods(_tal_route("tower"))
+	_check(_approx(float(t_base["tower_hp_mult"]), 1.21, 1e-9), "tower small+strong hp 1.21 (got %.4f)" % float(t_base["tower_hp_mult"]))
+	_check(_approx(float(t_base["tower_damage_mult"]), 1.16, 1e-9), "tower small+strong dmg 1.16 (got %.4f)" % float(t_base["tower_damage_mult"]))
+	_check(str(t_base["core"]["tower"]) == "" and _approx(float(t_base["tower_interval_mult"]), 1.0) and _approx(float(t_base["tower_build_mult"]), 1.0) and _approx(float(t_base["tower_upgrade_mult"]), 1.0), "tower no core -> interval/build/upgrade 1.0")
+
+	# 破陣 m0/5/10
+	var br0: Dictionary = GameData.talent_mods(_tal_route("tower", "break", 0))
+	var br5: Dictionary = GameData.talent_mods(_tal_route("tower", "break", 5))
+	var br10: Dictionary = GameData.talent_mods(_tal_route("tower", "break", 10))
+	_check(str(br0["core"]["tower"]) == "break" and _approx(float(br0["tower_damage_mult"]), 1.16 * 1.15, 1e-9), "break m0 dmg 1.16x1.15 (got %.4f)" % float(br0["tower_damage_mult"]))
+	_check(_approx(float(br5["tower_damage_mult"]), 1.16 * 1.225, 1e-9), "break m5 dmg 1.16x1.225 (got %.4f)" % float(br5["tower_damage_mult"]))
+	_check(_approx(float(br10["tower_damage_mult"]), 1.16 * 1.30, 1e-9), "break m10 dmg 1.16x1.30 (got %.4f)" % float(br10["tower_damage_mult"]))
+	_check(_approx(float(br10["tower_hp_mult"]), 1.21, 1e-9), "break leaves tower hp 1.21")
+
+	# 疾風 m0/5/10
+	var sw0: Dictionary = GameData.talent_mods(_tal_route("tower", "swift", 0))
+	var sw5: Dictionary = GameData.talent_mods(_tal_route("tower", "swift", 5))
+	var sw10: Dictionary = GameData.talent_mods(_tal_route("tower", "swift", 10))
+	_check(str(sw0["core"]["tower"]) == "swift" and _approx(float(sw0["tower_interval_mult"]), 0.85, 1e-9), "swift m0 interval 0.85 (got %.4f)" % float(sw0["tower_interval_mult"]))
+	_check(_approx(float(sw5["tower_interval_mult"]), 0.82, 1e-9), "swift m5 interval 0.82 (got %.4f)" % float(sw5["tower_interval_mult"]))
+	_check(_approx(float(sw10["tower_interval_mult"]), 0.79, 1e-9), "swift m10 interval 0.79 (got %.4f)" % float(sw10["tower_interval_mult"]))
+	_check(_approx(float(sw10["tower_damage_mult"]), 1.16, 1e-9), "swift leaves tower dmg 1.16")
+
+	# 巧築 m0/5/10
+	var ar0: Dictionary = GameData.talent_mods(_tal_route("tower", "artisan", 0))
+	var ar5: Dictionary = GameData.talent_mods(_tal_route("tower", "artisan", 5))
+	var ar10: Dictionary = GameData.talent_mods(_tal_route("tower", "artisan", 10))
+	_check(str(ar0["core"]["tower"]) == "artisan" and _approx(float(ar0["tower_build_mult"]), 0.85, 1e-9) and _approx(float(ar0["tower_upgrade_mult"]), 0.80, 1e-9), "artisan m0 build 0.85 / upgrade 0.80 (got %.3f/%.3f)" % [float(ar0["tower_build_mult"]), float(ar0["tower_upgrade_mult"])])
+	_check(_approx(float(ar5["tower_build_mult"]), 0.825, 1e-9) and _approx(float(ar5["tower_upgrade_mult"]), 0.725, 1e-9), "artisan m5 build 0.825 / upgrade 0.725")
+	_check(_approx(float(ar10["tower_build_mult"]), 0.80, 1e-9) and _approx(float(ar10["tower_upgrade_mult"]), 0.65, 1e-9), "artisan m10 build 0.80 / upgrade 0.65 (got %.3f/%.3f)" % [float(ar10["tower_build_mult"]), float(ar10["tower_upgrade_mult"])])
+
+	# --- 怪類 ---
+	var m_base: Dictionary = GameData.talent_mods(_tal_route("monster"))
+	_check(_approx(float(m_base["monster_hp_mult"]), 1.21, 1e-9) and _approx(float(m_base["monster_speed_mult"]), 1.16, 1e-9), "monster small+strong hp 1.21 / speed 1.16 (got %.3f/%.3f)" % [float(m_base["monster_hp_mult"]), float(m_base["monster_speed_mult"])])
+	_check(_approx(float(m_base["monster_armor_bonus"]), 0.0) and _approx(float(m_base["monster_upgrade_mult"]), 1.0) and int(m_base["base_wave_count"]) == 10 and _approx(float(m_base["base_wave_hp_mult"]), 1.0) and int(m_base["base_wave_leak_bonus"]) == 0, "monster no core -> identity extras")
+	# 獸王 m0/5/10
+	var be0: Dictionary = GameData.talent_mods(_tal_route("monster", "beast", 0))
+	var be5: Dictionary = GameData.talent_mods(_tal_route("monster", "beast", 5))
+	var be10: Dictionary = GameData.talent_mods(_tal_route("monster", "beast", 10))
+	_check(str(be0["core"]["monster"]) == "beast" and _approx(float(be0["monster_hp_mult"]), 1.41, 1e-9) and _approx(float(be0["monster_armor_bonus"]), 1.0), "beast m0 hp 1.41 armor 1 (got %.3f)" % float(be0["monster_hp_mult"]))
+	_check(_approx(float(be5["monster_hp_mult"]), 1.51, 1e-9), "beast m5 hp 1.51 (got %.3f)" % float(be5["monster_hp_mult"]))
+	_check(_approx(float(be10["monster_hp_mult"]), 1.61, 1e-9) and _approx(float(be10["monster_armor_bonus"]), 1.0), "beast m10 hp 1.61 armor 1 (got %.3f)" % float(be10["monster_hp_mult"]))
+	# 督軍 m0/5/10
+	var wl0: Dictionary = GameData.talent_mods(_tal_route("monster", "warlord", 0))
+	var wl5: Dictionary = GameData.talent_mods(_tal_route("monster", "warlord", 5))
+	var wl10: Dictionary = GameData.talent_mods(_tal_route("monster", "warlord", 10))
+	_check(str(wl0["core"]["monster"]) == "warlord" and _approx(float(wl0["monster_speed_mult"]), 1.28, 1e-9) and _approx(float(wl0["monster_upgrade_mult"]), 0.75, 1e-9), "warlord m0 speed 1.28 upgrade 0.75 (got %.3f)" % float(wl0["monster_speed_mult"]))
+	_check(_approx(float(wl5["monster_speed_mult"]), 1.33, 1e-9), "warlord m5 speed 1.33 (got %.3f)" % float(wl5["monster_speed_mult"]))
+	_check(_approx(float(wl10["monster_speed_mult"]), 1.38, 1e-9) and _approx(float(wl10["monster_hp_mult"]), 1.21, 1e-9), "warlord m10 speed 1.38 hp 1.21 (got %.3f)" % float(wl10["monster_speed_mult"]))
+	# 潮湧 m0/5/10
+	var ti0: Dictionary = GameData.talent_mods(_tal_route("monster", "tide", 0))
+	var ti5: Dictionary = GameData.talent_mods(_tal_route("monster", "tide", 5))
+	var ti10: Dictionary = GameData.talent_mods(_tal_route("monster", "tide", 10))
+	_check(str(ti0["core"]["monster"]) == "tide" and int(ti0["base_wave_count"]) == 11 and _approx(float(ti0["base_wave_hp_mult"]), 1.10, 1e-9) and int(ti0["base_wave_leak_bonus"]) == 1, "tide m0 count 11 hp 1.10 leak 1")
+	_check(int(ti5["base_wave_count"]) == 11 and _approx(float(ti5["base_wave_hp_mult"]), 1.15, 1e-9) and int(ti5["base_wave_leak_bonus"]) == 1, "tide m5 count 11 hp 1.15 leak 1")
+	_check(int(ti10["base_wave_count"]) == 11 and _approx(float(ti10["base_wave_hp_mult"]), 1.20, 1e-9) and int(ti10["base_wave_leak_bonus"]) == 1, "tide m10 count 11 hp 1.20 leak 1 (got %.3f)" % float(ti10["base_wave_hp_mult"]))
+
+	# --- 金幣 ---
+	var g_base: Dictionary = GameData.talent_mods(_tal_route("gold"))
+	_check(int(g_base["start_gold_bonus"]) == 30 and int(g_base["income_bonus"]) == 5, "gold small+strong start +30 income +5 (got %d/%d)" % [int(g_base["start_gold_bonus"]), int(g_base["income_bonus"])])
+	_check(_approx(float(g_base["bounty_mult"]), 1.0) and int(g_base["vault_bonus"]) == 0 and _approx(float(g_base["vault_cost_mult"]), 1.0), "gold no core -> bounty/vault identity")
+	# 稅收 m0/4/5/10
+	var tx0: Dictionary = GameData.talent_mods(_tal_route("gold", "tax", 0))
+	var tx4: Dictionary = GameData.talent_mods(_tal_route("gold", "tax", 4))
+	var tx5: Dictionary = GameData.talent_mods(_tal_route("gold", "tax", 5))
+	var tx10: Dictionary = GameData.talent_mods(_tal_route("gold", "tax", 10))
+	_check(str(tx0["core"]["gold"]) == "tax" and int(tx0["income_bonus"]) == 7 and int(tx0["vault_bonus"]) == 0, "tax m0 income 5+2=7 vault_bonus 0 (got %d/%d)" % [int(tx0["income_bonus"]), int(tx0["vault_bonus"])])
+	_check(int(tx4["vault_bonus"]) == 0 and int(tx4["income_bonus"]) == 7, "tax m4 vault_bonus 0")
+	_check(int(tx5["vault_bonus"]) == 1 and int(tx5["income_bonus"]) == 7, "tax m5 vault_bonus 1 (got %d)" % int(tx5["vault_bonus"]))
+	_check(int(tx10["vault_bonus"]) == 2 and int(tx10["income_bonus"]) == 7, "tax m10 vault_bonus 2 income 7 (got %d/%d)" % [int(tx10["vault_bonus"]), int(tx10["income_bonus"])])
+	_check(int(tx10["start_gold_bonus"]) == 30 and _approx(float(tx10["vault_cost_mult"]), 1.0), "tax keeps start 30 vault cost 1.0")
+	# 賞金 m0/5/10
+	var bn0: Dictionary = GameData.talent_mods(_tal_route("gold", "bounty", 0))
+	var bn5: Dictionary = GameData.talent_mods(_tal_route("gold", "bounty", 5))
+	var bn10: Dictionary = GameData.talent_mods(_tal_route("gold", "bounty", 10))
+	_check(str(bn0["core"]["gold"]) == "bounty" and _approx(float(bn0["bounty_mult"]), 1.30, 1e-9), "bounty m0 1.30 (got %.3f)" % float(bn0["bounty_mult"]))
+	_check(_approx(float(bn5["bounty_mult"]), 1.40, 1e-9), "bounty m5 1.40 (got %.3f)" % float(bn5["bounty_mult"]))
+	_check(_approx(float(bn10["bounty_mult"]), 1.50, 1e-9), "bounty m10 1.50 (got %.3f)" % float(bn10["bounty_mult"]))
+	# 金庫 m0/5/10
+	var vl0: Dictionary = GameData.talent_mods(_tal_route("gold", "vault", 0))
+	var vl5: Dictionary = GameData.talent_mods(_tal_route("gold", "vault", 5))
+	var vl10: Dictionary = GameData.talent_mods(_tal_route("gold", "vault", 10))
+	_check(str(vl0["core"]["gold"]) == "vault" and int(vl0["vault_bonus"]) == 3 and _approx(float(vl0["vault_cost_mult"]), 0.80, 1e-9), "vault m0 bonus 3 cost 0.80 (got %.3f)" % float(vl0["vault_cost_mult"]))
+	_check(int(vl5["vault_bonus"]) == 3 and _approx(float(vl5["vault_cost_mult"]), 0.75, 1e-9), "vault m5 bonus 3 cost 0.75")
+	_check(int(vl10["vault_bonus"]) == 3 and _approx(float(vl10["vault_cost_mult"]), 0.70, 1e-9), "vault m10 bonus 3 cost 0.70 (got %.3f)" % float(vl10["vault_cost_mult"]))
+	_check(int(vl10["income_bonus"]) == 5, "vault keeps income +5")
+
+	# --- clamp／前置／隔離 ---
+	var over: Dictionary = _tal_route("tower", "swift", 99)
+	var over_m: Dictionary = GameData.talent_mods(over)
+	_check(_approx(float(over_m["tower_interval_mult"]), 0.79, 1e-9), "swift mastery 99 clamps to 10 -> 0.79 (got %.4f)" % float(over_m["tower_interval_mult"]))
+	_check(float(over_m["tower_interval_mult"]) >= 0.50 - 1e-9, "swift interval floor >= 0.50")
+	var over_ar: Dictionary = GameData.talent_mods(_tal_route("tower", "artisan", 99))
+	_check(_approx(float(over_ar["tower_build_mult"]), 0.80, 1e-9) and _approx(float(over_ar["tower_upgrade_mult"]), 0.65, 1e-9), "artisan mastery 99 clamps to 10")
+	_check(float(over_ar["tower_build_mult"]) >= 0.50 - 1e-9 and float(over_ar["tower_upgrade_mult"]) >= 0.50 - 1e-9, "artisan cost floors >= 0.50")
+	var neg: Dictionary = GameData.talent_mods(_tal_route("tower", "swift", -3))
+	_check(_approx(float(neg["tower_interval_mult"]), 0.85, 1e-9), "swift mastery -3 clamps to 0 -> 0.85 (got %.4f)" % float(neg["tower_interval_mult"]))
+	# strong 前置未滿 → strong 歸 0
+	var link: Dictionary = GameData.talent_mods(_tal_spent("tower", [2, 0], [2, 0]))
+	_check(_approx(float(link["tower_hp_mult"]), 1.06, 1e-9) and _approx(float(link["tower_damage_mult"]), 1.0, 1e-9), "strong zeroed when small link not max (hp 1.06, got %.3f)" % float(link["tower_hp_mult"]))
+	# 無小強前置 → 核心清空
+	var no_pre: Dictionary = GameData.talent_mods({"tower": {"small": [0, 0], "strong": [0, 0], "core": "break", "mastery": 10}})
+	_check(str(no_pre["core"]["tower"]) == "" and _approx(float(no_pre["tower_damage_mult"]), 1.0), "core cleared without small/strong prereq")
+	# 非法核心 id → 清空
+	var bad_core: Dictionary = GameData.talent_mods(_tal_spent("tower", [3, 2], [2, 3], "beast", 5))
+	_check(str(bad_core["core"]["tower"]) == "" and _approx(float(bad_core["tower_damage_mult"]), 1.16, 1e-9), "cross-tree core id rejected")
+	# 跨版隔離：只點塔版 → 怪／金 identity
+	_check(_approx(float(br10["monster_hp_mult"]), 1.0) and _approx(float(br10["monster_speed_mult"]), 1.0) and int(br10["start_gold_bonus"]) == 0 and int(br10["income_bonus"]) == 0 and _approx(float(br10["bounty_mult"]), 1.0) and int(br10["vault_bonus"]) == 0, "tower talents isolated from monster/gold")
+	# 只點金版 → 塔／怪 identity
+	_check(_approx(float(vl10["tower_hp_mult"]), 1.0) and _approx(float(vl10["tower_damage_mult"]), 1.0) and _approx(float(vl10["monster_hp_mult"]), 1.0) and _approx(float(vl10["monster_speed_mult"]), 1.0), "gold talents isolated from tower/monster")
+
+
+func _test_talent_sim_combat() -> void:
+	var spent_break10: Dictionary = _tal_route("tower", "break", 10)
+	var s := _new_sim(301, {"talents": spent_break10})
+	var p = s.state.players[0]
+	_check(p.talent_mods == GameData.talent_mods(spent_break10), "human seat gets snapshot talent mods")
+	for i in range(1, 4):
+		_check(s.state.players[i].talent_mods == GameData.identity_talent_mods(), "AI seat %d identity mods" % i)
+	# snapshot 隔離：對局開始後改 options 唔影響
+	var opts: Dictionary = {"talents": _tal_route("tower", "break", 10)}
+	var s0 := _new_sim(302, opts)
+	var snap_before: Dictionary = s0.state.players[0].talent_mods.duplicate(true)
+	opts["talents"]["tower"]["core"] = "swift"
+	opts["talents"]["tower"]["mastery"] = 0
+	_check(s0.state.players[0].talent_mods == snap_before, "snapshot isolated from later option mutation")
+	_check(str(s0.state.players[0].talent_mods["core"]["tower"]) == "break", "snapshot core stays break")
+
+	# 箭塔 Lv1 傷害：破陣精研 10 → 11×1.16×1.30 = 16.588；m0 → 14.674；只小強 → 12.76；AI → 11
+	_tal_build(s, 0, "arrow", 5, 5, 1000)
+	var arrow = _tower(s, 0, 5, 5)
+	_check(arrow != null, "talent arrow built")
+	if arrow != null:
+		_check(_approx(s.tower_damage(arrow), 16.588, 1e-6), "arrow Lv1 dmg break m10 = 16.588 (got %.4f)" % s.tower_damage(arrow))
+	_check(_approx(GameData.tower_damage_of(p, "arrow", 1), 16.588, 1e-6), "tower_damage_of break m10 = 16.588")
+	_tal_build(s, 1, "arrow", 5, 5, 1000)
+	var ai_arrow = _tower(s, 1, 5, 5)
+	_check(ai_arrow != null and _approx(s.tower_damage(ai_arrow), 11.0, 1e-9), "AI arrow dmg 11 (got %.4f)" % (s.tower_damage(ai_arrow) if ai_arrow != null else -1.0))
+	var s_m0 := _new_sim(303, {"talents": _tal_route("tower", "break", 0)})
+	_check(_approx(GameData.tower_damage_of(s_m0.state.players[0], "arrow", 1), 14.674, 1e-6), "arrow dmg break m0 = 14.674 (got %.4f)" % GameData.tower_damage_of(s_m0.state.players[0], "arrow", 1))
+	var s_small := _new_sim(304, {"talents": _tal_route("tower")})
+	_check(_approx(GameData.tower_damage_of(s_small.state.players[0], "arrow", 1), 12.76, 1e-6), "arrow dmg small+strong only = 12.76 (got %.4f)" % GameData.tower_damage_of(s_small.state.players[0], "arrow", 1))
+	# range 不變
+	_check(_approx(GameData.tower_range_of("arrow", 1), 3.5), "tower_range_of arrow Lv1 unchanged 3.5")
+	_check(_approx(GameData.tower_range_of("arrow", 5), 4.7), "tower_range_of arrow Lv5 unchanged 4.7")
+	if arrow != null:
+		_check(_approx(s.tower_range(arrow), 3.5), "tower_range arrow unchanged 3.5 (got %.3f)" % s.tower_range(arrow))
+
+	# 箭塔 HP 小強滿：160 × 1.21 = 193.6 → 194
+	var s_hp := _new_sim(305, {"talents": _tal_route("tower")})
+	var p_hp = s_hp.state.players[0]
+	_check(_approx(GameData.tower_max_hp_of(p_hp, "arrow", 1), 194.0), "arrow max hp small+strong full = 194 (got %.1f)" % GameData.tower_max_hp_of(p_hp, "arrow", 1))
+	_tal_build(s_hp, 0, "arrow", 5, 5, 1000)
+	var a_hp = _tower(s_hp, 0, 5, 5)
+	_check(a_hp != null and _approx(a_hp.hp, 194.0) and _approx(a_hp.max_hp, 194.0), "built arrow hp/max_hp 194")
+	_check(_approx(GameData.tower_max_hp_of(s_hp.state.players[1], "arrow", 1), 160.0), "AI arrow max hp unchanged 160")
+
+	# 疾風 m10／m0 interval：0.7 × 0.79 = 0.553／0.7 × 0.85 = 0.595
+	var s_sw10 := _new_sim(306, {"talents": _tal_route("tower", "swift", 10)})
+	_tal_build(s_sw10, 0, "arrow", 5, 5, 1000)
+	var sw10 = _tower(s_sw10, 0, 5, 5)
+	_check(sw10 != null and _approx(s_sw10._effective_interval(sw10), 0.553, 1e-9), "swift m10 arrow interval 0.553 (got %.4f)" % (s_sw10._effective_interval(sw10) if sw10 != null else -1.0))
+	# 增幅塔 Lv1 +20% 攻速疊乘：0.7 × 0.8 × 0.79 = 0.4424
+	_tal_build(s_sw10, 0, "amplifier", 5, 6, 1000)
+	_check(sw10 != null and _approx(s_sw10._effective_interval(sw10), 0.4424, 1e-9), "swift m10 + amp Lv1 interval 0.4424 (got %.4f)" % (s_sw10._effective_interval(sw10) if sw10 != null else -1.0))
+	var s_sw0 := _new_sim(307, {"talents": _tal_route("tower", "swift", 0)})
+	_tal_build(s_sw0, 0, "arrow", 5, 5, 1000)
+	var sw0 = _tower(s_sw0, 0, 5, 5)
+	_check(sw0 != null and _approx(s_sw0._effective_interval(sw0), 0.595, 1e-9), "swift m0 arrow interval 0.595 (got %.4f)" % (s_sw0._effective_interval(sw0) if sw0 != null else -1.0))
+	_tal_build(s_sw0, 0, "amplifier", 5, 6, 1000)
+	_check(sw0 != null and _approx(s_sw0._effective_interval(sw0), 0.476, 1e-9), "swift m0 + amp Lv1 interval 0.476 (got %.4f)" % (s_sw0._effective_interval(sw0) if sw0 != null else -1.0))
+
+
+func _test_talent_sim_costs() -> void:
+	# 巧築 m10：造箭塔 32、升級 47；m0：34／58
+	var s := _new_sim(310, {"talents": _tal_route("tower", "artisan", 10)})
+	var p = s.state.players[0]
+	p.tower_cards.append("arrow")
+	p.gold = 500
+	var r: Dictionary = s.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 5})
+	s.drain_events()
+	_check(r.get("ok", false) and p.gold == 500 - 32, "artisan m10 arrow build 32 (gold=%d)" % p.gold)
+	var arrow = _tower(s, 0, 5, 5)
+	p.gold = 500
+	r = s.apply_action("crimson", {"kind": "upgrade", "tower_id": arrow.id})
+	s.drain_events()
+	_check(r.get("ok", false) and p.gold == 500 - 47, "artisan m10 arrow upgrade 47 (gold=%d)" % p.gold)
+	var s0 := _new_sim(311, {"talents": _tal_route("tower", "artisan", 0)})
+	var p0 = s0.state.players[0]
+	p0.tower_cards.append("arrow")
+	p0.gold = 500
+	s0.apply_action("crimson", {"kind": "build", "tower_type": "arrow", "col": 5, "row": 5})
+	s0.drain_events()
+	_check(p0.gold == 500 - 34, "artisan m0 arrow build 34 (gold=%d)" % p0.gold)
+	var a0 = _tower(s0, 0, 5, 5)
+	p0.gold = 500
+	s0.apply_action("crimson", {"kind": "upgrade", "tower_id": a0.id})
+	s0.drain_events()
+	_check(p0.gold == 500 - 58, "artisan m0 arrow upgrade 58 (gold=%d)" % p0.gold)
+
+	# 金庫造價 vault m0 60／m10 53；升級 m0 108／m10 95
+	var sv0 := _new_sim(312, {"talents": _tal_route("gold", "vault", 0)})
+	var pv0 = sv0.state.players[0]
+	pv0.tower_cards.append("vault")
+	pv0.gold = 1000
+	sv0.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	sv0.drain_events()
+	_check(pv0.gold == 1000 - 60, "vault m0 build 60 (gold=%d)" % pv0.gold)
+	var v0 = _tower(sv0, 0, 5, 5)
+	pv0.gold = 1000
+	sv0.apply_action("crimson", {"kind": "upgrade", "tower_id": v0.id})
+	sv0.drain_events()
+	_check(pv0.gold == 1000 - 108, "vault m0 upgrade round(135x0.80)=108 (gold=%d)" % pv0.gold)
+	var sv10 := _new_sim(313, {"talents": _tal_route("gold", "vault", 10)})
+	var pv10 = sv10.state.players[0]
+	pv10.tower_cards.append("vault")
+	pv10.gold = 1000
+	sv10.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	sv10.drain_events()
+	_check(pv10.gold == 1000 - 53, "vault m10 build round(52.5)=53 (gold=%d)" % pv10.gold)
+	var v10 = _tower(sv10, 0, 5, 5)
+	pv10.gold = 1000
+	sv10.apply_action("crimson", {"kind": "upgrade", "tower_id": v10.id})
+	sv10.drain_events()
+	_check(pv10.gold == 1000 - 95, "vault m10 upgrade round(94.5)=95 (gold=%d)" % pv10.gold)
+
+	# 疊乘：巧築 m0 + 金庫 m0 → 造 vault round(75×0.85×0.80)=51；升 round(135×0.80×0.80)=86
+	var spent_both: Dictionary = _tal_route("tower", "artisan", 0)
+	spent_both["gold"] = _tal_spent("gold", [4, 1], [3, 2], "vault", 0)["gold"]
+	var sb := _new_sim(314, {"talents": spent_both})
+	var pb = sb.state.players[0]
+	pb.tower_cards.append("vault")
+	pb.gold = 1000
+	sb.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	sb.drain_events()
+	_check(pb.gold == 1000 - 51, "artisan x vault build 51 (gold=%d)" % pb.gold)
+	var vb = _tower(sb, 0, 5, 5)
+	pb.gold = 1000
+	sb.apply_action("crimson", {"kind": "upgrade", "tower_id": vb.id})
+	sb.drain_events()
+	_check(pb.gold == 1000 - 86, "artisan x vault upgrade 86 (gold=%d)" % pb.gold)
+
+	# 督軍滿：grunt 升級費 ×0.75：raw 75 → round(56.25) = 56
+	var sw := _new_sim(315, {"talents": _tal_route("monster", "warlord", 10)})
+	var pw = sw.state.players[0]
+	pw.gold = 1000
+	var ur: Dictionary = sw.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
+	sw.drain_events()
+	_check(ur.get("ok", false) and pw.gold == 1000 - 56, "warlord m10 grunt upgrade 56 (gold=%d)" % pw.gold)
+	_check(int(pw.monster_levels.get("grunt", 0)) == 2, "warlord grunt now Lv2")
+	# AI 升級費不變 75
+	var pa = sw.state.players[1]
+	if not pa.monster_cards.has("grunt"):
+		pa.monster_cards.append("grunt")
+	pa.monster_levels["grunt"] = 1
+	pa.gold = 1000
+	sw.apply_action(pa.id, {"kind": "upgradeMonster", "monster_type": "grunt"})
+	sw.drain_events()
+	_check(pa.gold == 1000 - 75, "AI grunt upgrade unchanged 75 (gold=%d)" % pa.gold)
+	# 無天賦 human 升級費 75
+	var sn := _new_sim(316)
+	var pn = sn.state.players[0]
+	pn.gold = 1000
+	sn.apply_action("crimson", {"kind": "upgradeMonster", "monster_type": "grunt"})
+	sn.drain_events()
+	_check(pn.gold == 1000 - 75, "no-talent grunt upgrade 75 (gold=%d)" % pn.gold)
+
+
+func _test_talent_sim_income() -> void:
+	# 開局資金：金小強滿 150+12+18=180；AI 150
+	var s_open := _new_sim(320, {"talents": _tal_route("gold")})
+	_check(s_open.state.players[0].gold == 180, "start gold 180 with gold small+strong (got %d)" % s_open.state.players[0].gold)
+	for i in range(1, 4):
+		_check(s_open.state.players[i].gold == 150, "AI seat %d start gold 150 (got %d)" % [i, s_open.state.players[i].gold])
+	# 稅收 m0：無金庫 12+5+2=19；有 Lv1 金庫 vault bonus 5 → 24
+	var s := _new_sim(321, {"talents": _tal_route("gold", "tax", 0)})
+	var p = s.state.players[0]
+	_check(s.vault_income_bonus(p) == 0, "tax m0 no vault -> vault bonus 0")
+	_check(s.income_per_tick(p) == 19, "tax m0 income per tick 19 (got %d)" % s.income_per_tick(p))
+	p.tower_cards.append("vault")
+	p.gold = 500
+	s.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	s.drain_events()
+	_check(s.vault_income_bonus(p) == 5, "tax m0 vault bonus 5 (got %d)" % s.vault_income_bonus(p))
+	_check(s.income_per_tick(p) == 24, "tax m0 with vault income per tick 24 (got %d)" % s.income_per_tick(p))
+	# 收入結算事件用天賦後金額：第一次收入 +24
+	p.gold = 0
+	s.state.next_base_wave_at = 9999.0
+	var events: Array = _advance(s, 20.5)
+	var inc: Array = _events_named(events, "income")
+	_check(p.gold == 24, "tax m0 vault income paid 24 (got %d)" % p.gold)
+	_check(inc.size() == 4 and int(inc[0].get("amount", 0)) == 24 and str(inc[0].get("player", "")) == "crimson", "income event amount 24 for crimson")
+	# 稅收 m10：vault_bonus floor(10/5)=2 → 每座 Lv1 金庫 5+2=7；income_per_tick = 12+7+7 = 26
+	var s10 := _new_sim(322, {"talents": _tal_route("gold", "tax", 10)})
+	var p10 = s10.state.players[0]
+	p10.tower_cards.append("vault")
+	p10.gold = 500
+	s10.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	s10.drain_events()
+	_check(s10.vault_income_bonus(p10) == 7, "tax m10 vault bonus 5+2=7 (got %d)" % s10.vault_income_bonus(p10))
+	_check(s10.income_per_tick(p10) == 26, "tax m10 income per tick 26 (got %d)" % s10.income_per_tick(p10))
+	p10.gold = 500
+	s10.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 6})
+	s10.drain_events()
+	_check(s10.vault_income_bonus(p10) == 14, "tax m10 two vaults 7 each = 14 (got %d)" % s10.vault_income_bonus(p10))
+	# 金庫核心 m0：vault_bonus 3 → 每座 Lv1 5+3=8；income_per_tick = 12+8+5 = 25
+	var sv := _new_sim(323, {"talents": _tal_route("gold", "vault", 0)})
+	var pv = sv.state.players[0]
+	pv.tower_cards.append("vault")
+	pv.gold = 500
+	sv.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	sv.drain_events()
+	_check(sv.vault_income_bonus(pv) == 8, "vault core m0 vault bonus 5+3=8 (got %d)" % sv.vault_income_bonus(pv))
+	_check(sv.income_per_tick(pv) == 25, "vault core m0 income per tick 25 (got %d)" % sv.income_per_tick(pv))
+	# 金庫結算（vault 滿）：每座 5+3=8（精研只減造價，唔加結算）
+	var sv10 := _new_sim(324, {"talents": _tal_route("gold", "vault", 10)})
+	var pv10 = sv10.state.players[0]
+	pv10.tower_cards.append("vault")
+	pv10.gold = 500
+	sv10.apply_action("crimson", {"kind": "build", "tower_type": "vault", "col": 5, "row": 5})
+	sv10.drain_events()
+	_check(sv10.vault_income_bonus(pv10) == 8, "vault core m10 vault bonus stays 8 (got %d)" % sv10.vault_income_bonus(pv10))
+
+
+func _test_talent_sim_monsters() -> void:
+	# --- 獸王 ---
+	var sb := _new_sim(330, {"talents": _tal_route("monster", "beast", 10)})
+	var mb = sb.spawn_monster_at("crimson", 0, "grunt", 5, 5)
+	_check(_approx(mb.max_hp, 64.0) and _approx(mb.hp, 64.0), "beast m10 spawned grunt hp 40x1.61=64.4->64 (got %.1f)" % mb.max_hp)
+	_check(int(mb.armor_bonus) == 1, "beast m10 armor +1 (got %d)" % mb.armor_bonus)
+	var mai = sb.spawn_monster_at("azure", 0, "grunt", 5, 5)
+	_check(_approx(mai.max_hp, 40.0) and int(mai.armor_bonus) == 0, "AI grunt unaffected hp 40 armor 0")
+	var sb0 := _new_sim(331, {"talents": _tal_route("monster", "beast", 0)})
+	_check(_approx(sb0.spawn_monster_at("crimson", 0, "grunt", 5, 5).max_hp, 56.0), "beast m0 grunt hp 40x1.41=56.4->56")
+	# 獸王基礎波：crimson 波 grunt 16×1.61=25.76→26、armor +1；AI 賽道 16／armor 0
+	var swave := _new_sim(334, {"talents": _tal_route("monster", "beast", 10)})
+	_run_base_wave(swave)
+	var beast_crimson: Array = []
+	var beast_others: Array = []
+	for m in swave.state.monsters:
+		if m.owner == "crimson":
+			beast_crimson.append(m)
+		else:
+			beast_others.append(m)
+	_check(beast_crimson.size() == 10, "beast base wave crimson 10 grunts (got %d)" % beast_crimson.size())
+	if beast_crimson.size() > 0:
+		_check(_approx(beast_crimson[0].max_hp, 26.0), "beast base wave grunt hp 26 (got %.1f)" % beast_crimson[0].max_hp)
+		_check(int(beast_crimson[0].armor_bonus) == 1, "beast base wave grunt armor +1 (got %d)" % beast_crimson[0].armor_bonus)
+		_check(int(beast_crimson[0].leak_bonus) == 0 and _approx(beast_crimson[0].speed_mult, 1.16, 1e-9), "beast base wave leak 0 speed x1.16 (small+strong) (got %.3f)" % beast_crimson[0].speed_mult)
+	_check(beast_others.size() == 30, "beast base wave other lanes 30 grunts (got %d)" % beast_others.size())
+	if beast_others.size() > 0:
+		_check(_approx(beast_others[0].max_hp, 16.0) and int(beast_others[0].armor_bonus) == 0, "beast other lanes base grunt 16 armor 0")
+
+	# --- 督軍 ---
+	var sw := _new_sim(332, {"talents": _tal_route("monster", "warlord", 10)})
+	var mw = sw.spawn_monster_at("crimson", 0, "grunt", 5, 5)
+	_check(_approx(mw.speed_mult, 1.38, 1e-9), "warlord m10 speed 1.38 (got %.3f)" % mw.speed_mult)
+	var mw_ai = sw.spawn_monster_at("azure", 0, "grunt", 5, 5)
+	_check(_approx(mw_ai.speed_mult, 1.0, 1e-9), "AI grunt speed 1.0")
+	var sw0 := _new_sim(333, {"talents": _tal_route("monster", "warlord", 0)})
+	_check(_approx(sw0.spawn_monster_at("crimson", 0, "grunt", 5, 5).speed_mult, 1.28, 1e-9), "warlord m0 speed 1.28")
+
+	# --- 潮湧 ---
+	var stide := _new_sim(335, {"talents": _tal_route("monster", "tide", 10)})
+	var ev_t: Array = _run_base_wave(stide)
+	_check(stide.state.monsters.size() == 41, "tide m10 base wave 41 monsters (got %d)" % stide.state.monsters.size())
+	var tide_m: Array = []
+	var tide_others: Array = []
+	for m in stide.state.monsters:
+		if m.owner == "crimson":
+			tide_m.append(m)
+		else:
+			tide_others.append(m)
+	_check(tide_m.size() == 11, "tide m10 crimson 11 grunts (got %d)" % tide_m.size())
+	_check(tide_others.size() == 30, "tide m10 other lanes 30 grunts (got %d)" % tide_others.size())
+	if tide_m.size() > 0:
+		_check(_approx(tide_m[0].max_hp, 23.0), "tide m10 base grunt hp 16x1.21x1.20=23.232->23 (got %.1f)" % tide_m[0].max_hp)
+		_check(int(tide_m[0].leak_bonus) == 1, "tide m10 base grunt leak +1 (got %d)" % tide_m[0].leak_bonus)
+		_check(_approx(tide_m[0].speed_mult, 1.16, 1e-9) and int(tide_m[0].armor_bonus) == 0, "tide m10 base grunt speed x1.16 (small+strong) armor 0 (got %.3f)" % tide_m[0].speed_mult)
+	if tide_others.size() > 0:
+		_check(_approx(tide_others[0].max_hp, 16.0) and int(tide_others[0].leak_bonus) == 0, "tide m10 AI lanes unchanged hp 16 leak 0")
+	var bw: Array = _events_named(ev_t, "baseWave")
+	_check(bw.size() == 4, "tide m10 4 baseWave events (got %d)" % bw.size())
+	var crimson_ev: Dictionary = {}
+	for e in bw:
+		if str(e.get("from", "")) == "crimson":
+			crimson_ev = e
+			break
+	_check(int(crimson_ev.get("count", 0)) == 11, "tide baseWave event count 11 (got %d)" % int(crimson_ev.get("count", 0)))
+	_check(_approx(float(crimson_ev.get("hp_mult", 0.0)), 0.48, 1e-9), "tide baseWave event hp_mult 0.4x1.2=0.48 (got %.3f)" % float(crimson_ev.get("hp_mult", 0.0)))
+	_check(int(crimson_ev.get("leak_bonus", -1)) == 1, "tide baseWave event leak_bonus 1")
+	for e in bw:
+		if str(e.get("from", "")) != "crimson":
+			_check(int(e.get("count", 0)) == 10 and _approx(float(e.get("hp_mult", 0.0)), 0.4, 1e-9) and int(e.get("leak_bonus", -1)) == 0, "AI baseWave event unchanged (%s)" % str(e.get("from", "")))
+	var stide0 := _new_sim(336, {"talents": _tal_route("monster", "tide", 0)})
+	_run_base_wave(stide0)
+	var t0m: Array = []
+	for m in stide0.state.monsters:
+		if m.owner == "crimson":
+			t0m.append(m)
+	_check(t0m.size() == 11, "tide m0 crimson 11 grunts (got %d)" % t0m.size())
+	if t0m.size() > 0:
+		_check(_approx(t0m[0].max_hp, 21.0), "tide m0 base grunt hp 16x1.21x1.10=21.296->21 (got %.1f)" % t0m[0].max_hp)
+
+	# --- 賞金 ---
+	var sn := _new_sim(340)
+	var pn = sn.state.players[0]
+	var mn = sn.spawn_monster_at("amber", 0, "grunt", 5, 5)
+	var g0: int = pn.gold
+	sn._kill_monster(mn)
+	sn.drain_events()
+	_check(pn.gold == g0 + 3, "no-talent kill bounty 3 (got +%d)" % (pn.gold - g0))
+	var sb0b := _new_sim(341, {"talents": _tal_route("gold", "bounty", 0)})
+	var pb0 = sb0b.state.players[0]
+	var mb0 = sb0b.spawn_monster_at("amber", 0, "grunt", 5, 5)
+	var gb0: int = pb0.gold
+	sb0b._kill_monster(mb0)
+	var ev_b0: Array = sb0b.drain_events()
+	_check(pb0.gold == gb0 + 4, "bounty m0 kill round(3x1.30)=4 (got +%d)" % (pb0.gold - gb0))
+	var kev0: Array = _events_named(ev_b0, "kill")
+	_check(kev0.size() == 1 and int(kev0[0].get("bounty", 0)) == 4, "bounty m0 kill event bounty 4")
+	var sb10b := _new_sim(342, {"talents": _tal_route("gold", "bounty", 10)})
+	var pb10 = sb10b.state.players[0]
+	var mb10 = sb10b.spawn_monster_at("amber", 0, "grunt", 5, 5)
+	var gb10: int = pb10.gold
+	sb10b._kill_monster(mb10)
+	sb10b.drain_events()
+	_check(pb10.gold == gb10 + 5, "bounty m10 kill round(3x1.50)=5 (got +%d)" % (pb10.gold - gb10))
+	# 防守方係 AI → 唔加賞金
+	var sai := _new_sim(343, {"talents": _tal_route("gold", "bounty", 10)})
+	var ai_def = sai.state.players[1]
+	var mai2 = sai.spawn_monster_at("verdant", 1, "grunt", 5, 5)
+	var gai: int = ai_def.gold
+	sai._kill_monster(mai2)
+	sai.drain_events()
+	_check(ai_def.gold == gai + 3, "AI defender gets no bounty bonus (got +%d)" % (ai_def.gold - gai))
+	# 基礎波賞金：賞金滿 ×1.50（wave1 bounty_scale 0.5 → 2 → round(2×1.5)=3）
+	var swb := _new_sim(344, {"talents": _tal_route("gold", "bounty", 10)})
+	var pwb = swb.state.players[0]
+	_run_base_wave(swb)
+	var lane0_m = null
+	for m in swb.state.monsters:
+		if m.lane == 0:
+			lane0_m = m
+			break
+	_check(lane0_m != null, "wave monster on lane 0 for crimson to kill")
+	if lane0_m != null:
+		var gwb: int = pwb.gold
+		swb._apply_raw_damage(lane0_m, 999.0)
+		swb.drain_events()
+		_check(pwb.gold == gwb + 3, "bounty m10 base wave kill round(2x1.5)=3 (got +%d)" % (pwb.gold - gwb))

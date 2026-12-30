@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.13.0"
+const VERSION := "v0.14.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -72,6 +72,10 @@ const COL_PRESET_DANGER_PRESSED := Color("#6e2833")
 const COL_PRESET_DANGER_BORDER := Color("#ff8f8f")
 const COL_PRESET_CLEAR_HOVER_BG := Color("#3a1f28")
 const COL_PRESET_CLEAR_HOVER_TEXT := Color("#ffb3b3")
+# 天賦 overlay（docs/design/talent/design-pack.md v2 §5.2）
+const COL_TALENT_HOVER := Color("#a5e6ff")
+const COL_TALENT_LOCK_BG := Color("#151c2c")
+const COL_TALENT_LOCK_BORDER := Color("#22304a")
 
 const HELP_TEXTS := [
 	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。最長 15 分鐘：時間到按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
@@ -83,9 +87,10 @@ const HELP_TEXTS := [
 	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。短時間內連續撳多批，每批各自同時進行同樣嘅出場節奏，唔會後一批排喺前一批後面。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
-	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道。",
+	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道；K 天賦。",
 	"卡牌收藏：每場完結送寶箱 ×1＋銀幣（按名次 150／100／60／40）＋每箱 +20 銀幣；每箱抽 3 份碎片（分池：塔池 1 抽＋怪池 2 抽；塔池 12 張均等，怪池按階權重 45／27／16／9／3）。每張卡用自己嘅原始碎片（木／銅 5、銀 4、金 3、鑽 2）＋銀幣解鎖；解鎖後用碎片＋銀幣升星（最高 5★；碎片成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1），銀幣成本按階遞增）。5★ 後再抽到會 1:1 轉同階同類碎片（塔卡→塔碎片、怪卡→怪碎片，兩類唔互通、只可補升星）；多餘碎片可喺「碎片工坊」10:1 升階，或用塔碎片買對應階塔皮膚；全 5★ 時寶箱改派寶石。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
 	"銀幣、寶石、聯賽、任務：銀幣（帳號）嚟自對戰名次（150／100／60／40）＋每箱 +20＋每日／每週任務＋賽季獎勵＋聯賽前 10%，用嚟解鎖／升星／買稱號；寶石嚟自任務、賽季獎勵、聯賽前 10% 同全 5★ 寶箱轉化，用嚟寶石補 1 片、買寶箱（40）、銀幣包、裝飾。主選單 L 聯賽（5 大段×3 小段、每月 1 號 00:00 結算、軟重置 ×0.4、頭 3 場定級）；T 任務（每日／每週）；B 商店。",
+	"天賦（主選單左上或 K）：Lv1–30 每級 1 點（Lv1 已有 1 點）。三版：塔類、怪類、金幣收入；每版分三層——小天賦（2 個、合 5 點）、強天賦（2 個、合 5 點，每個都要對應小天賦滿級）、核心天賦（3 選 1、10 點，要同一版小 5＋強 5 全滿）；揀咗核心後可點「核心精研」（10 點，強化該核心）。核心連前置共 20 點，所以 30 點只夠一個核心；剩 10 點可點另一版小＋強（該版一半）或者自己精研。重置免費；只影響你本人類玩家，AI 唔受影響；金幣版只加局內資金，唔加帳號銀幣。",
 	"對手：藍 普通、綠 困難、橙 簡單，座位固定（同 line-td 一樣）。",
 ]
 
@@ -143,6 +148,12 @@ var last_result_promoted: bool = false
 var last_result_demoted: bool = false
 var last_result_division_before: Dictionary = {}
 var last_result_division_after: Dictionary = {}
+var last_result_xp: int = 0
+var last_result_xp_match: int = 0
+var last_result_level_before: int = 0
+var last_result_level_after: int = 0
+var last_result_levels_gained: int = 0
+var last_result_points_gained: int = 0
 var log_lines: Array = []
 var effects: Array = []
 var particles: Array = []
@@ -1822,6 +1833,12 @@ func _start_match() -> void:
 	last_result_demoted = false
 	last_result_division_before = {}
 	last_result_division_after = {}
+	last_result_xp = 0
+	last_result_xp_match = 0
+	last_result_level_before = 0
+	last_result_level_after = 0
+	last_result_levels_gained = 0
+	last_result_points_gained = 0
 	last_result_won = false
 	last_result_draw = false
 	last_result_reason = ""
@@ -1847,6 +1864,10 @@ func _start_match() -> void:
 	var early: Array = sim.drain_events()
 	if not early.is_empty():
 		_process_events(early)
+	if not tutorial_active:
+		var tsum: String = meta.talent_short_summary()
+		if tsum != "—":
+			_toast("天賦生效：" + tsum, GameData.COL_GOLD)
 
 
 func _run_ai() -> void:
@@ -2065,11 +2086,23 @@ func _show_result(ended: bool) -> void:
 		last_result_demoted = bool(res.get("demoted", false))
 		last_result_division_before = res.get("division_before", {})
 		last_result_division_after = res.get("division_after", {})
+		last_result_xp = int(res.get("xp", 0))
+		last_result_xp_match = int(res.get("xp_match", 0))
+		last_result_level_before = int(res.get("level_before", 0))
+		last_result_level_after = int(res.get("level_after", 0))
+		last_result_levels_gained = int(res.get("levels_gained", 0))
+		last_result_points_gained = int(res.get("points_gained", 0))
 	else:
 		last_result_silver = 0
 		last_result_chest = 0
 		last_result_chest_gems = 0
 		last_result_delta = 0
+		last_result_xp = 0
+		last_result_xp_match = 0
+		last_result_level_before = 0
+		last_result_level_after = 0
+		last_result_levels_gained = 0
+		last_result_points_gained = 0
 	last_result_title = title
 	last_result_rank = rank
 	last_result_won = won
@@ -2890,6 +2923,10 @@ func _handle_overlay_key(key: int) -> void:
 				_confirm_gem_purchase()
 			elif key == KEY_ESCAPE:
 				_cancel_gem_confirm()
+		"talents":
+			if key == KEY_ESCAPE or key == KEY_K:
+				sfx.play("click")
+				overlay = ""
 		"shop":
 			if key == KEY_ESCAPE or key == KEY_B:
 				_close_shop()
@@ -2939,6 +2976,9 @@ func _handle_menu_key(key: int) -> void:
 	elif key == KEY_T:
 		sfx.play("click")
 		_open_missions()
+	elif key == KEY_K:
+		sfx.play("click")
+		_open_talents()
 
 
 func _handle_deck_key(key: int) -> void:
@@ -3128,6 +3168,8 @@ func _click_overlay(pos: Vector2) -> void:
 			_click_shop(pos)
 		"missions":
 			_click_missions(pos)
+		"talents":
+			_click_talents(pos)
 
 
 func _click_menu(pos: Vector2) -> void:
@@ -3149,6 +3191,9 @@ func _click_menu(pos: Vector2) -> void:
 	elif _menu_help_rect().has_point(pos):
 		sfx.play("click")
 		_open_help(false)
+	elif _talent_menu_rect().has_point(pos):
+		sfx.play("click")
+		_open_talents()
 	elif _menu_mute_rect().has_point(pos):
 		_toggle_mute()
 
@@ -3642,6 +3687,43 @@ func _result_menu_rect() -> Rect2:
 	return Rect2(900, 600, 170, 48)
 
 
+# 天賦（docs/design/talent/design-pack.md v2 §5.1）
+func _talent_menu_rect() -> Rect2:
+	return Rect2(68, 16, 380, 52)
+
+
+func _talent_panel_rect() -> Rect2:
+	return Rect2(320, 110, 960, 680)
+
+
+func _talent_close_rect() -> Rect2:
+	return Rect2(1228, 128, 32, 32)
+
+
+func _talent_reset_rect() -> Rect2:
+	return Rect2(348, 730, 200, 34)
+
+
+func _talent_col_x(i: int) -> float:
+	return 348.0 + float(i) * 306.0
+
+
+func _talent_small_rect(i: int, k: int) -> Rect2:
+	return Rect2(_talent_col_x(i), 252.0 + float(k) * 44.0, 288.0, 40.0)
+
+
+func _talent_strong_rect(i: int, k: int) -> Rect2:
+	return Rect2(_talent_col_x(i), 362.0 + float(k) * 48.0, 288.0, 44.0)
+
+
+func _talent_core_rect(i: int, j: int) -> Rect2:
+	return Rect2(_talent_col_x(i), 478.0 + float(j) * 52.0, 288.0, 48.0)
+
+
+func _talent_mastery_rect(i: int) -> Rect2:
+	return Rect2(_talent_col_x(i), 650.0, 288.0, 56.0)
+
+
 func _collection_open_rect() -> Rect2:
 	return Rect2(1196, 12, 212, 48)
 
@@ -4030,6 +4112,8 @@ func _draw() -> void:
 		_draw_gem_confirm()
 	elif overlay == "missions":
 		_draw_missions()
+	elif overlay == "talents":
+		_draw_talents()
 	elif overlay == "forfeit_confirm":
 		if forfeit_return_overlay == "pause":
 			_draw_pause_overlay()
@@ -4103,6 +4187,7 @@ func _draw_menu() -> void:
 	_button(_menu_missions_rect(), missions_lab, Color("#8a6a25") if claim_n > 0 else Color("#3a4358"), true, 18)
 	_draw_silver_chip(_menu_silver_chip_rect())
 	_draw_gem_chip(_menu_gem_chip_rect())
+	_draw_talent_menu_entry()
 	var title_id: String = meta.equipped_cosmetic("title")
 	if title_id != "":
 		var title_lab: String = "稱號 · %s" % GameData.cosmetic_name(title_id)
@@ -4111,7 +4196,7 @@ func _draw_menu() -> void:
 		draw_rect(pill, GameData.COL_GOLD, false, 1.0)
 		_text_center_in(title_lab, pill, pill.position.y + 16.5, 12, GameData.COL_GOLD)
 	_text_center_at("%s · line-td 玩法 · 1600×900" % VERSION, 800, 880, 13, GameData.COL_MUTED)
-	_text("Enter／Space 開始　C 收藏　L 聯賽　B 商店　T 任務　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
+	_text("Enter／Space 開始　C 收藏　L 聯賽　B 商店　T 任務　K 天賦　H 說明　M 靜音", 24, 880, 13, GameData.COL_MUTED)
 
 
 # ---------------------------------------------------------------------------
@@ -6419,6 +6504,458 @@ func _draw_collection_rules() -> void:
 
 
 # ---------------------------------------------------------------------------
+# 天賦（docs/design/talent/design-pack.md v2 §5.1–5.3）
+# ---------------------------------------------------------------------------
+func _open_talents() -> void:
+	overlay = "talents"
+
+
+func _talent_menu_label() -> String:
+	var lvl: int = meta.talent_points_total()
+	var avail: int = meta.talent_available()
+	if avail > 0:
+		return "天賦　Lv %d · 可用 %d 點" % [lvl, avail]
+	if lvl >= GameData.TALENT_LEVEL_CAP:
+		return "天賦　Lv 30 · 已滿級"
+	return "天賦　Lv %d · 可用 0 點" % lvl
+
+
+func _talent_menu_label_color() -> Color:
+	return GameData.COL_GOLD if meta.talent_available() > 0 else GameData.COL_MUTED
+
+
+func _draw_talent_menu_entry() -> void:
+	var rect: Rect2 = _talent_menu_rect()
+	var hov: bool = rect.has_point(hover_pos)
+	draw_rect(rect, GameData.COL_PANEL)
+	draw_rect(rect, COL_TALENT_HOVER if hov else GameData.COL_BORDER, false, 1.5 if hov else 1.0)
+	_text_center_in(_talent_menu_label(), rect, rect.position.y + rect.size.y * 0.5 + 5.5, 16, _talent_menu_label_color())
+
+
+## 由 node_id 搵節點定義（small／strong 用 idx；core 用 cores；mastery 用 mastery）。
+func _talent_node(node_id: String) -> Dictionary:
+	if not GameData.TALENT_NODE_INDEX.has(node_id):
+		return {}
+	var info: Dictionary = GameData.TALENT_NODE_INDEX[node_id]
+	var nodes: Dictionary = GameData.TALENT_NODES[str(info["tree"])]
+	match str(info["tier"]):
+		"small", "strong":
+			return nodes[str(info["tier"])][int(info["idx"])]
+		"core":
+			return nodes["cores"][int(info["idx"])]
+		"mastery":
+			return nodes["mastery"]
+	return {}
+
+
+func _talent_core_name(tree: String, core_id: String) -> String:
+	if not GameData.TALENT_NODES.has(tree):
+		return core_id
+	for c in GameData.TALENT_NODES[tree]["cores"]:
+		if str(c.get("id", "")) == core_id:
+			return str(c.get("name", ""))
+	return core_id
+
+
+func _talent_tree_spent(tree: String) -> Dictionary:
+	var st: Dictionary = meta.talent_state()
+	var spent = st.get("spent", {})
+	if spent is Dictionary:
+		return GameData.sanitize_tree_spent(spent.get(tree, {}), tree)
+	return {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0}
+
+
+func _talent_xp() -> int:
+	return int(meta.talent_state().get("xp", 0))
+
+
+## 歷練 bar 用「累積歷練／總上限 XP_TOTAL_CAP 4680」，所以封頂＝滿條。
+## （假設：design-pack §5.1 只寫「歷練 %d／%d」，冇定分子分母；取累積對總上限，
+## 封頂時顯示「歷練已封頂」＋金條，同「Lv %d／30」嘅全局進度一致。）
+func _talent_xp_bar_ratio() -> float:
+	return clampf(float(_talent_xp()) / float(maxi(1, GameData.XP_TOTAL_CAP)), 0.0, 1.0)
+
+
+func _talent_xp_progress_text() -> String:
+	var xp: int = _talent_xp()
+	if xp >= GameData.XP_TOTAL_CAP:
+		return "歷練已封頂"
+	return "歷練 %d／%d" % [xp, GameData.XP_TOTAL_CAP]
+
+
+func _talent_level_text() -> String:
+	return "Lv %d／%d" % [meta.talent_points_total(), GameData.TALENT_LEVEL_CAP]
+
+
+func _talent_col_status_text(tree: String) -> String:
+	var core_id: String = str(meta.talent_tree_state(tree).get("core", ""))
+	if core_id == "":
+		return "核心：未選"
+	var cname: String = _talent_core_name(tree, core_id)
+	var m: int = int(_talent_tree_spent(tree).get("mastery", 0))
+	if m > 0:
+		return "核心：%s · 精研 %d" % [cname, m]
+	return "核心：%s" % cname
+
+
+## hover 中嘅卡 node id（冇就 ""）。
+func _talent_hover_node_id() -> String:
+	for i in range(3):
+		var tree: String = str(GameData.TALENT_TREES[i])
+		var nodes: Dictionary = GameData.TALENT_NODES[tree]
+		for k in range(2):
+			if _talent_small_rect(i, k).has_point(hover_pos):
+				return str(nodes["small"][k]["id"])
+			if _talent_strong_rect(i, k).has_point(hover_pos):
+				return str(nodes["strong"][k]["id"])
+		for j in range(3):
+			if _talent_core_rect(i, j).has_point(hover_pos):
+				return str(nodes["cores"][j]["id"])
+		if _talent_mastery_rect(i).has_point(hover_pos):
+			return str(nodes["mastery"]["id"])
+	return ""
+
+
+## hover 卡時顯示嘅全句效果（精研用已選核心嘅 mastery_desc）。
+func _talent_hover_text() -> String:
+	var id: String = _talent_hover_node_id()
+	if id == "":
+		return ""
+	var info: Dictionary = GameData.TALENT_NODE_INDEX.get(id, {})
+	var tier: String = str(info.get("tier", ""))
+	var tree: String = str(info.get("tree", ""))
+	var node: Dictionary = _talent_node(id)
+	if tier == "mastery":
+		var core_id: String = str(_talent_tree_spent(tree).get("core", ""))
+		if core_id != "":
+			for c in GameData.TALENT_NODES[tree]["cores"]:
+				if str(c.get("id", "")) == core_id:
+					return str(c.get("mastery_desc", node.get("desc", "")))
+	return str(node.get("desc", ""))
+
+
+func _talent_default_hint() -> String:
+	return "點卡加點 · 強天賦需對應小天賦滿 · 核心需小 5＋強 5 · 精研需核心 · 重置免費 · K／Esc 關"
+
+
+## talent_buy 失敗 reason → 繁中提示（§5.1）。
+func _talent_fail_text(node_id: String, reason: String) -> String:
+	match reason:
+		"maxRank":
+			return "已滿級"
+		"locked":
+			var info: Dictionary = GameData.TALENT_NODE_INDEX.get(node_id, {})
+			var tree: String = str(info.get("tree", ""))
+			var tier: String = str(info.get("tier", ""))
+			var node: Dictionary = _talent_node(node_id)
+			if tier == "strong" and GameData.TALENT_NODES.has(tree):
+				var link: int = int(node.get("link", 0))
+				var small_node: Dictionary = GameData.TALENT_NODES[tree]["small"][link]
+				var mx: int = int(small_node.get("max_rank", 1))
+				return "需先將%s升滿（%d／%d）" % [str(node.get("link_name", small_node.get("name", ""))), mx, mx]
+			if tier == "core":
+				return "需先完成此版小天賦 5 點＋強天賦 5 點"
+			if tier == "mastery":
+				return "需先選此版核心"
+			return "條件未達成"
+		"points":
+			var node2: Dictionary = _talent_node(node_id)
+			var cost: int = int(node2.get("cost", 1))
+			return "天賦點不足（尚差 %d）" % maxi(0, cost - meta.talent_available())
+		"coreChosen":
+			var info3: Dictionary = GameData.TALENT_NODE_INDEX.get(node_id, {})
+			var tree3: String = str(info3.get("tree", ""))
+			var core_id: String = str(meta.talent_tree_state(tree3).get("core", ""))
+			return "此版已選核心：%s（重置後可改）" % _talent_core_name(tree3, core_id)
+		_:
+			return "無效天賦"
+
+
+func _talent_try_buy(node_id: String) -> void:
+	var res: Dictionary = meta.talent_buy(node_id)
+	if not bool(res.get("ok", false)):
+		_toast(_talent_fail_text(node_id, str(res.get("reason", "unknown"))), GameData.COL_WARN)
+		sfx.play("error")
+		return
+	var info: Dictionary = GameData.TALENT_NODE_INDEX.get(node_id, {})
+	var tier: String = str(info.get("tier", str(res.get("tier", ""))))
+	var node: Dictionary = _talent_node(node_id)
+	var rank: int = int(res.get("rank", 1))
+	sfx.play("click")
+	match tier:
+		"core":
+			_toast("已選核心：%s" % str(node.get("name", "")), GameData.COL_GOLD)
+		"mastery":
+			_toast("核心精研 %d／%d" % [rank, int(node.get("max_rank", GameData.TALENT_MASTERY_MAX_RANK))], GameData.COL_GOLD)
+		_:
+			_toast("%s %d／%d" % [str(node.get("name", "")), rank, int(node.get("max_rank", 1))], COL_UNLOCK)
+
+
+func _talent_do_reset() -> void:
+	if meta.talent_points_used() <= 0:
+		return
+	var res: Dictionary = meta.talent_reset()
+	if bool(res.get("ok", false)):
+		sfx.play("click")
+		_toast("天賦已重置，退回 %d 點" % int(res.get("refunded", 0)), GameData.COL_GOLD)
+
+
+func _click_talents(pos: Vector2) -> void:
+	if _talent_close_rect().has_point(pos):
+		sfx.play("click")
+		overlay = ""
+		return
+	if _talent_reset_rect().has_point(pos):
+		_talent_do_reset()
+		return
+	for i in range(3):
+		var tree: String = str(GameData.TALENT_TREES[i])
+		var nodes: Dictionary = GameData.TALENT_NODES[tree]
+		for k in range(2):
+			if _talent_small_rect(i, k).has_point(pos):
+				_talent_try_buy(str(nodes["small"][k]["id"]))
+				return
+			if _talent_strong_rect(i, k).has_point(pos):
+				_talent_try_buy(str(nodes["strong"][k]["id"]))
+				return
+		for j in range(3):
+			if _talent_core_rect(i, j).has_point(pos):
+				_talent_try_buy(str(nodes["cores"][j]["id"]))
+				return
+		if _talent_mastery_rect(i).has_point(pos):
+			_talent_try_buy(str(nodes["mastery"]["id"]))
+			return
+
+
+func _draw_talents() -> void:
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0, 0, 0, 0.62))
+	var panel: Rect2 = _talent_panel_rect()
+	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), GameData.COL_GOLD)
+	_text("天賦", 348, 148, 20, GameData.COL_GOLD)
+	_button(_talent_close_rect(), "×", Color("#3a4358"), true, 16)
+	# XP bar
+	var xp: int = _talent_xp()
+	var capped: bool = xp >= GameData.XP_TOTAL_CAP
+	var bar := Rect2(348, 160, 900, 6)
+	draw_rect(bar, GameData.COL_PANEL_LIGHT)
+	var ratio: float = _talent_xp_bar_ratio()
+	if ratio > 0.0:
+		draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x * ratio, bar.size.y), GameData.COL_GOLD if capped else COL_UNLOCK)
+	_text(_talent_level_text(), 348, 188, 13, GameData.COL_TEXT)
+	_text(_talent_xp_progress_text(), 440, 188, 13, GameData.COL_MUTED)
+	var avail: int = meta.talent_available()
+	_text("可用點數 %d" % avail, 660, 188, 13, GameData.COL_GOLD if avail > 0 else GameData.COL_MUTED)
+	draw_rect(Rect2(348, 198, 900, 1), GameData.COL_BORDER)
+	for i in range(3):
+		_draw_talent_column(i)
+	# 重置掣（used == 0 灰、點擊無效）
+	var used: int = meta.talent_points_used()
+	if used > 0:
+		_style_button(_talent_reset_rect(), "重置天賦（免費）", Color("#3a4358"), Color("#5a6888"), GameData.COL_TEXT, Color("#4a5570"), Color("#2f374a"), true, 13)
+	else:
+		_style_button(_talent_reset_rect(), "重置天賦（免費）", Color("#1f2a3d"), Color("#33415d"), Color("#6b7a96"), Color("#1f2a3d"), Color("#1f2a3d"), false, 13)
+	# hint：預設操作提示；hover 卡時顯示該卡全句效果
+	var hint: String = _talent_default_hint()
+	var hover_txt: String = _talent_hover_text()
+	if hover_txt != "":
+		hint = "效果：" + hover_txt
+	_text(_fit_text(hint, 660.0, 12), 568, 752, 12, GameData.COL_MUTED)
+
+
+func _draw_talent_column(i: int) -> void:
+	var tree: String = str(GameData.TALENT_TREES[i])
+	var nodes: Dictionary = GameData.TALENT_NODES[tree]
+	var accent: Color = GameData.TALENT_TREE_ACCENT[tree]
+	var x: float = _talent_col_x(i)
+	var spent: Dictionary = _talent_tree_spent(tree)
+	draw_rect(Rect2(x - 2.0, 204.0, 292.0, 512.0), GameData.COL_PANEL_LIGHT)
+	_text(str(GameData.TALENT_TREE_NAMES[tree]), x + 6, 224, 20, accent)
+	_text_right(_talent_col_status_text(tree), x + 282, 224, 11, GameData.COL_MUTED)
+	_text("小天賦（1 點／級 · 合 5 點）", x + 6, 244, 11, GameData.COL_MUTED)
+	for k in range(2):
+		_draw_talent_small_card(_talent_small_rect(i, k), nodes["small"][k], int(spent["small"][k]))
+	_text("強天賦（需對應小天賦滿 · 合 5 點）", x + 6, 354, 11, GameData.COL_MUTED)
+	for k in range(2):
+		_draw_talent_strong_card(tree, _talent_strong_rect(i, k), nodes["strong"][k], int(spent["strong"][k]), spent)
+	_text("核心天賦（3 選 1 · 10 點 · 需小 5＋強 5）", x + 6, 470, 11, GameData.COL_MUTED)
+	for j in range(3):
+		var c: Dictionary = nodes["cores"][j]
+		_draw_talent_core_card(tree, _talent_core_rect(i, j), c, meta.talent_core_state(tree, str(c["id"])))
+	_text("核心精研（需已選核心 · 10 點）", x + 6, 642, 11, GameData.COL_MUTED)
+	_draw_talent_mastery_card(tree, _talent_mastery_rect(i), nodes["mastery"], str(spent["core"]), int(spent["mastery"]))
+
+
+func _draw_talent_small_card(rect: Rect2, node: Dictionary, rank: int) -> void:
+	var x: float = rect.position.x
+	var y: float = rect.position.y
+	var hov: bool = rect.has_point(hover_pos)
+	var max_rank: int = int(node.get("max_rank", 1))
+	var full: bool = rank >= max_rank
+	draw_rect(rect, GameData.COL_PANEL_LIGHT if hov else GameData.COL_PANEL)
+	draw_rect(rect, COL_TALENT_HOVER if hov else GameData.COL_BORDER, false, 1.5 if hov else 1.0)
+	_text(str(node.get("name", "")), x + 12, y + 17, 14, GameData.COL_TEXT)
+	_text(_fit_text(str(node.get("desc", "")), 176.0, 11), x + 12, y + 33, 11, GameData.COL_MUTED)
+	for p in range(max_rank):
+		var cx: float = x + 288.0 - 18.0 - float(max_rank - 1 - p) * 11.0
+		var pc: Color = GameData.COL_BORDER
+		if p < rank:
+			pc = GameData.COL_GOLD if full else COL_UNLOCK
+		draw_circle(Vector2(cx, y + 15.0), 3.5, pc)
+	_text_right("%d／%d" % [rank, max_rank], x + 276, y + 34, 11, GameData.COL_GOLD if full else GameData.COL_MUTED)
+
+
+func _draw_talent_strong_card(tree: String, rect: Rect2, node: Dictionary, rank: int, spent: Dictionary) -> void:
+	var x: float = rect.position.x
+	var y: float = rect.position.y
+	var h: float = rect.size.y
+	var hov: bool = rect.has_point(hover_pos)
+	var max_rank: int = int(node.get("max_rank", 1))
+	var full: bool = rank >= max_rank
+	var link: int = int(node.get("link", 0))
+	var link_node: Dictionary = GameData.TALENT_NODES[tree]["small"][link]
+	var link_max: int = int(link_node.get("max_rank", 1))
+	var locked: bool = int(spent["small"][link]) < link_max
+	if locked:
+		draw_rect(rect, COL_TALENT_LOCK_BG)
+		draw_rect(rect, COL_TALENT_LOCK_BORDER, false, 1.0)
+		_text(str(node.get("name", "")), x + 12, y + 18, 14, GameData.COL_MUTED)
+		_text(_fit_text(str(node.get("desc", "")), 176.0, 11), x + 12, y + 35, 11, GameData.COL_MUTED)
+		_text_right("需%s滿" % str(node.get("link_name", link_node.get("name", ""))), x + 276, y + 18, 11, GameData.COL_WARN)
+		_text_right("0／%d" % max_rank, x + 276, y + 35, 11, GameData.COL_MUTED)
+		return
+	var fill: Color = GameData.COL_PANEL_LIGHT if hov else GameData.COL_PANEL
+	var border: Color = GameData.COL_BORDER
+	var bw: float = 1.2
+	if full:
+		border = GameData.COL_GOLD
+		bw = 1.4
+	elif hov:
+		border = COL_TALENT_HOVER
+		bw = 1.5
+	draw_rect(rect, fill)
+	draw_rect(Rect2(x, y + 3.0, 3.0, h - 6.0), COL_UNLOCK)
+	draw_rect(rect, border, false, bw)
+	_text(str(node.get("name", "")), x + 12, y + 18, 14, GameData.COL_TEXT)
+	_text(_fit_text(str(node.get("desc", "")), 176.0, 11), x + 12, y + 35, 11, GameData.COL_MUTED)
+	for p in range(max_rank):
+		var cx: float = x + 288.0 - 18.0 - float(max_rank - 1 - p) * 13.0
+		var pc: Color = GameData.COL_BORDER
+		if p < rank:
+			pc = GameData.COL_GOLD if full else COL_UNLOCK
+		draw_circle(Vector2(cx, y + 16.0), 4.5, pc)
+	_text_right("%d／%d" % [rank, max_rank], x + 276, y + 35, 11, GameData.COL_GOLD if full else GameData.COL_MUTED)
+
+
+func _draw_talent_core_card(tree: String, rect: Rect2, node: Dictionary, state: String) -> void:
+	var x: float = rect.position.x
+	var y: float = rect.position.y
+	var h: float = rect.size.y
+	var hov: bool = rect.has_point(hover_pos)
+	var accent: Color = GameData.TALENT_TREE_ACCENT[tree]
+	var fill: Color = GameData.COL_PANEL
+	var border: Color = GameData.COL_BORDER
+	var bw: float = 1.2
+	var name_col: Color = GameData.COL_TEXT
+	var tag: String = ""
+	var tag_col: Color = GameData.COL_MUTED
+	var bar_col: Color = Color(0, 0, 0, 0)
+	var top_gold: bool = false
+	match state:
+		"chosen":
+			fill = GameData.COL_PANEL_HI
+			border = GameData.COL_GOLD
+			bw = 2.0
+			name_col = GameData.COL_GOLD
+			tag = "已選"
+			tag_col = GameData.COL_GOLD
+			bar_col = GameData.COL_GOLD
+			top_gold = true
+		"available":
+			bar_col = accent
+			tag = "10 點"
+			tag_col = COL_UNLOCK
+		"points":
+			bar_col = accent
+			tag = "尚差 %d" % maxi(0, GameData.TALENT_CORE_COST - meta.talent_available())
+			tag_col = GameData.COL_WARN
+		"locked_core":
+			fill = COL_TALENT_LOCK_BG
+			border = COL_TALENT_LOCK_BORDER
+			bw = 1.0
+			name_col = GameData.COL_MUTED
+			tag = "已選其他核心"
+			tag_col = GameData.COL_MUTED
+		"locked_prereq":
+			tag = "需小 5＋強 5"
+			tag_col = GameData.COL_MUTED
+		_:
+			tag = "%d 點" % GameData.TALENT_CORE_COST
+			tag_col = GameData.COL_MUTED
+	if hov and state != "chosen" and state != "locked_core":
+		border = COL_TALENT_HOVER
+		bw = 1.5
+		if state == "locked_prereq":
+			fill = GameData.COL_PANEL_LIGHT
+	draw_rect(rect, fill)
+	if top_gold:
+		draw_rect(Rect2(x, y, rect.size.x, 3.0), GameData.COL_GOLD)
+	if bar_col.a > 0.0:
+		draw_rect(Rect2(x, y, 4.0, h), bar_col)
+	draw_rect(rect, border, false, bw)
+	_text(str(node.get("name", "")), x + 12, y + 20, 15, name_col)
+	_text(_fit_text(str(node.get("desc", "")), 180.0, 11), x + 12, y + 39, 11, GameData.COL_MUTED)
+	if tag != "":
+		_text_right(tag, x + 276, y + 20, 11, tag_col)
+
+
+func _draw_talent_mastery_card(tree: String, rect: Rect2, node: Dictionary, core_id: String, rank: int) -> void:
+	var x: float = rect.position.x
+	var y: float = rect.position.y
+	var h: float = rect.size.y
+	var hov: bool = rect.has_point(hover_pos)
+	var max_rank: int = int(node.get("max_rank", GameData.TALENT_MASTERY_MAX_RANK))
+	var locked: bool = core_id == ""
+	var full: bool = rank >= max_rank
+	var base_name: String = str(node.get("name", "核心精研"))
+	var name_txt: String = base_name
+	var desc_txt: String = "需先選此版核心"
+	if not locked:
+		name_txt = "%s · %s" % [base_name, _talent_core_name(tree, core_id)]
+		desc_txt = str(node.get("desc", ""))
+		for c in GameData.TALENT_NODES[tree]["cores"]:
+			if str(c.get("id", "")) == core_id:
+				desc_txt = str(c.get("mastery_desc", desc_txt))
+				break
+	var fill: Color = GameData.COL_PANEL
+	var border: Color = GameData.COL_BORDER
+	var bw: float = 1.2
+	if locked:
+		fill = COL_TALENT_LOCK_BG
+		border = COL_TALENT_LOCK_BORDER
+		bw = 1.0
+	elif full:
+		border = GameData.COL_GOLD
+		bw = 1.4
+		if hov:
+			fill = GameData.COL_PANEL_LIGHT
+	elif hov:
+		border = COL_TALENT_HOVER
+		bw = 1.5
+		fill = GameData.COL_PANEL_LIGHT
+	draw_rect(rect, fill)
+	if not locked:
+		draw_rect(Rect2(x, y + 3.0, 3.0, h - 6.0), GameData.COL_GOLD)
+	draw_rect(rect, border, false, bw)
+	_text(name_txt, x + 12, y + 20, 14, GameData.COL_MUTED if locked else GameData.COL_TEXT)
+	_text(_fit_text(desc_txt, 264.0, 11), x + 12, y + 37, 11, GameData.COL_MUTED)
+	for p in range(max_rank):
+		var px: float = x + 14.0 + float(p) * 9.0
+		draw_circle(Vector2(px, y + 48.0), 2.5, GameData.COL_GOLD if p < rank else GameData.COL_BORDER)
+	_text_right("%d／%d" % [rank, max_rank], x + 276, y + 52, 11, GameData.COL_GOLD if full else GameData.COL_MUTED)
+
+
+# ---------------------------------------------------------------------------
 # Overlays
 # ---------------------------------------------------------------------------
 func _draw_help_overlay() -> void:
@@ -6430,13 +6967,14 @@ func _draw_help_overlay() -> void:
 	else:
 		_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
 	_text_center_at("玩法說明", 800, 82, 28, B01_INK if b01 else GameData.COL_TEXT)
+	# v0.14：HELP_TEXTS 加到 14 條，字級 13→12、行距 18→16、段距 4→3 先夠位（最後一行 baseline ~771 < 閂掣頂 806）。
 	var y: float = 112.0
 	for para in HELP_TEXTS:
-		var lines: Array = _wrap_text(str(para), 780.0, 13)
+		var lines: Array = _wrap_text(str(para), 780.0, 12)
 		for ln in lines:
-			_text(str(ln), 410, y, 13, B01_INK2 if b01 else Color("#cfd8ea"))
-			y += 18.0
-		y += 4.0
+			_text(str(ln), 410, y, 12, B01_INK2 if b01 else Color("#cfd8ea"))
+			y += 16.0
+		y += 3.0
 	_b01_button(_help_close_rect(), "閂埋（Esc）", B01_GREEN_BTN if b01 else Color("#2d4a7a"), B01_GREEN_INK if b01 else GameData.COL_TEXT, true, 15)
 
 
@@ -6449,6 +6987,43 @@ func _draw_pause_overlay() -> void:
 	_b01_button(_pause_help_rect(), "玩法說明（H）", B01_BTN, B01_INK, true, 16)
 	_b01_button(_pause_restart_rect(), "重新開始", B01_BTN, B01_INK, true, 16)
 	_b01_button(_pause_menu_rect(), "返主選單", B01_PINK, Color("#8c3542"), true, 16)
+	_text_center_at(_fit_text(_pause_talent_summary(), 440.0, 13), 800, 598, 13, B01_MUTED)
+
+
+## 暫停頁天賦摘要：「已啟用天賦：%s」，有點未用時加「（剩 %d 點未用）」。
+func _pause_talent_summary() -> String:
+	var s: String = "已啟用天賦：%s" % meta.talent_short_summary()
+	var avail: int = meta.talent_available()
+	if avail > 0:
+		s += "（剩 %d 點未用）" % avail
+	return s
+
+
+## 結算 y520 尾綴：「 · 歷練 +%d」（forfeit／已發放時為空）。
+## 備註（假設）：apply_match 封頂時 xp_match 仍係名次分（例 120）而實際所得 xp = 0，
+## 所以 xp_match > 0 代表今場應有歷練，xp <= 0 代表已封頂。
+func _result_xp_suffix() -> String:
+	if last_result_xp_match <= 0:
+		return ""
+	if last_result_xp <= 0:
+		return " · 歷練已封頂"
+	return " · 歷練 +%d" % last_result_xp
+
+
+## 結算 y548 尾綴：「升至 Lv %d（天賦點 +%d）」（冇升級為空）。
+func _result_levelup_suffix() -> String:
+	if last_result_levels_gained <= 0:
+		return ""
+	return "升至 Lv %d（天賦點 +%d）" % [last_result_level_after, last_result_points_gained]
+
+
+## 置中畫「主文＋尾綴」兩色行（結算用）。
+func _draw_centered_pair(main_text: String, main_col: Color, suffix: String, suffix_col: Color, cx: float, baseline_y: float, size: int) -> void:
+	var lw: float = _text_w(main_text, size) + _text_w(suffix, size)
+	var lx: float = cx - lw * 0.5
+	_text(main_text, lx, baseline_y, size, main_col)
+	if suffix != "":
+		_text(suffix, lx + _text_w(main_text, size), baseline_y, size, suffix_col)
 
 
 func _draw_result_overlay() -> void:
@@ -6510,14 +7085,24 @@ func _draw_result_overlay() -> void:
 			_text_center_at("-", 482, row_rect.position.y + 23.0, 14, B01_MUTED)
 	if not human_row.is_empty():
 		_text_center_at("你：第 %d 名 · 剩餘生命 %d · 擊殺賞金 +%d" % [int(human_row.get("rank", last_result_rank)), int(human_row.get("hp", 0)), int(human_row.get("killed_bounty", 0))], 800, 492, 15, B01_INK)
+	var silver_line: String = ""
+	var silver_col: Color = B01_GOLDY
+	var silver_size: int = 15
 	if last_result_silver > 0 and last_result_chest_gems > 0:
-		_text_center_at("銀幣 +%s · 寶箱 +1 → +%d 寶石" % [_fmt_thousands(last_result_silver), last_result_chest_gems], 800, 520, 15, B01_GOLDY)
+		silver_line = "銀幣 +%s · 寶箱 +1 → +%d 寶石" % [_fmt_thousands(last_result_silver), last_result_chest_gems]
 	elif last_result_silver > 0 and last_result_chest > 0:
-		_text_center_at("銀幣 +%s · 寶箱 +1（去「卡牌收藏」開箱）" % _fmt_thousands(last_result_silver), 800, 520, 15, B01_GOLDY)
+		silver_line = "銀幣 +%s · 寶箱 +1（去「卡牌收藏」開箱）" % _fmt_thousands(last_result_silver)
 	elif last_result_silver > 0:
-		_text_center_at("銀幣 +%s" % _fmt_thousands(last_result_silver), 800, 520, 15, B01_GOLDY)
+		silver_line = "銀幣 +%s" % _fmt_thousands(last_result_silver)
 	else:
-		_text_center_at("今場獎勵已經發放", 800, 520, 14, B01_MUTED)
+		silver_line = "今場獎勵已經發放"
+		silver_col = B01_MUTED
+		silver_size = 14
+	var xp_suffix: String = _result_xp_suffix()
+	if xp_suffix != "" and last_result_silver > 0:
+		_draw_centered_pair(silver_line, silver_col, xp_suffix, B01_GOLDY, 800.0, 520.0, silver_size)
+	else:
+		_text_center_at(silver_line, 800, 520, silver_size, silver_col)
 	# 聯賽行（y568）
 	var div_after_name: String = str(last_result_division_after.get("name", ""))
 	var league_main: String = ""
@@ -6560,10 +7145,22 @@ func _draw_result_overlay() -> void:
 		_text(league_main, lx, 568.0, 14, league_col)
 		if league_suffix != "":
 			_text(league_suffix, lx + _text_w(league_main, 14), 568.0, 14, league_suffix_col)
+	var sub548: String = ""
+	var col548: Color = B01_MUTED
+	var size548: int = 13
 	if _result_watch_available():
-		_text_center_at("你已被淘汰，可以留低觀戰到最後。", 800, 548, 13, B01_MUTED)
+		sub548 = "你已被淘汰，可以留低觀戰到最後。"
 	elif sim != null and sim.state.winner != null and str(sim.state.winner) != "":
-		_text_center_at("勝出：%s 營" % GameData.faction_name(str(sim.state.winner)), 800, 548, 14, B01_MUTED)
+		sub548 = "勝出：%s 營" % GameData.faction_name(str(sim.state.winner))
+		size548 = 14
+	var lv_suffix: String = _result_levelup_suffix()
+	if lv_suffix != "":
+		if sub548 != "":
+			_draw_centered_pair(sub548, col548, " · " + lv_suffix, B01_GOOD, 800.0, 548.0, size548)
+		else:
+			_text_center_at(lv_suffix, 800, 548, 14, B01_GOOD)
+	elif sub548 != "":
+		_text_center_at(sub548, 800, 548, size548, col548)
 	_b01_button(_result_rematch_rect(), "再嚟一場", B01_GREEN_BTN, B01_GREEN_INK, true, 17)
 	if _result_watch_available():
 		_b01_button(_result_watch_rect(), "觀戰", B01_SKY, Color("#1f6a9c"), true, 17)

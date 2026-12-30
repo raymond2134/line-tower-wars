@@ -28,6 +28,7 @@ func _initialize() -> void:
 	_test_fast_income_cadence()
 	_test_take_cell()
 	_test_determinism_and_apply()
+	_test_talent_identity()
 	if _failures.is_empty():
 		print("ALL TESTS PASSED (%d checks)" % _checks)
 		quit(0)
@@ -42,6 +43,10 @@ func _check(cond: bool, msg: String) -> void:
 	_checks += 1
 	if not cond:
 		_failures.append(msg)
+
+
+func _approx(a: float, b: float, eps: float = 1e-6) -> bool:
+	return absf(a - b) <= eps
 
 
 # ---------------------------------------------------------------------------
@@ -979,3 +984,46 @@ func _test_determinism_and_apply() -> void:
 			_check(pd.difficulty == str(GameData.AI_PLAN[idx]), "seat %d difficulty %s (got %s)" % [idx, str(GameData.AI_PLAN[idx]), pd.difficulty])
 		var human: Simulation.PlayerState = sd.state.players[0]
 		_check(human.is_ai == false and human.difficulty == "", "seat 0 is human (no difficulty)")
+
+
+func _test_talent_identity() -> void:
+	# AI 三席永遠 identity（即使人類帶天賦入局）；AI 決策同無天賦局一致。
+	var spent: Dictionary = {
+		"tower": {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 10},
+		"monster": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+		"gold": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+	}
+	var s_plain := Simulation.new()
+	s_plain.start_match(77, {"randomize_human_deck": true})
+	var s_tal := Simulation.new()
+	s_tal.start_match(77, {"randomize_human_deck": true, "talents": spent})
+	for idx in [1, 2, 3]:
+		var pa: Simulation.PlayerState = s_tal.state.players[idx]
+		_check(pa.talent_mods == GameData.identity_talent_mods(), "AI seat %d identity mods with talents option" % idx)
+		_check(pa.gold == 150, "AI seat %d start gold 150 (got %d)" % [idx, pa.gold])
+	var ph: Simulation.PlayerState = s_tal.state.players[0]
+	_check(ph.gold == 150, "human start gold 150 (tower route only)")
+	_check(_approx(GameData.tower_damage_of(ph, "arrow", 1), 11.0 * 1.16 * 1.30, 1e-6), "human arrow damage gets talents")
+	_check(_approx(GameData.tower_damage_of(s_tal.state.players[1], "arrow", 1), 11.0, 1e-9), "AI arrow damage stays 11")
+	# 同一 seed、同一 AI 設定 → 決策一致（有天賦 vs 無天賦）
+	s_plain.drain_events()
+	s_tal.drain_events()
+	for idx in [1, 2, 3]:
+		var plain := _setup_ai(s_plain, idx, 300)
+		var tal := _setup_ai(s_tal, idx, 300)
+		s_plain.state.tick = 3
+		s_tal.state.tick = 3
+		s_plain.state.next_income_at = s_plain.state.t + 1.0
+		s_tal.state.next_income_at = s_tal.state.t + 1.0
+		var diff: String = str(tal.difficulty)
+		var a_plain: Array = GameAI.decide(s_plain, plain.id, diff)
+		var a_tal: Array = GameAI.decide(s_tal, tal.id, diff)
+		_check(a_plain == a_tal, "AI seat %d decide same with/without human talents" % idx)
+		_check(a_tal.size() > 0, "AI seat %d decision non-empty" % idx)
+	# AI 升級費唔受人類天賦影響：grunt Lv2 75
+	s_tal.state.players[1].gold = 1000
+	s_tal.state.players[1].monster_cards.append("grunt")
+	s_tal.state.players[1].monster_levels["grunt"] = 1
+	_check(s_tal.apply_action(s_tal.state.players[1].id, {"kind": "upgradeMonster", "monster_type": "grunt"}).get("ok", false), "AI upgrade ok")
+	s_tal.drain_events()
+	_check(s_tal.state.players[1].gold == 925, "AI grunt upgrade costs 75 (gold=%d)" % s_tal.state.players[1].gold)

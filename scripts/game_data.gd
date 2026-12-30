@@ -294,6 +294,100 @@ const GHOST_PREFIXES := [
 ]
 const GHOST_SUFFIXES := ["守衛", "弓手", "工匠", "旅人", "哨兵", "船長"]
 
+# ---------------------------------------------------------------------------
+# 局外天賦（docs/design/talent/design-pack.md v2）
+# 三版：塔類／怪類／金幣；每版 小 5＋強 5＋核心 10（3 選 1）＋精研 10。
+# ---------------------------------------------------------------------------
+const TALENT_LEVEL_CAP := 30
+const TALENT_TREES := ["tower", "monster", "gold"]
+const TALENT_TREE_NAMES := {"tower": "塔類", "monster": "怪類", "gold": "金幣"}
+const TALENT_TREE_SHORT := {"tower": "塔", "monster": "怪", "gold": "金"}
+const TALENT_TREE_ACCENT := {"tower": Color("#86cdf5"), "monster": Color("#ff9f43"), "gold": Color("#ffd166")}
+const TALENT_CORE_COST := 10
+const TALENT_MASTERY_MAX_RANK := 10
+const TALENT_TIER_POINTS := {"small": 5, "strong": 5}
+const TALENT_NODES := {
+	"tower": {
+		"small": [
+			{"id": "t_s_hp", "name": "堅壁", "max_rank": 3, "cost": 1, "desc": "全塔 HP +3%／級"},
+			{"id": "t_s_dmg", "name": "鋒刃", "max_rank": 2, "cost": 1, "desc": "全塔傷害 +2%／級"},
+		],
+		"strong": [
+			{"id": "t_k_hp", "name": "鐵壁", "max_rank": 2, "cost": 1, "link": 0, "desc": "全塔 HP +6%／級", "link_name": "堅壁"},
+			{"id": "t_k_dmg", "name": "重刃", "max_rank": 3, "cost": 1, "link": 1, "desc": "全塔傷害 +4%／級", "link_name": "鋒刃"},
+		],
+		"cores": [
+			{"id": "break", "name": "破陣", "max_rank": 1, "cost": 10, "desc": "全塔傷害 +15%", "mastery_desc": "每級 破陣傷害再 +1.5%（10 級合計 +15%）"},
+			{"id": "swift", "name": "疾風", "max_rank": 1, "cost": 10, "desc": "塔攻擊間隔 ×0.85", "mastery_desc": "每級 攻擊間隔再 −0.6%（10 級合計 −6%）"},
+			{"id": "artisan", "name": "巧築", "max_rank": 1, "cost": 10, "desc": "起塔 −15%、升級 −20%", "mastery_desc": "每級 起塔 −0.5%、升級 −1.5%（10 級 −5%／−15%）"},
+		],
+		"mastery": {"id": "t_mastery", "name": "核心精研", "max_rank": 10, "cost": 1, "desc": "強化已選核心"},
+	},
+	"monster": {
+		"small": [
+			{"id": "m_s_hp", "name": "強軀", "max_rank": 3, "cost": 1, "desc": "你嘅怪 HP +3%／級"},
+			{"id": "m_s_spd", "name": "快足", "max_rank": 2, "cost": 1, "desc": "你嘅怪移速 +2%／級"},
+		],
+		"strong": [
+			{"id": "m_k_hp", "name": "厚骨", "max_rank": 2, "cost": 1, "link": 0, "desc": "你嘅怪 HP +6%／級", "link_name": "強軀"},
+			{"id": "m_k_spd", "name": "迅足", "max_rank": 3, "cost": 1, "link": 1, "desc": "你嘅怪移速 +4%／級", "link_name": "快足"},
+		],
+		"cores": [
+			{"id": "beast", "name": "獸王", "max_rank": 1, "cost": 10, "desc": "你嘅怪 HP +20%、護甲 +1", "mastery_desc": "每級 怪 HP 再 +2%（10 級合計 +20%）"},
+			{"id": "warlord", "name": "督軍", "max_rank": 1, "cost": 10, "desc": "怪移速 +12%、升級費 ×0.75", "mastery_desc": "每級 怪移速再 +1%（10 級合計 +10%）"},
+			{"id": "tide", "name": "潮湧", "max_rank": 1, "cost": 10, "desc": "基礎波 11 隻、HP +10%、漏怪 +1", "mastery_desc": "每級 基礎波 HP 再 +1%（10 級合計 +10%）"},
+		],
+		"mastery": {"id": "m_mastery", "name": "核心精研", "max_rank": 10, "cost": 1, "desc": "強化已選核心"},
+	},
+	"gold": {
+		"small": [
+			{"id": "g_s_start", "name": "起步", "max_rank": 4, "cost": 1, "desc": "開局資金 +3／級"},
+			{"id": "g_s_income", "name": "精算", "max_rank": 1, "cost": 1, "desc": "每 tick 收入 +1／級"},
+		],
+		"strong": [
+			{"id": "g_k_start", "name": "厚蓄", "max_rank": 3, "cost": 1, "link": 0, "desc": "開局資金 +6／級", "link_name": "起步"},
+			{"id": "g_k_income", "name": "善算", "max_rank": 2, "cost": 1, "link": 1, "desc": "每 tick 收入 +2／級", "link_name": "精算"},
+		],
+		"cores": [
+			{"id": "tax", "name": "稅收", "max_rank": 1, "cost": 10, "desc": "每 tick 收入 +2", "mastery_desc": "每 5 級 每座金庫結算 +1（10 級合計 +2）"},
+			{"id": "bounty", "name": "賞金", "max_rank": 1, "cost": 10, "desc": "擊殺賞金 +30%", "mastery_desc": "每級 賞金再 +2%（10 級合計 +20%）"},
+			{"id": "vault", "name": "金庫", "max_rank": 1, "cost": 10, "desc": "每座金庫 +3、造價／升級 −20%", "mastery_desc": "每級 金庫造價／升級再 −1%（10 級合計 −10%）"},
+		],
+		"mastery": {"id": "g_mastery", "name": "核心精研", "max_rank": 10, "cost": 1, "desc": "強化已選核心"},
+	},
+}
+const TALENT_NODE_INDEX := {
+	"t_s_hp": {"tree": "tower", "tier": "small", "idx": 0},
+	"t_s_dmg": {"tree": "tower", "tier": "small", "idx": 1},
+	"t_k_hp": {"tree": "tower", "tier": "strong", "idx": 0},
+	"t_k_dmg": {"tree": "tower", "tier": "strong", "idx": 1},
+	"break": {"tree": "tower", "tier": "core", "idx": 0},
+	"swift": {"tree": "tower", "tier": "core", "idx": 1},
+	"artisan": {"tree": "tower", "tier": "core", "idx": 2},
+	"t_mastery": {"tree": "tower", "tier": "mastery", "idx": 0},
+	"m_s_hp": {"tree": "monster", "tier": "small", "idx": 0},
+	"m_s_spd": {"tree": "monster", "tier": "small", "idx": 1},
+	"m_k_hp": {"tree": "monster", "tier": "strong", "idx": 0},
+	"m_k_spd": {"tree": "monster", "tier": "strong", "idx": 1},
+	"beast": {"tree": "monster", "tier": "core", "idx": 0},
+	"warlord": {"tree": "monster", "tier": "core", "idx": 1},
+	"tide": {"tree": "monster", "tier": "core", "idx": 2},
+	"m_mastery": {"tree": "monster", "tier": "mastery", "idx": 0},
+	"g_s_start": {"tree": "gold", "tier": "small", "idx": 0},
+	"g_s_income": {"tree": "gold", "tier": "small", "idx": 1},
+	"g_k_start": {"tree": "gold", "tier": "strong", "idx": 0},
+	"g_k_income": {"tree": "gold", "tier": "strong", "idx": 1},
+	"tax": {"tree": "gold", "tier": "core", "idx": 0},
+	"bounty": {"tree": "gold", "tier": "core", "idx": 1},
+	"vault": {"tree": "gold", "tier": "core", "idx": 2},
+	"g_mastery": {"tree": "gold", "tier": "mastery", "idx": 0},
+}
+const XP_TOTAL_CAP := 4680
+const XP_MATCH_BY_RANK := {1: 120, 2: 90, 3: 70, 4: 50}
+const XP_OPEN_CHEST := 10
+const XP_MISSION := {"daily": 25, "weekly": 75}
+const XP_MILESTONE := 50
+
 const COSMETICS := {
 	"frame_gold": {"type": "frame", "name": "金環", "price": 120, "currency": "gems", "desc": "頭像框 · 聯賽榜你嘅頭像外環"},
 	"frame_frost": {"type": "frame", "name": "霜環", "price": 180, "currency": "gems", "desc": "頭像框 · 聯賽榜你嘅頭像外環"},
@@ -987,6 +1081,208 @@ static func base_wave_stats(wave: int) -> Dictionary:
 	}
 
 
+# ---------------------------------------------------------------------------
+# 局外天賦 helper
+# ---------------------------------------------------------------------------
+static func xp_need(level: int) -> int:
+	if level < 1 or level >= TALENT_LEVEL_CAP:
+		return 0
+	var k: int = level - 1
+	return 25 + 5 * k + int((k * k) / 4)
+
+
+static func xp_for_level(level: int) -> int:
+	if level <= 1:
+		return 0
+	var cap: int = min(level, TALENT_LEVEL_CAP)
+	var total: int = 0
+	for l in range(1, cap):
+		total += xp_need(l)
+	return total
+
+
+static func level_from_xp(xp: int) -> int:
+	var v: int = max(0, xp)
+	var lvl: int = 1
+	while lvl < TALENT_LEVEL_CAP and v >= xp_for_level(lvl + 1):
+		lvl += 1
+	return lvl
+
+
+static func _talent_to_int(v) -> int:
+	if v is bool:
+		return 1 if v else 0
+	if v is int or v is float:
+		return int(v)
+	if v is String and v.is_valid_int():
+		return int(v)
+	return 0
+
+
+static func sanitize_tree_spent(raw_tree, tree: String) -> Dictionary:
+	var nodes: Dictionary = TALENT_NODES[tree]
+	var out := {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0}
+	var raw: Dictionary = raw_tree if raw_tree is Dictionary else {}
+	var small_nodes: Array = nodes["small"]
+	var strong_nodes: Array = nodes["strong"]
+	var small_raw = raw.get("small", [])
+	for i in range(2):
+		var r: int = 0
+		if small_raw is Array and i < small_raw.size():
+			r = clamp(_talent_to_int(small_raw[i]), 0, int(small_nodes[i]["max_rank"]))
+		out["small"][i] = r
+	var strong_raw = raw.get("strong", [])
+	for i in range(2):
+		var r2: int = 0
+		if strong_raw is Array and i < strong_raw.size():
+			r2 = clamp(_talent_to_int(strong_raw[i]), 0, int(strong_nodes[i]["max_rank"]))
+		var link: int = int(strong_nodes[i].get("link", i))
+		if int(out["small"][link]) < int(small_nodes[link]["max_rank"]):
+			r2 = 0
+		out["strong"][i] = r2
+	var core_id: String = ""
+	var raw_core = raw.get("core", "")
+	if raw_core is String:
+		core_id = raw_core
+	var valid_core: bool = false
+	for c in nodes["cores"]:
+		if str(c["id"]) == core_id:
+			valid_core = true
+			break
+	if not valid_core:
+		core_id = ""
+	var small_sum: int = int(out["small"][0]) + int(out["small"][1])
+	var strong_sum: int = int(out["strong"][0]) + int(out["strong"][1])
+	if small_sum < int(TALENT_TIER_POINTS["small"]) or strong_sum < int(TALENT_TIER_POINTS["strong"]):
+		core_id = ""
+	if core_id == "":
+		out["core"] = ""
+		out["mastery"] = 0
+	else:
+		out["core"] = core_id
+		out["mastery"] = clamp(_talent_to_int(raw.get("mastery", 0)), 0, TALENT_MASTERY_MAX_RANK)
+	return out
+
+
+static func _read_tree_spent(spent, tree: String) -> Dictionary:
+	var src: Dictionary = spent if spent is Dictionary else {}
+	return sanitize_tree_spent(src.get(tree, {}), tree)
+
+
+static func talent_points_spent(spent: Dictionary) -> int:
+	var src: Dictionary = spent if spent is Dictionary else {}
+	var total: int = 0
+	for tree in TALENT_TREES:
+		var t: Dictionary = _read_tree_spent(src, tree)
+		total += int(t["small"][0]) + int(t["small"][1])
+		total += int(t["strong"][0]) + int(t["strong"][1])
+		if str(t["core"]) != "":
+			total += TALENT_CORE_COST
+		total += int(t["mastery"])
+	return total
+
+
+static func talent_mods(spent: Dictionary) -> Dictionary:
+	var src: Dictionary = spent if spent is Dictionary else {}
+
+	# tower：t_s_hp 0, t_s_dmg 1；t_k_hp 0 (link 0), t_k_dmg 1 (link 1)
+	var t: Dictionary = _read_tree_spent(src, "tower")
+	var ts0: int = int(t["small"][0])
+	var ts1: int = int(t["small"][1])
+	var tk0: int = int(t["strong"][0])
+	var tk1: int = int(t["strong"][1])
+	var t_core: String = str(t["core"])
+	var t_mastery: int = int(t["mastery"])
+	var t_hp: float = 1.0 + 0.03 * ts0 + 0.06 * tk0
+	var t_dmg: float = 1.0 + 0.02 * ts1 + 0.04 * tk1
+	var t_interval: float = 1.0
+	var t_build: float = 1.0
+	var t_upgrade: float = 1.0
+	if t_core == "break":
+		t_dmg *= 1.0 + 0.15 + 0.015 * t_mastery
+	elif t_core == "swift":
+		t_interval = max(0.50, 1.0 - 0.15 - 0.006 * t_mastery)
+	elif t_core == "artisan":
+		t_build = max(0.50, 1.0 - 0.15 - 0.005 * t_mastery)
+		t_upgrade = max(0.50, 1.0 - 0.20 - 0.015 * t_mastery)
+
+	# monster：m_s_hp 0, m_s_spd 1；m_k_hp 0, m_k_spd 1
+	var mn: Dictionary = _read_tree_spent(src, "monster")
+	var ms0: int = int(mn["small"][0])
+	var ms1: int = int(mn["small"][1])
+	var mk0: int = int(mn["strong"][0])
+	var mk1: int = int(mn["strong"][1])
+	var m_core: String = str(mn["core"])
+	var m_mastery: int = int(mn["mastery"])
+	var m_hp: float = 1.0 + 0.03 * ms0 + 0.06 * mk0
+	var m_spd: float = 1.0 + 0.02 * ms1 + 0.04 * mk1
+	var m_armor: float = 0.0
+	var m_upgrade: float = 1.0
+	var wave_count: int = BASE_WAVE_COUNT
+	var wave_hp: float = 1.0
+	var wave_leak: int = 0
+	if m_core == "beast":
+		m_hp += 0.20 + 0.02 * m_mastery
+		m_armor = 1.0
+	elif m_core == "warlord":
+		m_spd += 0.12 + 0.01 * m_mastery
+		m_upgrade = 0.75
+	elif m_core == "tide":
+		wave_count = BASE_WAVE_COUNT + 1
+		wave_hp = 1.10 + 0.01 * m_mastery
+		wave_leak = 1
+
+	# gold：g_s_start 0, g_s_income 1；g_k_start 0, g_k_income 1
+	var g: Dictionary = _read_tree_spent(src, "gold")
+	var gs0: int = int(g["small"][0])
+	var gs1: int = int(g["small"][1])
+	var gk0: int = int(g["strong"][0])
+	var gk1: int = int(g["strong"][1])
+	var g_core: String = str(g["core"])
+	var g_mastery: int = int(g["mastery"])
+	var start_gold: int = 3 * gs0 + 6 * gk0
+	var income: int = 1 * gs1 + 2 * gk1
+	var bounty_mult: float = 1.0
+	var vault_bonus: int = 0
+	var vault_cost: float = 1.0
+	if g_core == "tax":
+		income += 2
+		vault_bonus += int(floor(float(g_mastery) / 5.0))
+	elif g_core == "bounty":
+		bounty_mult = 1.30 + 0.02 * g_mastery
+	elif g_core == "vault":
+		vault_bonus += 3
+		vault_cost = max(0.50, 1.0 - 0.20 - 0.01 * g_mastery)
+
+	return {
+		"tower_hp_mult": t_hp, "tower_damage_mult": t_dmg, "tower_interval_mult": t_interval,
+		"tower_build_mult": t_build, "tower_upgrade_mult": t_upgrade,
+		"monster_hp_mult": m_hp, "monster_speed_mult": m_spd, "monster_armor_bonus": m_armor,
+		"monster_upgrade_mult": m_upgrade,
+		"base_wave_count": wave_count, "base_wave_hp_mult": wave_hp, "base_wave_leak_bonus": wave_leak,
+		"start_gold_bonus": start_gold, "income_bonus": income, "bounty_mult": bounty_mult,
+		"vault_bonus": vault_bonus, "vault_cost_mult": vault_cost,
+		"core": {"tower": t_core, "monster": m_core, "gold": g_core},
+	}
+
+
+static func identity_talent_mods() -> Dictionary:
+	return talent_mods({})
+
+
+static func _owner_talent_mult(owner, key: String) -> float:
+	if owner == null:
+		return 1.0
+	var tm = null
+	if owner is Dictionary:
+		tm = owner.get("talent_mods", null)
+	elif "talent_mods" in owner:
+		tm = owner.talent_mods
+	if tm is Dictionary and tm.has(key):
+		return float(tm[key])
+	return 1.0
+
+
 static func player_card_star(owner, kind: String, type: String) -> int:
 	if owner == null:
 		return 1
@@ -1003,7 +1299,7 @@ static func tower_damage_of(owner, type: String, level: int) -> float:
 	var base: float = float(def["damage"])
 	if base <= 0.0:
 		return 0.0
-	return base * float(tower_level_mod(level)["damage"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level)
+	return base * float(tower_level_mod(level)["damage"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level) * _owner_talent_mult(owner, "tower_damage_mult")
 
 
 static func tower_range_of(type: String, level: int) -> float:
@@ -1011,11 +1307,11 @@ static func tower_range_of(type: String, level: int) -> float:
 
 
 static func tower_max_hp_of(owner, type: String, level: int) -> float:
-	return round(float(TOWERS[type]["hp"]) * float(tower_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level))
+	return round(float(TOWERS[type]["hp"]) * float(tower_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "tower", type)) * level_stat_mult(type, level) * _owner_talent_mult(owner, "tower_hp_mult"))
 
 
 static func monster_max_hp_of(owner, type: String, level: int) -> float:
-	return round(float(MONSTERS[type]["hp"]) * float(monster_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "monster", type)) * level_stat_mult(type, level))
+	return round(float(MONSTERS[type]["hp"]) * float(monster_level_mod(level)["hp"]) * star_stat_multiplier(player_card_star(owner, "monster", type)) * level_stat_mult(type, level) * _owner_talent_mult(owner, "monster_hp_mult"))
 
 
 static func monster_armor_of(type: String, level: int) -> float:

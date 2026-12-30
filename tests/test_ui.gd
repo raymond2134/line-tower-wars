@@ -358,6 +358,172 @@ func _run() -> void:
 	main.meta.add_chests(-main.meta.chests())
 	main.meta.save_profile()
 
+	# --- 天賦（K）：入口／三層卡／失敗提示／核心／精研／重置／摘要 ---
+	# 還原新檔（任務已領過 XP，呢段由 xp 0 開始計）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.save_profile()
+	_check(main.meta.talent_points_total() == 1 and main.meta.talent_available() == 1 and main.meta.talent_points_used() == 0, "新檔 Lv1：天賦 1 點可用")
+	_check(main._talent_menu_label() == "天賦　Lv 1 · 可用 1 點", "主選單天賦入口顯示 Lv 1 · 可用 1 點（%s）" % main._talent_menu_label())
+	_check(main._talent_menu_label_color() == GameData.COL_GOLD, "有可用點時入口用金色")
+	_check(main.meta.talent_short_summary() == "—", "未點天賦摘要係 —")
+	_check(main.HELP_TEXTS.size() == 14, "說明共 14 條")
+	var has_talent_help: bool = false
+	for para in main.HELP_TEXTS:
+		if str(para).contains("天賦（主選單左上或 K）"):
+			has_talent_help = true
+	_check(has_talent_help, "說明有教天賦（K）")
+	_click(main, _center(main._talent_menu_rect()))
+	_check(main.screen == main.SCREEN_MENU and main.overlay == "talents", "撳主選單天賦入口開天賦頁")
+	await process_frame
+	_motion(main, Vector2(10.0, 10.0))
+	_check(main._talent_level_text() == "Lv 1／30", "天賦頁等級文字 Lv 1／30（%s）" % main._talent_level_text())
+	_check(main._talent_xp_progress_text() == "歷練 0／4680", "歷練文字 0／4680（%s）" % main._talent_xp_progress_text())
+	_check(_approx(main._talent_xp_bar_ratio(), 0.0), "歷練條比例 0")
+	_check(main._talent_col_status_text("tower") == "核心：未選" and main._talent_col_status_text("monster") == "核心：未選" and main._talent_col_status_text("gold") == "核心：未選", "三欄核心初始未選")
+	_check(main._talent_default_hint().contains("重置免費") and main._talent_default_hint().contains("K／Esc"), "預設提示講重置免費同 K／Esc")
+	_check(main._talent_hover_node_id() == "" and main._talent_hover_text() == "", "冇 hover 冇 hover 效果")
+	_click(main, Vector2(800.0, 400.0))
+	_check(main.overlay == "talents", "撳天賦面板空白位唔會閂")
+	# 失敗提示：強天賦前置未滿／核心前置未滿／精研未有核心
+	_click(main, _center(main._talent_strong_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 0 and main.toast_text == "需先將堅壁升滿（3／3）", "強天賦前置未滿提示（%s）" % main.toast_text)
+	_check(main.toast_color == GameData.COL_WARN, "失敗 toast 用警示色")
+	_click(main, _center(main._talent_core_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 0 and main.toast_text == "需先完成此版小天賦 5 點＋強天賦 5 點", "核心前置未滿提示（%s）" % main.toast_text)
+	_click(main, _center(main._talent_mastery_rect(0)))
+	_check(main.meta.talent_points_used() == 0 and main.toast_text == "需先選此版核心", "精研未有核心提示（%s）" % main.toast_text)
+	# 加小點 → toast ／即時存檔／menu 入口轉「可用 0 點」
+	_click(main, _center(main._talent_small_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 1 and int(main._talent_tree_spent("tower")["small"][0]) == 1, "撳小卡加 1 點")
+	_check(main.toast_text == "堅壁 1／3" and main.toast_color == main.COL_UNLOCK, "小卡成功 toast 堅壁 1／3（%s）" % main.toast_text)
+	var m_tal = GameMeta.new(TEST_PROFILE)
+	_check(m_tal.talent_points_used() == 1 and int(m_tal.talent_state()["spent"]["tower"]["small"][0]) == 1, "天賦加點即時寫入 profile")
+	_check(main._talent_menu_label() == "天賦　Lv 1 · 可用 0 點" and main._talent_menu_label_color() == GameData.COL_MUTED, "用晒點入口顯示可用 0 點＋灰（%s）" % main._talent_menu_label())
+	_click(main, _center(main._talent_small_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 1 and main.toast_text == "天賦點不足（尚差 1）", "冇點再加提示尚差 1（%s）" % main.toast_text)
+	# 重置（免費、退回已用點、保留 XP）
+	_click(main, _center(main._talent_reset_rect()))
+	_check(main.meta.talent_points_used() == 0 and main.meta.talent_available() == 1 and int(main._talent_tree_spent("tower")["small"][0]) == 0, "重置退回 1 點、清空已點")
+	_check(main.toast_text == "天賦已重置，退回 1 點" and main.toast_color == GameData.COL_GOLD, "重置 toast（%s）" % main.toast_text)
+	_click(main, _center(main._talent_reset_rect()))
+	_check(main.toast_text == "天賦已重置，退回 1 點" and main.meta.talent_points_used() == 0, "未用點撳重置冇反應")
+	# 升到 Lv 20（20 點）：塔 小 5＋強 5＋核心 10
+	main.meta.add_xp(GameData.xp_for_level(20) - main._talent_xp())
+	_check(main.meta.talent_points_total() == 20 and main.meta.talent_available() == 20, "歷練到 Lv 20：20 點可用（Lv %d／可用 %d）" % [main.meta.talent_points_total(), main.meta.talent_available()])
+	_check(main._talent_level_text() == "Lv 20／30", "等級文字 Lv 20／30（%s）" % main._talent_level_text())
+	_check(main._talent_xp_progress_text() == "歷練 %d／4680" % GameData.xp_for_level(20), "歷練文字跟累積 XP（%s）" % main._talent_xp_progress_text())
+	_check(_approx(main._talent_xp_bar_ratio(), float(GameData.xp_for_level(20)) / float(GameData.XP_TOTAL_CAP)), "歷練條比例＝累積／4680")
+	for _r in range(3):
+		_click(main, _center(main._talent_small_rect(0, 0)))
+	_check(int(main._talent_tree_spent("tower")["small"][0]) == 3 and main.toast_text == "堅壁 3／3", "堅壁升到 3／3（%s）" % main.toast_text)
+	_click(main, _center(main._talent_small_rect(0, 0)))
+	_check(main.toast_text == "已滿級" and main.meta.talent_points_used() == 3, "小卡滿級再撳提示已滿級")
+	_click(main, _center(main._talent_strong_rect(0, 1)))
+	_check(main.meta.talent_points_used() == 3 and main.toast_text == "需先將鋒刃升滿（2／2）", "強天賦要對應小滿級（%s）" % main.toast_text)
+	for _r in range(2):
+		_click(main, _center(main._talent_small_rect(0, 1)))
+	_check(int(main._talent_tree_spent("tower")["small"][1]) == 2 and main.toast_text == "鋒刃 2／2", "鋒刃升到 2／2（%s）" % main.toast_text)
+	_click(main, _center(main._talent_core_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 5 and main.toast_text == "需先完成此版小天賦 5 點＋強天賦 5 點", "小滿強未滿核心仍鎖（%s）" % main.toast_text)
+	for _r in range(2):
+		_click(main, _center(main._talent_strong_rect(0, 0)))
+	_check(int(main._talent_tree_spent("tower")["strong"][0]) == 2 and main.toast_text == "鐵壁 2／2", "鐵壁升到 2／2（%s）" % main.toast_text)
+	_click(main, _center(main._talent_strong_rect(0, 0)))
+	_check(main.toast_text == "已滿級" and main.meta.talent_points_used() == 7, "強卡滿級再撳提示已滿級")
+	for _r in range(3):
+		_click(main, _center(main._talent_strong_rect(0, 1)))
+	_check(int(main._talent_tree_spent("tower")["strong"][1]) == 3 and main.toast_text == "重刃 3／3", "重刃升到 3／3（%s）" % main.toast_text)
+	_check(main.meta.talent_points_used() == 10 and main.meta.talent_available() == 10, "塔小 5＋強 5＝10 點")
+	# 核心 3 選 1
+	_click(main, _center(main._talent_core_rect(0, 0)))
+	_check(main.meta.talent_points_used() == 20 and str(main._talent_tree_spent("tower")["core"]) == "break", "撳核心破陣：扣 10 點、記低核心")
+	_check(main.toast_text == "已選核心：破陣" and main.toast_color == GameData.COL_GOLD, "核心成功 toast（%s）" % main.toast_text)
+	_check(main.meta.talent_core_state("tower", "break") == "chosen" and main.meta.talent_core_state("tower", "swift") == "locked_core" and main.meta.talent_core_state("tower", "artisan") == "locked_core", "核心狀態：破陣已選、另兩個鎖")
+	_check(main._talent_col_status_text("tower") == "核心：破陣", "塔欄狀態顯示核心：破陣（%s）" % main._talent_col_status_text("tower"))
+	_click(main, _center(main._talent_core_rect(0, 1)))
+	_check(main.meta.talent_points_used() == 20 and main.toast_text == "此版已選核心：破陣（重置後可改）", "同版另一核心提示已選（%s）" % main.toast_text)
+	_click(main, _center(main._talent_core_rect(0, 0)))
+	_check(main.toast_text == "已滿級" and main.meta.talent_points_used() == 20, "已選核心再撳提示已滿級")
+	_click(main, _center(main._talent_mastery_rect(0)))
+	_check(main.meta.talent_points_used() == 20 and main.toast_text == "天賦點不足（尚差 1）", "20 點用晒：精研提示尚差 1（%s）" % main.toast_text)
+	# 升到 Lv 30 封頂：剩 10 點 → 精研 10
+	main.meta.add_xp(GameData.xp_for_level(30) - main._talent_xp())
+	_check(main.meta.talent_points_total() == 30 and main.meta.talent_available() == 10, "Lv 30 封頂：核心後剩 10 點（Lv %d／可用 %d）" % [main.meta.talent_points_total(), main.meta.talent_available()])
+	_check(main._talent_level_text() == "Lv 30／30", "等級文字 Lv 30／30（%s）" % main._talent_level_text())
+	_check(main._talent_xp_progress_text() == "歷練已封頂" and _approx(main._talent_xp_bar_ratio(), 1.0), "封頂顯示歷練已封頂＋滿條（%s）" % main._talent_xp_progress_text())
+	for _r in range(10):
+		_click(main, _center(main._talent_mastery_rect(0)))
+	_check(int(main._talent_tree_spent("tower")["mastery"]) == 10 and main.toast_text == "核心精研 10／10", "精研升到 10／10（%s）" % main.toast_text)
+	_check(main.meta.talent_points_used() == 30 and main.meta.talent_available() == 0, "核心 20＋精研 10＝30 點用晒")
+	_check(main._talent_col_status_text("tower") == "核心：破陣 · 精研 10", "塔欄狀態顯示精研 10（%s）" % main._talent_col_status_text("tower"))
+	_check(main._talent_menu_label() == "天賦　Lv 30 · 已滿級", "Lv 30 用晒點入口顯示已滿級（%s）" % main._talent_menu_label())
+	_click(main, _center(main._talent_mastery_rect(0)))
+	_check(main.toast_text == "已滿級" and main.meta.talent_points_used() == 30, "精研滿級再撳提示已滿級")
+	_check(main.meta.talent_short_summary() == "塔：破陣＋精研 10｜怪：—｜金：—", "摘要顯示塔破陣＋精研 10（%s）" % main.meta.talent_short_summary())
+	# hover 全句效果
+	_motion(main, _center(main._talent_small_rect(0, 0)))
+	_check(main._talent_hover_node_id() == "t_s_hp" and main._talent_hover_text() == "全塔 HP +3%／級", "hover 小卡顯示全句描述（%s）" % main._talent_hover_text())
+	_motion(main, _center(main._talent_core_rect(0, 1)))
+	_check(main._talent_hover_node_id() == "swift" and main._talent_hover_text() == "塔攻擊間隔 ×0.85", "hover 核心卡顯示描述（%s）" % main._talent_hover_text())
+	_motion(main, _center(main._talent_mastery_rect(0)))
+	_check(main._talent_hover_node_id() == "t_mastery" and main._talent_hover_text() == "每級 破陣傷害再 +1.5%（10 級合計 +15%）", "hover 精研卡用已選核心 mastery_desc（%s）" % main._talent_hover_text())
+	_motion(main, _center(main._talent_mastery_rect(1)))
+	_check(main._talent_hover_text() == "強化已選核心", "未選核心嘅精研 hover 用預設描述（%s）" % main._talent_hover_text())
+	await process_frame
+	_motion(main, Vector2(10.0, 10.0))
+	_check(main._talent_hover_text() == "", "移開滑鼠 hover 清空")
+	# 重置 30 點 → 改點金版核心 20＋怪版一半 10
+	_click(main, _center(main._talent_reset_rect()))
+	_check(main.meta.talent_points_used() == 0 and main.meta.talent_available() == 30 and main.toast_text == "天賦已重置，退回 30 點", "Lv 30 重置退回 30 點（%s）" % main.toast_text)
+	_check(main._talent_col_status_text("tower") == "核心：未選" and main.meta.talent_short_summary() == "—", "重置後核心同摘要清空")
+	for _r in range(4):
+		_click(main, _center(main._talent_small_rect(2, 0)))
+	for _r in range(1):
+		_click(main, _center(main._talent_small_rect(2, 1)))
+	for _r in range(3):
+		_click(main, _center(main._talent_strong_rect(2, 0)))
+	for _r in range(2):
+		_click(main, _center(main._talent_strong_rect(2, 1)))
+	_click(main, _center(main._talent_core_rect(2, 0)))
+	_check(main.meta.talent_points_used() == 20 and str(main._talent_tree_spent("gold")["core"]) == "tax", "金版：稅收核心（20 點）")
+	_check(main.toast_text == "已選核心：稅收" and main._talent_col_status_text("gold") == "核心：稅收", "金版核心 toast／欄狀態（%s）" % main._talent_col_status_text("gold"))
+	for _r in range(3):
+		_click(main, _center(main._talent_small_rect(1, 0)))
+	for _r in range(2):
+		_click(main, _center(main._talent_small_rect(1, 1)))
+	for _r in range(2):
+		_click(main, _center(main._talent_strong_rect(1, 0)))
+	for _r in range(3):
+		_click(main, _center(main._talent_strong_rect(1, 1)))
+	_check(main.meta.talent_points_used() == 30 and main.meta.talent_available() == 0, "核心 20＋另一版小 5＋強 5＝30 點")
+	_check(main.meta.talent_short_summary() == "塔：—｜怪：小 5・強 5｜金：稅收", "摘要顯示金稅收＋怪小強（%s）" % main.meta.talent_short_summary())
+	_check(main.meta.talent_core_state("monster", "beast") == "points", "怪版前置滿但唔夠 10 點 → 狀態 points")
+	_click(main, _center(main._talent_core_rect(1, 0)))
+	_check(main.toast_text == "天賦點不足（尚差 10）" and main.meta.talent_points_used() == 30, "怪版核心提示尚差 10（%s）" % main.toast_text)
+	await process_frame
+	# 還原：清空天賦＋XP 0，畀後面結算／收藏段落由新檔計
+	_click(main, _center(main._talent_reset_rect()))
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.save_profile()
+	_check(main.meta.talent_points_total() == 1 and main.meta.talent_available() == 1 and main._talent_menu_label() == "天賦　Lv 1 · 可用 1 點", "還原新檔 Lv 1：1 點可用")
+	_check(main._pause_talent_summary() == "已啟用天賦：—（剩 1 點未用）", "冇點天賦嘅暫停摘要（%s）" % main._pause_talent_summary())
+	# K／Esc／× 關閉
+	_key(main, KEY_K)
+	_check(main.overlay == "", "天賦頁 K 關閉")
+	_key(main, KEY_K)
+	_check(main.overlay == "talents", "主選單 K 開天賦")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "", "天賦頁 Esc 關閉")
+	_key(main, KEY_K)
+	_click(main, _center(main._talent_close_rect()))
+	_check(main.overlay == "", "天賦頁 × 掣關閉")
+	_key(main, KEY_K)
+	_click(main, Vector2(100.0, 400.0))
+	_check(main.overlay == "talents", "撳天賦頁外圍唔會閂")
+	_key(main, KEY_ESCAPE)
+	_check(main.overlay == "", "Esc 再關天賦返主選單")
+	await process_frame
+
 	# --- 揀選牌組 ---
 	_click(main, _center(main._menu_play_rect()))
 	_check(main.screen == main.SCREEN_DECK, "開始對戰 → 揀選牌組畫面")
@@ -841,6 +1007,29 @@ func _run() -> void:
 	_check(main.result_awarded == true, "結算發寶箱一次")
 	_check(main.meta.chests() == 1, "寶箱 +1")
 	_check(main.last_result_chest == 1, "結算顯示寶箱 +1")
+	# 結算歷練／升級（新檔 xp 0 → 名次分）
+	_check(main.last_result_xp_match == int(GameData.XP_MATCH_BY_RANK.get(main.last_result_rank, 0)) and main.last_result_xp_match > 0, "結算歷練名次分（%d vs 第 %d 名）" % [main.last_result_xp_match, main.last_result_rank])
+	_check(main.last_result_xp == main.last_result_xp_match, "結算實際歷練 = 名次分（+%d）" % main.last_result_xp)
+	_check(main.last_result_level_before == 1 and main.last_result_level_after == GameData.level_from_xp(main.last_result_xp), "結算等級 before／after 正確（Lv%d→Lv%d）" % [main.last_result_level_before, main.last_result_level_after])
+	_check(main.last_result_levels_gained == main.last_result_level_after - main.last_result_level_before and main.last_result_levels_gained >= 1, "結算升級數（+%d）" % main.last_result_levels_gained)
+	_check(main.last_result_points_gained == main.last_result_levels_gained, "每升一級 1 天賦點（+%d）" % main.last_result_points_gained)
+	_check(main._result_xp_suffix() == " · 歷練 +%d" % main.last_result_xp, "結算歷練尾綴（%s）" % main._result_xp_suffix())
+	_check(main._result_levelup_suffix() == "升至 Lv %d（天賦點 +%d）" % [main.last_result_level_after, main.last_result_points_gained], "結算升級尾綴（%s）" % main._result_levelup_suffix())
+	_check(main.meta.talent_points_total() == main.last_result_level_after and main.meta.talent_available() == main.last_result_level_after, "meta 天賦點同步升到 Lv %d" % main.last_result_level_after)
+	# 尾綴輔助分支：封頂／棄權無歷練／冇升級
+	var sv_xp: int = main.last_result_xp
+	var sv_xpm: int = main.last_result_xp_match
+	var sv_lv: int = main.last_result_levels_gained
+	main.last_result_xp = 0
+	main.last_result_xp_match = 120
+	_check(main._result_xp_suffix() == " · 歷練已封頂", "封頂尾綴（%s）" % main._result_xp_suffix())
+	main.last_result_xp_match = 0
+	_check(main._result_xp_suffix() == "", "棄權／無歷練唔顯示尾綴")
+	main.last_result_xp = sv_xp
+	main.last_result_xp_match = sv_xpm
+	main.last_result_levels_gained = 0
+	_check(main._result_levelup_suffix() == "", "冇升級唔顯示升級尾綴")
+	main.last_result_levels_gained = sv_lv
 	var t_res: float = float(main.sim.state.t)
 	main._process(0.5)
 	_check(float(main.sim.state.t) == t_res, "結算 overlay 期間 sim 唔行")
@@ -871,14 +1060,21 @@ func _run() -> void:
 			human_row_ok = true
 			_check(int(row_i.get("rank", 0)) == 4, "淘汰玩家排第 4")
 	_check(human_row_ok, "排名表有我哋淘汰行")
-	# 再嚟一場（Enter）
+	# 再嚟一場（Enter）：先畀一套天賦（塔破陣 20 點，Lv 30 剩 10 點未用）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.XP_TOTAL_CAP
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 0}
+	main.meta.save_profile()
 	_key(main, KEY_ENTER)
 	_check(main.screen == main.SCREEN_BATTLE and main.overlay == "", "Enter 再嚟一場")
 	_check(main.tutorial_active == false, "第二場唔再彈教學")
 	_check(main.meta.chests() == 1, "重開唔影響寶箱")
 	_check(main.sim.state.status == "running", "新一場 running")
+	_check(main.toast_text == "天賦生效：塔：破陣｜怪：—｜金：—" and main.toast_color == GameData.COL_GOLD, "開局天賦生效 toast（%s）" % main.toast_text)
 	# 暫停 → 重開（經棄權確認）
 	_key(main, KEY_SPACE)
+	_check(main.overlay == "pause", "Space 暫停（有天賦）")
+	_check(main._pause_talent_summary() == "已啟用天賦：塔：破陣｜怪：—｜金：—（剩 10 點未用）", "暫停頁天賦摘要＋剩點（%s）" % main._pause_talent_summary())
 	_click(main, _center(main._pause_restart_rect()))
 	_check(main.overlay == "forfeit_confirm" and main.forfeit_confirm_action == "restart", "暫停撳重新開始 → 棄權確認")
 	_click(main, _center(main._forfeit_confirm_cancel_rect()))
@@ -889,6 +1085,9 @@ func _run() -> void:
 	_check(main.toast_text.contains("中途離開"), "棄權有提示")
 	# 暫停 → 返主選單（經棄權確認）
 	_key(main, KEY_SPACE)
+	# 精研 10 後冇剩點：摘要唔加「剩 N 點未用」
+	main.meta.talent["spent"]["tower"]["mastery"] = 10
+	_check(main._pause_talent_summary() == "已啟用天賦：塔：破陣＋精研 10｜怪：—｜金：—", "暫停摘要：精研後冇剩點（%s）" % main._pause_talent_summary())
 	_click(main, _center(main._pause_menu_rect()))
 	_check(main.overlay == "forfeit_confirm" and main.forfeit_confirm_action == "menu", "暫停撳返主選單 → 棄權確認")
 	_click(main, _center(main._forfeit_confirm_ok_rect()))

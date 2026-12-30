@@ -147,9 +147,18 @@ func _run() -> void:
 	get_root().add_child(main)
 	await _frames(12)
 
-	# 01 主選單
-	print("menu screen=", main.screen, " overlay=", main.overlay)
+	# 01 主選單（重影：天賦入口「天賦　Lv 12 · 可用 3 點」＝已花 9 點：塔小 5＋塔強 4）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.xp_for_level(12)
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 2], "core": "", "mastery": 0}
+	main.meta.save_profile()
+	await _frames(2)
+	print("menu screen=", main.screen, " overlay=", main.overlay, " talent=", main._talent_menu_label())
 	await _capture(shot_dir + "01_menu.png")
+	# 之後嘅展示流程用返新檔天賦（Lv1、1 點、0 已花；唔影響戰場數值）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.save_profile()
+	await _frames(1)
 
 	# 02 揀選牌組
 	_click(main, _center(main._menu_play_rect()))
@@ -526,6 +535,87 @@ func _run() -> void:
 	print("forfeit overlay=", main.overlay, " action=", main.forfeit_confirm_action)
 	await _capture(shot_dir + "34_forfeit_confirm.png")
 	main._cancel_forfeit_confirm()
+	await _frames(1)
+
+	# --- 局外天賦展示（35–39，docs/design/talent/design-pack.md §5.7）---
+	main._back_to_menu()
+	await _frames(1)
+	_motion(main, Vector2(10, 10))
+
+	# 35 新檔 Lv1、1 點、全鎖（小可點）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.save_profile()
+	main._open_talents()
+	await _frames(3)
+	print("talents lv1 label=", main._talent_menu_label(), " level=", main._talent_level_text(), " xp=", main._talent_xp_progress_text(), " avail=", main.meta.talent_available(), " used=", main.meta.talent_points_used())
+	await _capture(shot_dir + "35_talents_lv1.png")
+	main.overlay = ""
+	await _frames(1)
+
+	# 36 Build A：塔破陣 20＋怪小強 10（Lv30、已用 30、可用 0）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.XP_TOTAL_CAP
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 0}
+	main.meta.talent["spent"]["monster"] = {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}
+	main.meta.save_profile()
+	main._open_talents()
+	await _frames(3)
+	print("talents build A label=", main._talent_menu_label(), " used=", main.meta.talent_points_used(), " avail=", main.meta.talent_available(), " summary=", main.meta.talent_short_summary())
+	await _capture(shot_dir + "36_talents_build_a.png")
+	main.overlay = ""
+	await _frames(1)
+
+	# 37 Build C：金賞金＋精研 10（10 粒金 pip；hover 精研卡顯示全句）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.XP_TOTAL_CAP
+	main.meta.talent["spent"]["gold"] = {"small": [4, 1], "strong": [3, 2], "core": "bounty", "mastery": 10}
+	main.meta.save_profile()
+	main._open_talents()
+	await _frames(2)
+	_motion(main, _center(main._talent_mastery_rect(2)))
+	await _frames(3)
+	print("talents build C label=", main._talent_menu_label(), " used=", main.meta.talent_points_used(), " avail=", main.meta.talent_available(), " summary=", main.meta.talent_short_summary(), " status=", main._talent_col_status_text("gold"), " hover=", main._talent_hover_text())
+	await _capture(shot_dir + "37_talents_build_c_mastery.png")
+	main.overlay = ""
+	_motion(main, Vector2(10, 10))
+	await _frames(1)
+
+	# 38 結算：Lv12（645 歷練）贏第 1 名 +120 → Lv13（天賦點 +1）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.xp_for_level(12)
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 2], "core": "", "mastery": 0}
+	main.meta.save_profile()
+	main._start_match()
+	await _frames(1)
+	if main._human() != null:
+		main._human().alive = true
+		main._human().hp = maxf(24.0, float(main._human().hp))
+		for p in main.sim.state.players:
+			if p.id != main._human_id():
+				p.alive = false
+				p.hp = 0.0
+		main.sim.state.status = "ended"
+		main.sim.state.winner = main._human_id()
+		main._show_result(true)
+	await _frames(3)
+	print("result xp overlay=", main.overlay, " rank=", main.last_result_rank, " xp=", main.last_result_xp, " match=", main.last_result_xp_match, " lvl=", main.last_result_level_before, "->", main.last_result_level_after, " gained=", main.last_result_levels_gained, " suffix=[", main._result_xp_suffix(), "][", main._result_levelup_suffix(), "]")
+	await _capture(shot_dir + "38_result_xp.png")
+
+	# 39 暫停頁底部「已啟用天賦：…」一行（Build A）
+	main._back_to_menu()
+	await _frames(1)
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.XP_TOTAL_CAP
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 3], "core": "break", "mastery": 0}
+	main.meta.talent["spent"]["monster"] = {"small": [3, 2], "strong": [2, 3], "core": "", "mastery": 0}
+	main.meta.save_profile()
+	main._start_match()
+	await _frames(2)
+	main.overlay = "pause"
+	await _frames(2)
+	print("pause talents summary=[", main._pause_talent_summary(), "] fit=", main._fit_text(main._pause_talent_summary(), 440.0, 13))
+	await _capture(shot_dir + "39_pause_talents.png")
+	main.overlay = ""
 	await _frames(1)
 
 	main.queue_free()

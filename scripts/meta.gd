@@ -2,10 +2,11 @@ class_name GameMeta
 extends RefCounted
 ## 局外成長：卡牌收藏（解鎖／星級／碎片／塔萬能碎片／怪萬能碎片）、銀幣／寶石、里程碑、成就、
 ## 寶箱、聯賽、每日／每週任務、裝飾、牌組、預設、教學／音效設定。
-## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，存成單一 user://profile.json（v4）。
-## 規格：docs/design/economy-ranked/design-pack.md、design-pack-ranked.md、design-pack-selected.md
+## 對應 line-td 嘅 game/cards/inventory.ts + engine/save.ts，存成單一 user://profile.json（v5）。
+## 規格：docs/design/economy-ranked/design-pack.md、design-pack-ranked.md、design-pack-selected.md、
+## docs/design/talent/design-pack.md（v5：局外天賦）
 
-const PROFILE_VERSION := 4
+const PROFILE_VERSION := 5
 const INVENTORY_VERSION := 4
 const DEFAULT_PATH := "user://profile.json"
 
@@ -23,6 +24,8 @@ var achievements: Dictionary = {}
 var cosmetics: Dictionary = {}
 var ranked: Dictionary = {}
 var missions: Dictionary = {}
+## 局外天賦：{"xp": int, "spent": {tree: {small, strong, core, mastery}}}。
+var talent: Dictionary = {}
 ## 載入舊檔（v1–v3）並完成遷移時設 true（用嚟決定要唔要即刻原子寫入）。
 var migrated_from_legacy: bool = false
 ## 測試用：唔為 null 時取代系統日期（{year, month, day}）；正常遊玩設 null。
@@ -101,6 +104,45 @@ static func create_initial_ranked(season: String = "", seed_value: int = 0) -> D
 		"pending_match": false, "settled_season": "",
 		"settlement_pending": false, "last_settlement": {},
 	}
+
+
+static func create_initial_spent() -> Dictionary:
+	return {
+		"tower": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+		"monster": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+		"gold": {"small": [0, 0], "strong": [0, 0], "core": "", "mastery": 0},
+	}
+
+
+static func create_initial_talent() -> Dictionary:
+	return {"xp": 0, "spent": create_initial_spent()}
+
+
+static func normalize_talent(raw) -> Dictionary:
+	if not (raw is Dictionary):
+		return create_initial_talent()
+	var data: Dictionary = raw
+	var xp: int = clampi(_to_int(data.get("xp", 0), 0), 0, GameData.XP_TOTAL_CAP)
+	var out: Dictionary = create_initial_spent()
+	var raw_spent = data.get("spent", {})
+	if raw_spent is Dictionary:
+		for tree in GameData.TALENT_TREES:
+			out[tree] = GameData.sanitize_tree_spent(raw_spent.get(tree, {}), tree)
+	if GameData.talent_points_spent(out) > GameData.level_from_xp(xp):
+		out = create_initial_spent()
+	return {"xp": xp, "spent": out}
+
+
+static func xp_need(level: int) -> int:
+	return GameData.xp_need(level)
+
+
+static func xp_for_level(level: int) -> int:
+	return GameData.xp_for_level(level)
+
+
+static func level_from_xp(xp: int) -> int:
+	return GameData.level_from_xp(xp)
 
 
 static func _empty_mission_period(period: String) -> Dictionary:
@@ -506,6 +548,7 @@ func _reset_defaults() -> void:
 	cosmetics = create_initial_cosmetics()
 	ranked = create_initial_ranked(current_season_id(), _new_ghost_seed())
 	missions = normalize_missions(null)
+	talent = create_initial_talent()
 	migrated_from_legacy = false
 
 
@@ -526,8 +569,23 @@ func _apply_profile(data: Dictionary) -> void:
 		cosmetics = normalize_cosmetics(data.get("cosmetics", null))
 		ranked = normalize_ranked(data.get("ranked", null), current_season_id())
 		missions = normalize_missions(data.get("missions", null))
+		talent = normalize_talent(data.get("talent", {}))
+	elif raw_version == 4:
+		# v4 舊檔：舊欄位照讀，天賦由 Lv1 開始（唔 backfill XP）。
+		silver = max(0, _to_int(data.get("silver", 0), 0))
+		gems = max(0, _to_int(data.get("gems", 0), 0))
+		stats = normalize_stats(data.get("stats", null))
+		milestones = normalize_milestones(data.get("milestones", null))
+		achievements = normalize_achievements(data.get("achievements", null))
+		cosmetics = normalize_cosmetics(data.get("cosmetics", null))
+		ranked = normalize_ranked(data.get("ranked", null), current_season_id())
+		missions = normalize_missions(data.get("missions", null))
+		talent = create_initial_talent()
+		migrated_from_legacy = true
 	else:
 		_migrate_v3_to_v4()
+		# 清走 _migrate_v3_to_v4() 內 _check_milestones 可能派嘅 XP。
+		talent = create_initial_talent()
 	if int(ranked.get("ghost_seed", 0)) == 0:
 		ranked["ghost_seed"] = _new_ghost_seed()
 
@@ -604,6 +662,7 @@ func save_profile() -> bool:
 		"cosmetics": cosmetics,
 		"ranked": ranked,
 		"missions": missions,
+		"talent": talent,
 	}
 	# 1) 先寫完整內容去 .tmp（未掂過主檔）
 	var file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
@@ -946,13 +1005,14 @@ func add_shards(card_id: String, count: int = 1) -> void:
 		entry["shards"] = get_shards(card_id) + count
 
 
-## 里程碑（S 門檻）＋成就檢查；自動派獎。回傳今次新增嘅 {silver, gems}。
+## 里程碑（S 門檻）＋成就檢查；自動派獎。回傳今次新增嘅 {silver, gems, xp}。
 func _check_progress() -> Dictionary:
 	var s0: int = silver
 	var g0: int = gems
+	var x0: int = int(talent.get("xp", 0))
 	_check_milestones()
 	_check_achievements()
-	return {"silver": silver - s0, "gems": gems - g0}
+	return {"silver": silver - s0, "gems": gems - g0, "xp": int(talent.get("xp", 0)) - x0}
 
 
 func _check_milestones() -> Dictionary:
@@ -961,11 +1021,13 @@ func _check_milestones() -> Dictionary:
 	var claimed: int = before_claimed
 	var s_add: int = 0
 	var g_add: int = 0
+	var new_count: int = 0
 	for i in range(GameData.MILESTONE_THRESHOLDS.size()):
 		var th: int = int(GameData.MILESTONE_THRESHOLDS[i])
 		if th > claimed and s >= th:
 			s_add += int(GameData.MILESTONE_SILVER[i])
 			g_add += int(GameData.MILESTONE_GEMS[i])
+			new_count += 1
 			claimed = th
 	if claimed != before_claimed:
 		milestones["claimed"] = claimed
@@ -973,8 +1035,9 @@ func _check_milestones() -> Dictionary:
 		gems += g_add
 		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + s_add
 		stats["gems_earned"] = int(stats.get("gems_earned", 0)) + g_add
-		return {"silver": s_add, "gems": g_add}
-	return {"silver": 0, "gems": 0}
+		var xp_gain: int = _add_xp_raw(GameData.XP_MILESTONE * new_count)
+		return {"silver": s_add, "gems": g_add, "xp": xp_gain}
+	return {"silver": 0, "gems": 0, "xp": 0}
 
 
 func _achievement_condition(id: String) -> bool:
@@ -1104,6 +1167,7 @@ func open_chest(rng = null) -> Array:
 	stats["silver_earned"] = int(stats.get("silver_earned", 0)) + GameData.SILVER_OPEN_CHEST
 	stats["chests_opened"] = int(stats.get("chests_opened", 0)) + 1
 	_mission_add("chests_opened", 1)
+	_add_xp_raw(GameData.XP_OPEN_CHEST)
 	_check_progress()
 	save_profile()
 	return reveals
@@ -1162,19 +1226,19 @@ func mission_list(period: String) -> Array:
 	return out
 
 
-## 手動領取；成功回 {ok:true, reason:"", silver, gems}；否則 {ok:false, reason:"unknown"|"claimed"|"not_done"}。
+## 手動領取；成功回 {ok:true, reason:"", silver, gems, xp}；否則 {ok:false, reason:"unknown"|"claimed"|"not_done", ..., xp:0}。
 func claim_mission(period: String, id: String) -> Dictionary:
 	refresh_missions()
 	var def: Dictionary = GameData.mission_def(period, id)
 	if def.is_empty() or not (missions.get(period, null) is Dictionary):
-		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0}
+		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0, "xp": 0}
 	var entry = missions[period].get(id, null)
 	if not (entry is Dictionary):
-		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0}
+		return {"ok": false, "reason": "unknown", "silver": 0, "gems": 0, "xp": 0}
 	if bool(entry.get("claimed", false)):
-		return {"ok": false, "reason": "claimed", "silver": 0, "gems": 0}
+		return {"ok": false, "reason": "claimed", "silver": 0, "gems": 0, "xp": 0}
 	if int(entry.get("progress", 0)) < int(def["goal"]):
-		return {"ok": false, "reason": "not_done", "silver": 0, "gems": 0}
+		return {"ok": false, "reason": "not_done", "silver": 0, "gems": 0, "xp": 0}
 	var s_add: int = int(def["silver"])
 	var g_add: int = int(def["gems"])
 	entry["claimed"] = true
@@ -1182,8 +1246,10 @@ func claim_mission(period: String, id: String) -> Dictionary:
 	gems += g_add
 	stats["silver_earned"] = int(stats.get("silver_earned", 0)) + s_add
 	stats["gems_earned"] = int(stats.get("gems_earned", 0)) + g_add
+	var xp_gain: int = _add_xp_raw(int(GameData.XP_MISSION.get(period, 0)))
+	_check_progress()
 	save_profile()
-	return {"ok": true, "reason": "", "silver": s_add, "gems": g_add}
+	return {"ok": true, "reason": "", "silver": s_add, "gems": g_add, "xp": xp_gain}
 
 
 func claimable_missions() -> int:
@@ -1671,6 +1737,9 @@ func forfeit_pending() -> Dictionary:
 func apply_match(rank: int, forfeit: bool = false) -> Dictionary:
 	refresh_season()
 	var r: int = 4 if forfeit else clampi(rank, 1, 4)
+	var level_before: int = talent_points_total()
+	var xp_before: int = int(talent.get("xp", 0))
+	var xp_match: int = 0
 	var today: String = today_string()
 	if str(ranked.get("ranked_day", "")) != today:
 		ranked["ranked_day"] = today
@@ -1723,6 +1792,8 @@ func apply_match(rank: int, forfeit: bool = false) -> Dictionary:
 	var chest_gems: int = 0
 	var chest_added: int = 0
 	if not forfeit:
+		xp_match = int(GameData.XP_MATCH_BY_RANK.get(r, 0))
+		_add_xp_raw(xp_match)
 		rank_silver = int(GameData.RANK_SILVER.get(r, 0))
 		silver += rank_silver
 		stats["silver_earned"] = int(stats.get("silver_earned", 0)) + rank_silver
@@ -1744,6 +1815,9 @@ func apply_match(rank: int, forfeit: bool = false) -> Dictionary:
 		if r == 1:
 			_mission_add("wins", 1)
 	_check_progress()
+	var xp_gained: int = 0 if forfeit else int(talent.get("xp", 0)) - xp_before
+	var level_after: int = level_before if forfeit else talent_points_total()
+	var levels_gained: int = 0 if forfeit else max(0, level_after - level_before)
 	save_profile()
 	return {
 		"rank": r, "forfeit": forfeit,
@@ -1756,6 +1830,9 @@ func apply_match(rank: int, forfeit: bool = false) -> Dictionary:
 		"shield_protected": shield_protected, "clamped": clamped,
 		"promoted": promoted, "demoted": demoted,
 		"division_before": before_div, "division_after": new_div,
+		"xp_match": xp_match, "xp": xp_gained,
+		"level_before": level_before, "level_after": level_after,
+		"levels_gained": levels_gained, "points_gained": levels_gained,
 	}
 
 
@@ -1872,6 +1949,255 @@ func set_muted(value: bool) -> void:
 
 
 # ---------------------------------------------------------------------------
+# 局外天賦（docs/design/talent/design-pack.md v2）
+# ---------------------------------------------------------------------------
+## 依 node_id 搵節點定義；唔存在回空 dict。
+static func _talent_node_def(node_id: String) -> Dictionary:
+	if not GameData.TALENT_NODE_INDEX.has(node_id):
+		return {}
+	var info: Dictionary = GameData.TALENT_NODE_INDEX[node_id]
+	var nodes: Dictionary = GameData.TALENT_NODES[str(info["tree"])]
+	match str(info["tier"]):
+		"small", "strong":
+			return nodes[str(info["tier"])][int(info["idx"])]
+		"core":
+			return nodes["cores"][int(info["idx"])]
+		"mastery":
+			return nodes["mastery"]
+	return {}
+
+
+## 加 XP（clamp 封頂），回實際加咗幾多；唔 save。
+func _add_xp_raw(amount: int) -> int:
+	if amount <= 0:
+		return 0
+	var cur: int = int(talent.get("xp", 0))
+	var next: int = clampi(cur + amount, 0, GameData.XP_TOTAL_CAP)
+	talent["xp"] = next
+	return next - cur
+
+
+## 加 XP 後跑 _check_progress()（里程碑等）；回實際加咗幾多。
+func add_xp(amount: int) -> int:
+	var gained: int = _add_xp_raw(amount)
+	_check_progress()
+	return gained
+
+
+func talent_points_total() -> int:
+	return GameData.level_from_xp(int(talent.get("xp", 0)))
+
+
+func talent_points_used() -> int:
+	return GameData.talent_points_spent(talent.get("spent", {}))
+
+
+func talent_available() -> int:
+	return max(0, talent_points_total() - talent_points_used())
+
+
+func talent_core_state(tree: String, core_id: String) -> String:
+	if not GameData.TALENT_TREE_NAMES.has(tree):
+		return "unknown"
+	var found: bool = false
+	for c in GameData.TALENT_NODES[tree]["cores"]:
+		if str(c["id"]) == core_id:
+			found = true
+			break
+	if not found:
+		return "unknown"
+	var t: Dictionary = GameData._read_tree_spent(talent.get("spent", {}), tree)
+	var chosen_core: String = str(t["core"])
+	if chosen_core == core_id:
+		return "chosen"
+	if chosen_core != "":
+		return "locked_core"
+	var small_sum: int = int(t["small"][0]) + int(t["small"][1])
+	var strong_sum: int = int(t["strong"][0]) + int(t["strong"][1])
+	if small_sum < int(GameData.TALENT_TIER_POINTS["small"]) or strong_sum < int(GameData.TALENT_TIER_POINTS["strong"]):
+		return "locked_prereq"
+	if talent_available() < GameData.TALENT_CORE_COST:
+		return "points"
+	return "available"
+
+
+## 回 {ok, reason, id, tier, tree, cost}；reason：unknown／maxRank／coreChosen／locked／points／ok。
+func talent_can_buy(node_id: String) -> Dictionary:
+	var out: Dictionary = {"ok": false, "reason": "unknown", "id": node_id, "tier": "", "tree": "", "cost": 0}
+	if not GameData.TALENT_NODE_INDEX.has(node_id):
+		return out
+	var info: Dictionary = GameData.TALENT_NODE_INDEX[node_id]
+	var tree: String = str(info["tree"])
+	var tier: String = str(info["tier"])
+	var node: Dictionary = _talent_node_def(node_id)
+	if node.is_empty():
+		return out
+	var cost: int = int(node.get("cost", 1))
+	out["tier"] = tier
+	out["tree"] = tree
+	out["cost"] = cost
+	var t: Dictionary = GameData._read_tree_spent(talent.get("spent", {}), tree)
+	var avail: int = talent_available()
+	match tier:
+		"small":
+			if int(t["small"][int(info["idx"])]) >= int(node["max_rank"]):
+				out["reason"] = "maxRank"
+				return out
+			if avail < cost:
+				out["reason"] = "points"
+				return out
+		"strong":
+			if int(t["strong"][int(info["idx"])]) >= int(node["max_rank"]):
+				out["reason"] = "maxRank"
+				return out
+			var link: int = int(node.get("link", int(info["idx"])))
+			var link_node: Dictionary = GameData.TALENT_NODES[tree]["small"][link]
+			if int(t["small"][link]) < int(link_node["max_rank"]):
+				out["reason"] = "locked"
+				return out
+			if avail < cost:
+				out["reason"] = "points"
+				return out
+		"core":
+			if str(t["core"]) == node_id:
+				out["reason"] = "maxRank"
+				return out
+			if str(t["core"]) != "":
+				out["reason"] = "coreChosen"
+				return out
+			var small_sum: int = int(t["small"][0]) + int(t["small"][1])
+			var strong_sum: int = int(t["strong"][0]) + int(t["strong"][1])
+			if small_sum < int(GameData.TALENT_TIER_POINTS["small"]) or strong_sum < int(GameData.TALENT_TIER_POINTS["strong"]):
+				out["reason"] = "locked"
+				return out
+			if avail < cost:
+				out["reason"] = "points"
+				return out
+		"mastery":
+			if str(t["core"]) == "":
+				out["reason"] = "locked"
+				return out
+			if int(t["mastery"]) >= int(node["max_rank"]):
+				out["reason"] = "maxRank"
+				return out
+			if avail < cost:
+				out["reason"] = "points"
+				return out
+	out["ok"] = true
+	out["reason"] = "ok"
+	return out
+
+
+## 成功：small／strong rank+1；core core=id；mastery m+1；save_profile()；回加 rank。
+func talent_buy(node_id: String) -> Dictionary:
+	var chk: Dictionary = talent_can_buy(node_id)
+	if not bool(chk["ok"]):
+		return chk
+	var info: Dictionary = GameData.TALENT_NODE_INDEX[node_id]
+	var tree: String = str(info["tree"])
+	var tier: String = str(info["tier"])
+	if not (talent.get("spent", null) is Dictionary):
+		talent["spent"] = create_initial_spent()
+	var spent: Dictionary = talent["spent"]
+	var st: Dictionary = GameData.sanitize_tree_spent(spent.get(tree, {}), tree)
+	var rank: int = 1
+	match tier:
+		"small", "strong":
+			var i: int = int(info["idx"])
+			var arr: Array = st[tier]
+			arr[i] = int(arr[i]) + 1
+			rank = int(arr[i])
+		"core":
+			st["core"] = node_id
+			rank = 1
+		"mastery":
+			st["mastery"] = int(st["mastery"]) + 1
+			rank = int(st["mastery"])
+	spent[tree] = st
+	save_profile()
+	var out: Dictionary = chk.duplicate()
+	out["reason"] = "ok"
+	out["rank"] = rank
+	return out
+
+
+## 免費重置 spent、保留 xp；used == 0 回 {ok:false, refunded:0}。
+func talent_reset() -> Dictionary:
+	var used: int = talent_points_used()
+	if used <= 0:
+		return {"ok": false, "refunded": 0}
+	var xp: int = int(talent.get("xp", 0))
+	talent = {"xp": xp, "spent": create_initial_spent()}
+	save_profile()
+	return {"ok": true, "refunded": used}
+
+
+func talent_state() -> Dictionary:
+	var t: Dictionary = normalize_talent(talent)
+	return t.duplicate(true)
+
+
+func talent_tree_state(tree: String) -> Dictionary:
+	if not GameData.TALENT_TREE_NAMES.has(tree):
+		return {"used": 0, "available": talent_available(), "core": "", "core_state": {}, "small_sum": 0, "strong_sum": 0}
+	var t: Dictionary = GameData._read_tree_spent(talent.get("spent", {}), tree)
+	var small_sum: int = int(t["small"][0]) + int(t["small"][1])
+	var strong_sum: int = int(t["strong"][0]) + int(t["strong"][1])
+	var core: String = str(t["core"])
+	var used: int = small_sum + strong_sum + int(t["mastery"])
+	if core != "":
+		used += GameData.TALENT_CORE_COST
+	var core_state: Dictionary = {}
+	for c in GameData.TALENT_NODES[tree]["cores"]:
+		var cid: String = str(c["id"])
+		core_state[cid] = talent_core_state(tree, cid)
+	return {
+		"used": used, "available": talent_available(), "core": core,
+		"core_state": core_state, "small_sum": small_sum, "strong_sum": strong_sum,
+	}
+
+
+func talent_snapshot() -> Dictionary:
+	var spent = talent.get("spent", null)
+	if not (spent is Dictionary):
+		return create_initial_spent()
+	return (spent as Dictionary).duplicate(true)
+
+
+## 例：「塔：破陣＋精研 4｜怪：小 5・強 5｜金：—」；完全冇點 →「—」。
+func talent_short_summary() -> String:
+	var spent: Dictionary = talent.get("spent", {}) if talent.get("spent", null) is Dictionary else {}
+	var parts: Array = []
+	var any_spent: bool = false
+	for tree in GameData.TALENT_TREES:
+		var t: Dictionary = GameData._read_tree_spent(spent, tree)
+		var small_sum: int = int(t["small"][0]) + int(t["small"][1])
+		var strong_sum: int = int(t["strong"][0]) + int(t["strong"][1])
+		var core: String = str(t["core"])
+		var mastery: int = int(t["mastery"])
+		var prefix: String = str(GameData.TALENT_TREE_SHORT[tree])
+		if core != "":
+			any_spent = true
+			var cname: String = core
+			for c in GameData.TALENT_NODES[tree]["cores"]:
+				if str(c["id"]) == core:
+					cname = str(c["name"])
+					break
+			var s: String = prefix + "：" + cname
+			if mastery > 0:
+				s += "＋精研 " + str(mastery)
+			parts.append(s)
+		elif small_sum + strong_sum > 0:
+			any_spent = true
+			parts.append(prefix + "：小 " + str(small_sum) + "・強 " + str(strong_sum))
+		else:
+			parts.append(prefix + "：—")
+	if not any_spent:
+		return "—"
+	return "｜".join(parts)
+
+
+# ---------------------------------------------------------------------------
 # 開局選項（對應 save.ts newMatchOptionsFromSave）
 # ---------------------------------------------------------------------------
 func new_match_options() -> Dictionary:
@@ -1885,4 +2211,5 @@ func new_match_options() -> Dictionary:
 		"deck": get_deck(),
 		"tower_stars": tower_stars,
 		"monster_stars": monster_stars,
+		"talents": talent_snapshot(),
 	}

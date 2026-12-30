@@ -76,6 +76,7 @@ class PlayerState extends RefCounted:
 	var tower_stars: Dictionary = {}
 	var monster_stars: Dictionary = {}
 	var monster_levels: Dictionary = {}
+	var talent_mods: Dictionary = {}
 
 class LaneState extends RefCounted:
 	var index: int = 0
@@ -138,6 +139,9 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 	var monster_star_opt: Dictionary = {}
 	if options.get("monster_stars", null) != null and options["monster_stars"] is Dictionary:
 		monster_star_opt = options["monster_stars"]
+	var talent_opt: Dictionary = {}
+	if options.get("talents", null) != null and options["talents"] is Dictionary:
+		talent_opt = options["talents"]
 
 	for index in range(GameData.FACTIONS.size()):
 		var faction: Dictionary = GameData.FACTIONS[index]
@@ -163,7 +167,8 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 		p.is_ai = is_ai
 		p.difficulty = str(GameData.AI_PLAN[index]) if is_ai else ""
 		p.aggression = float(base[(index + offset) % base.size()])
-		p.gold = GameData.START_GOLD
+		p.talent_mods = GameData.identity_talent_mods() if is_ai else GameData.talent_mods(talent_opt)
+		p.gold = GameData.START_GOLD + int(p.talent_mods.get("start_gold_bonus", 0))
 		p.hp = float(GameData.START_HP)
 		p.income = GameData.BASE_INCOME
 		p.alive = true
@@ -399,6 +404,8 @@ func _player_by_index(index: int) -> PlayerState:
 
 func vault_income_bonus(player: PlayerState) -> int:
 	var bonus: int = 0
+	var tm: Dictionary = player.talent_mods if player.talent_mods is Dictionary else {}
+	var vault_bonus: int = int(tm.get("vault_bonus", 0))
 	for tower in state.towers:
 		if tower.owner != player.id:
 			continue
@@ -408,7 +415,7 @@ func vault_income_bonus(player: PlayerState) -> int:
 		var lane_owner: PlayerState = _player_by_index(tower.lane)
 		if lane_owner == null or not lane_owner.alive:
 			continue
-		bonus += int(def["income_bonus"]) + (tower.level - 1) * 2
+		bonus += int(def["income_bonus"]) + (tower.level - 1) * 2 + vault_bonus
 		# vault Lv3／Lv5 複利：每 N 次收入結算額外金（state.tick 已先 +1）。
 		var eff: Dictionary = GameData.level_effect(tower.type, tower.level)
 		var every: int = int(eff.get("compound_every", 0))
@@ -418,7 +425,8 @@ func vault_income_bonus(player: PlayerState) -> int:
 
 
 func income_per_tick(player: PlayerState) -> int:
-	return player.income + vault_income_bonus(player)
+	var tm: Dictionary = player.talent_mods if player.talent_mods is Dictionary else {}
+	return player.income + vault_income_bonus(player) + int(tm.get("income_bonus", 0))
 
 
 func target_lane_index(from_id: String) -> int:
@@ -497,10 +505,12 @@ func _action_build(player: PlayerState, action: Dictionary) -> Dictionary:
 	var placement: Dictionary = can_place(lane, player.id, col, row)
 	if not bool(placement.get("ok", false)):
 		return _fail(str(placement.get("reason", "outOfBounds")))
-	if player.gold < int(def["cost"]):
+	var tm: Dictionary = player.talent_mods if player.talent_mods is Dictionary else {}
+	var build_cost: int = max(1, int(round(float(def["cost"]) * float(tm.get("tower_build_mult", 1.0)) * (float(tm.get("vault_cost_mult", 1.0)) if tower_type == "vault" else 1.0))))
+	if player.gold < build_cost:
 		return _fail("gold")
 
-	player.gold -= int(def["cost"])
+	player.gold -= build_cost
 	_set_block(lane, col, row, true)
 	_recompute_lane(lane)
 
@@ -540,9 +550,11 @@ func _action_upgrade(player: PlayerState, action: Dictionary) -> Dictionary:
 	if tower.level >= max_level:
 		return _fail("maxLevel")
 	var def: Dictionary = GameData.TOWERS[tower.type]
-	var cost: int = GameData.tower_upgrade_cost(def, tower.level + 1)
-	if cost < 0:
+	var raw_cost: int = GameData.tower_upgrade_cost(def, tower.level + 1)
+	if raw_cost < 0:
 		return _fail("maxLevel")
+	var tm: Dictionary = player.talent_mods if player.talent_mods is Dictionary else {}
+	var cost: int = max(1, int(round(float(raw_cost) * float(tm.get("tower_upgrade_mult", 1.0)) * (float(tm.get("vault_cost_mult", 1.0)) if tower.type == "vault" else 1.0))))
 	if player.gold < cost:
 		return _fail("gold")
 
@@ -636,9 +648,11 @@ func _action_upgrade_monster(player: PlayerState, action: Dictionary) -> Diction
 	var max_level: int = GameData.player_max_level(player, "monster", monster_type)
 	if current >= max_level:
 		return _fail("maxLevel")
-	var cost: int = GameData.monster_upgrade_cost(monster_type, current + 1)
-	if cost < 0:
+	var raw_cost: int = GameData.monster_upgrade_cost(monster_type, current + 1)
+	if raw_cost < 0:
 		return _fail("maxLevel")
+	var tm: Dictionary = player.talent_mods if player.talent_mods is Dictionary else {}
+	var cost: int = max(1, int(round(float(raw_cost) * float(tm.get("monster_upgrade_mult", 1.0)))))
 	if player.gold < cost:
 		return _fail("gold")
 
@@ -665,6 +679,13 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	var star: int = int(options.get("star", default_star))
 	var level: int = int(options.get("level", default_level))
 	var hp_mult: float = float(options.get("hp_mult", 1.0))
+	var speed_mult: float = float(options.get("speed_mult", 1.0))
+	var armor_bonus: int = int(options.get("armor_bonus", 0))
+	if owner_player != null and not owner_player.is_ai:
+		var tm: Dictionary = owner_player.talent_mods if owner_player.talent_mods is Dictionary else {}
+		hp_mult *= float(tm.get("monster_hp_mult", 1.0))
+		speed_mult *= float(tm.get("monster_speed_mult", 1.0))
+		armor_bonus += int(tm.get("monster_armor_bonus", 0.0))
 	var eff: Dictionary = GameData.level_effect(type, level)
 	var max_hp: float = round(float(def["hp"]) * float(GameData.monster_level_mod(level)["hp"]) * GameData.star_stat_multiplier(star) * GameData.level_stat_mult(type, level) * hp_mult)
 	var max_shield: float = 0.0
@@ -698,8 +719,8 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	m.poison_until = 0.0
 	m.poison_dps = 0.0
 	m.spawn_delay = max(0.0, float(options.get("spawn_delay", 0.0)))
-	m.armor_bonus = int(options.get("armor_bonus", 0))
-	m.speed_mult = max(0.01, float(options.get("speed_mult", 1.0)))
+	m.armor_bonus = armor_bonus
+	m.speed_mult = max(0.01, speed_mult)
 	m.leak_bonus = max(0, int(options.get("leak_bonus", 0)))
 	m.stun_until = 0.0
 	m.marked_until = 0.0
@@ -784,23 +805,31 @@ func _update_base_wave() -> void:
 			var target: int = next_alive_index_after(owner.index)
 			if target < 0:
 				continue
+			var wave_count: int = GameData.BASE_WAVE_COUNT
+			var wave_hp_mult: float = float(stats["hp_mult"])
+			var wave_leak_bonus: int = int(stats["leak_bonus"])
+			var tm: Dictionary = owner.talent_mods if owner.talent_mods is Dictionary else {}
+			if not owner.is_ai:
+				wave_count = int(tm.get("base_wave_count", GameData.BASE_WAVE_COUNT))
+				wave_hp_mult = float(stats["hp_mult"]) * float(tm.get("base_wave_hp_mult", 1.0))
+				wave_leak_bonus = int(stats["leak_bonus"]) + int(tm.get("base_wave_leak_bonus", 0))
 			var stagger: float = GameData.monster_spawn_stagger("grunt", 1)
-			for i in range(GameData.BASE_WAVE_COUNT):
+			for i in range(wave_count):
 				spawn_monster(owner.id, target, "grunt", {
 					"bounty_scale": float(stats["bounty_scale"]),
-					"level": 1, "star": 1, "hp_mult": float(stats["hp_mult"]),
+					"level": 1, "star": 1, "hp_mult": wave_hp_mult,
 					"armor_bonus": int(stats["armor_bonus"]),
 					"speed_mult": float(stats["speed_mult"]),
-					"leak_bonus": int(stats["leak_bonus"]),
+					"leak_bonus": wave_leak_bonus,
 					"spawn_delay": float(i) * stagger,
 				})
 			_emit({
 				"event": "baseWave", "from": owner.id, "lane": target,
-				"count": GameData.BASE_WAVE_COUNT, "wave": wave,
-				"hp_mult": float(stats["hp_mult"]),
+				"count": wave_count, "wave": wave,
+				"hp_mult": wave_hp_mult,
 				"armor_bonus": int(stats["armor_bonus"]),
 				"speed_mult": float(stats["speed_mult"]),
-				"leak_bonus": int(stats["leak_bonus"]),
+				"leak_bonus": wave_leak_bonus,
 				"bounty_scale": float(stats["bounty_scale"]),
 			})
 
@@ -1336,6 +1365,9 @@ func _kill_monster(monster: MonsterState, depth: int = 0) -> void:
 		var bounty: int = 0
 		if monster.bounty_scale > 0.0:
 			bounty = max(1, int(round(float(def["bounty"]) * monster.bounty_scale)))
+		if not defender.is_ai and bounty > 0:
+			var dtm: Dictionary = defender.talent_mods if defender.talent_mods is Dictionary else {}
+			bounty = max(1, int(round(float(bounty) * float(dtm.get("bounty_mult", 1.0)))))
 		defender.gold += bounty
 		defender.killed_bounty += bounty
 		_emit({
@@ -1458,7 +1490,11 @@ func _amplifier_bonus_for(tower: TowerState) -> Dictionary:
 func _effective_interval(tower: TowerState) -> float:
 	var def: Dictionary = GameData.TOWERS[tower.type]
 	var pct: float = float(_amplifier_bonus_for(tower)["interval_pct"])
-	return max(0.05, float(def["interval"]) * (1.0 - min(0.6, pct)))
+	var owner: PlayerState = find_player(tower.owner)
+	var mult: float = 1.0
+	if owner != null and owner.talent_mods is Dictionary:
+		mult = float(owner.talent_mods.get("tower_interval_mult", 1.0))
+	return max(0.05, float(def["interval"]) * (1.0 - min(0.6, pct)) * mult)
 
 
 func _visible_targets_in_range(tower: TowerState, attack_range: float) -> Array:
