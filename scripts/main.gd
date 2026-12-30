@@ -6,7 +6,7 @@ extends Control
 const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 
-const VERSION := "v0.11.0"
+const VERSION := "v0.13.0"
 
 const SCREEN_MENU := 0
 const SCREEN_DECK := 1
@@ -281,8 +281,8 @@ func _signed_delta(d: int) -> String:
 	return "±0"
 
 
-func _add_log(text: String, color: Color = Color("#e8edf7")) -> void:
-	log_lines.append({"text": text, "color": color})
+func _add_log(text: String, color: Color = Color("#4a3a52")) -> void:
+	log_lines.append({"text": text, "color": _b01_from_theme(color)})
 	while log_lines.size() > MAX_LOG_LINES:
 		log_lines.pop_front()
 
@@ -348,6 +348,129 @@ func _wrap_text(s: String, max_width: float, size: int) -> Array:
 	if lines.is_empty():
 		lines.append("")
 	return lines
+
+
+# ---------------------------------------------------------------------------
+# B-01「柔光黏土玩具 Soft-Clay Toy」局內 UI 色盤／圓角工具
+# ---------------------------------------------------------------------------
+const B01_INK := Color("#4a3a52")
+const B01_INK2 := Color("#6a5670")
+const B01_MUTED := Color("#8a7484")
+const B01_CARD := Color("#fffaf0")
+const B01_CREAM := Color("#fff3da")
+const B01_BAR1 := Color("#fffaf0")
+const B01_BAR2 := Color("#ffedd4")
+const B01_TABLE := Color("#e6c9a6")
+const B01_SHADOW := Color("#b98d68")
+const B01_ROSE := Color("#ff8a94")
+const B01_PINK := Color("#ffd6da")
+const B01_SKY := Color("#c9e9fa")
+const B01_MINT := Color("#c8f0d6")
+const B01_PEACH := Color("#ffe1bd")
+const B01_ORANGE := Color("#ff9f43")
+const B01_RED := Color("#e0525f")
+const B01_GOOD := Color("#2f9e6a")
+const B01_GOLDY := Color("#d98a2b")
+const B01_BTN := Color("#ffe9c9")
+const B01_GOLD := Color("#f0a020")
+const B01_KEY := Color("#3a7fb8")
+const B01_GREEN_BTN := Color("#7ee787")
+const B01_GREEN_INK := Color("#1f6a3a")
+const B01_TRACK := Color("#e6cdaa")
+const B01_TRACK2 := Color("#f0dcc0")
+
+
+func _b01_pts(r: Rect2, rad: float, seg: int = 5) -> PackedVector2Array:
+	var rr: float = minf(rad, minf(r.size.x, r.size.y) * 0.5)
+	if rr <= 0.01:
+		return PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	var pts := PackedVector2Array()
+	var corners := [
+		[Vector2(r.end.x - rr, r.position.y + rr), -PI * 0.5],
+		[Vector2(r.end.x - rr, r.end.y - rr), 0.0],
+		[Vector2(r.position.x + rr, r.end.y - rr), PI * 0.5],
+		[Vector2(r.position.x + rr, r.position.y + rr), PI],
+	]
+	for c in corners:
+		var ctr: Vector2 = c[0]
+		var a0: float = c[1]
+		for i in range(seg + 1):
+			var a: float = a0 + (PI * 0.5) * float(i) / float(seg)
+			pts.append(ctr + Vector2(cos(a), sin(a)) * rr)
+	return pts
+
+
+func _b01_fill(r: Rect2, rad: float, col: Color) -> void:
+	draw_colored_polygon(_b01_pts(r, rad), col)
+
+
+func _b01_stroke(r: Rect2, rad: float, col: Color, w: float = 2.0) -> void:
+	var pts: PackedVector2Array = _b01_pts(r, rad)
+	pts.append(pts[0])
+	draw_polyline(pts, col, w, true)
+
+
+func _b01_panel(r: Rect2, rad: float, fill: Color, border: Color = B01_INK, border_w: float = 2.4, shadow: bool = false) -> void:
+	if shadow:
+		_b01_fill(Rect2(r.position.x, r.position.y + 3.0, r.size.x, r.size.y), rad, Color(B01_SHADOW, 0.38))
+	_b01_fill(r, rad, fill)
+	if border_w > 0.0:
+		_b01_stroke(r.grow(-border_w * 0.5), maxf(0.0, rad - border_w * 0.5), border, border_w)
+
+
+func _b01_grad_v(r: Rect2, c1: Color, c2: Color) -> void:
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	draw_polygon(pts, PackedColorArray([c1, c1, c2, c2]))
+
+
+func _b01_grad_h(r: Rect2, c1: Color, c2: Color) -> void:
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+	draw_polygon(pts, PackedColorArray([c1, c2, c2, c1]))
+
+
+func _b01_sparkle(pos: Vector2, size: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in range(8):
+		var ang: float = TAU * float(i) / 8.0 - PI * 0.5
+		var rr: float = size if i % 2 == 0 else size * 0.38
+		pts.append(pos + Vector2(cos(ang), sin(ang)) * rr)
+	draw_colored_polygon(pts, col)
+
+
+func _b01_button(rect: Rect2, label: String, fill: Color, text_col: Color, enabled: bool = true, size: int = 13, rad: float = -1.0) -> void:
+	var hovered: bool = enabled and rect.has_point(hover_pos)
+	var rad2: float = minf(rect.size.y * 0.5, 14.0) if rad < 0.0 else rad
+	var bg: Color = fill
+	if enabled:
+		bg = fill.lightened(0.14) if hovered else fill
+	else:
+		bg = Color("#e8ddcf")
+	if hovered:
+		_b01_fill(Rect2(rect.position.x, rect.position.y + 2.0, rect.size.x, rect.size.y), rad2, Color(B01_SHADOW, 0.35))
+	_b01_fill(rect, rad2, bg)
+	_b01_stroke(rect.grow(-1.0), maxf(0.0, rad2 - 1.0), B01_INK, 2.0)
+	var baseline: float = rect.position.y + rect.size.y * 0.5 + float(size) * 0.36
+	_text_center_in(label, rect, baseline, size, text_col if enabled else B01_MUTED)
+
+
+## 舊深藍主題色 → B-01 深墨色（戰報等文字用）。
+func _b01_from_theme(c: Color) -> Color:
+	if c == GameData.COL_TEXT or c == Color("#e8edf7"):
+		return B01_INK
+	if c == GameData.COL_MUTED or c == GameData.COL_TIER_NEUTRAL:
+		return B01_INK2
+	if c == GameData.COL_GOLD:
+		return B01_GOLDY
+	if c == GameData.COL_GOOD:
+		return B01_GOOD
+	if c == GameData.COL_WARN:
+		return B01_GOLDY
+	if c == GameData.COL_BAD or c == GameData.COL_HP:
+		return B01_RED
+	# 陣營亮粉彩色 → 壓深少少，喺忌廉底上睇得清。
+	if c.get_luminance() > 0.42:
+		return c.darkened(0.32)
+	return c
 
 
 func _panel(rect: Rect2, fill: Color, border: Color, border_w: float = 1.5) -> void:
@@ -3385,20 +3508,20 @@ func _deck_back_rect() -> Rect2:
 
 
 func _faction_rect(i: int) -> Rect2:
-	return Rect2(6.0 + float(i) * 132.0, 4.0, 126.0, 36.0)
+	return Rect2(6.0 + float(i) * 132.0, 5.0, 126.0, 34.0)
 
 
 func _tower_card_rect(i: int) -> Rect2:
-	return Rect2(788.0 + float(i) * 59.0, 768.0, 55.0, 128.0)
+	return Rect2(788.0 + float(i) * 59.0, 766.0, 55.0, 128.0)
 
 
 func _monster_card_rect(i: int) -> Rect2:
-	return Rect2(1146.0 + float(i) * 75.0, 768.0, 72.0, 128.0)
+	return Rect2(1146.0 + float(i) * 75.0, 766.0, 72.0, 128.0)
 
 
 func _monster_plus_rect(i: int) -> Rect2:
 	var r: Rect2 = _monster_card_rect(i)
-	return Rect2(r.position.x + 42.0, r.position.y + 100.0, 26.0, 22.0)
+	return Rect2(r.position.x + 46.0, r.position.y + 105.0, 22.0, 21.0)
 
 
 func _tower_action_buttons() -> Array:
@@ -3437,7 +3560,7 @@ func _tower_action_buttons() -> Array:
 	out.append({
 		"kind": "upgrade", "center": up_center, "radius": TOWER_ACTION_RADIUS,
 		"enabled": up_enabled, "title": up_title, "sub": up_sub,
-		"color": Color("#2f7d4f"), "icon": "up",
+		"color": Color("#3fbf7f"), "icon": "up",
 	})
 	# 拆除（賣塔：只限未升級塔，退一半資）
 	var sell_title: String = "拆除"
@@ -3454,25 +3577,25 @@ func _tower_action_buttons() -> Array:
 	out.append({
 		"kind": "sell", "center": sell_center, "radius": TOWER_ACTION_RADIUS,
 		"enabled": sell_enabled, "title": sell_title, "sub": sell_sub,
-		"color": Color("#8c3542"), "icon": "x",
+		"color": Color("#ff7d87"), "icon": "x",
 	})
 	return out
 
 
 func _help_btn_rect() -> Rect2:
-	return Rect2(686, 856, 28, 23)
+	return Rect2(596, 856, 52, 26)
 
 
 func _mute_btn_rect() -> Rect2:
-	return Rect2(716, 856, 28, 23)
+	return Rect2(654, 856, 52, 26)
 
 
 func _restart_btn_rect() -> Rect2:
-	return Rect2(746, 856, 34, 23)
+	return Rect2(712, 856, 52, 26)
 
 
 func _minimap_rect() -> Rect2:
-	return Rect2(336, 789, 234, 98)
+	return Rect2(338, 796, 230, 90)
 
 
 func _tutorial_banner_rect() -> Rect2:
@@ -3932,9 +4055,14 @@ func _draw_toast() -> void:
 	var w: float = minf(1100.0, _text_w(toast_text, size) + 36.0)
 	var y: float = 690.0 if screen == SCREEN_BATTLE else 18.0
 	var rect := Rect2(800.0 - w * 0.5, y, w, 34.0)
-	draw_rect(rect, Color(0.04, 0.06, 0.1, 0.92 * alpha))
-	draw_rect(rect, _tint(toast_color, 0.7 * alpha), false, 1.5)
-	_text_center_in(toast_text, rect, y + 22.0, size, _tint(toast_color, alpha))
+	if screen == SCREEN_BATTLE:
+		var tc: Color = _b01_from_theme(toast_color)
+		_b01_panel(rect, 12.0, Color(B01_CARD, 0.96 * alpha), Color(tc, 0.85 * alpha), 2.2, true)
+		_text_center_in(toast_text, rect, y + 22.0, size, Color(tc, alpha))
+	else:
+		draw_rect(rect, Color(0.04, 0.06, 0.1, 0.92 * alpha))
+		draw_rect(rect, _tint(toast_color, 0.7 * alpha), false, 1.5)
+		_text_center_in(toast_text, rect, y + 22.0, size, _tint(toast_color, alpha))
 
 
 # ---------------------------------------------------------------------------
@@ -4245,7 +4373,7 @@ func _draw_deck_preset_confirm() -> void:
 func _draw_battle() -> void:
 	if sim == null:
 		return
-	draw_rect(Rect2(0, 0, 1600, 900), Color("#080d1a"))
+	draw_rect(Rect2(0, 0, 1600, 900), B01_TABLE)
 	var lane: int = clampi(active_lane, 0, 3)
 	var st := {
 		"active_lane": lane,
@@ -4277,35 +4405,38 @@ func _draw_tower_actions() -> void:
 		var r: float = float(act["radius"])
 		var enabled: bool = bool(act["enabled"])
 		var hovered: bool = enabled and Vector2(hover_pos).distance_to(c) <= r + 4.0
-		var col: Color = act["color"] if enabled else Color("#3a4358")
+		var col: Color = act["color"] if enabled else Color("#b8a9a0")
+		var is_up: bool = str(act["icon"]) == "up"
+		var face: Color = (B01_MINT if is_up else B01_PINK) if enabled else Color("#e8dccb")
 		if hovered:
 			r += 1.5
-		# 陰影＋圓底
-		draw_circle(c + Vector2(0, 2.0), r + 1.0, Color(0, 0, 0, 0.35))
-		draw_circle(c, r, Color("#101827"))
-		draw_circle(c, r, col.darkened(0.15) if enabled else Color("#1a2133"))
-		draw_arc(c, r, 0.0, TAU, 32, col.lightened(0.25) if hovered else col, 2.4, true)
-		var icon_col: Color = GameData.COL_TEXT if enabled else Color("#6b7891")
-		if str(act["icon"]) == "up":
+			face = face.lightened(0.22)
+		# 黏土陰影＋忌廉圓底＋墨線
+		draw_circle(c + Vector2(0, 2.4), r + 0.6, Color(B01_SHADOW, 0.45))
+		draw_circle(c, r, face)
+		draw_arc(c, r, 0.0, TAU, 36, B01_INK, 2.6, true)
+		draw_arc(c, r - 4.0, PI * 1.08, PI * 1.62, 12, Color(1, 1, 1, 0.55), 2.0, true)
+		var icon_col: Color = B01_INK if enabled else Color("#a89890")
+		if is_up:
 			# 上箭嘴
 			var tip: Vector2 = c + Vector2(0, -9.0)
-			draw_polyline(PackedVector2Array([tip + Vector2(-8, 7), tip, tip + Vector2(8, 7)]), icon_col, 3.0, true)
-			draw_line(c + Vector2(0, -8), c + Vector2(0, 9), icon_col, 3.0, true)
+			draw_polyline(PackedVector2Array([tip + Vector2(-8, 7), tip, tip + Vector2(8, 7)]), icon_col, 3.2, true)
+			draw_line(c + Vector2(0, -8), c + Vector2(0, 9), icon_col, 3.2, true)
 		else:
 			# X
-			draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), icon_col, 3.0, true)
-			draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), icon_col, 3.0, true)
+			draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), icon_col, 3.2, true)
+			draw_line(c + Vector2(-7, 7), c + Vector2(7, -7), icon_col, 3.2, true)
 		# 文字標籤（標題＋價錢／狀態）
 		var title: String = str(act["title"])
 		var sub: String = str(act["sub"])
-		var pw: float = maxf(_text_w(title, 11), _text_w(sub, 10)) + 14.0
-		var ph: float = 31.0 if sub != "" else 18.0
+		var pw: float = maxf(_text_w(title, 11), _text_w(sub, 10)) + 16.0
+		var ph: float = 32.0 if sub != "" else 20.0
 		var px: float = clampf(c.x - pw * 0.5, 4.0, float(GameData.VIEW_W) - pw - 4.0)
 		var pill := Rect2(px, c.y + r + 5.0, pw, ph)
-		_panel(pill, Color(0.04, 0.06, 0.11, 0.94), col, 1.0)
-		_text_center_in(title, pill, pill.position.y + 13.0, 11, GameData.COL_TEXT if enabled else GameData.COL_MUTED)
+		_b01_panel(pill, 9.0, B01_CARD, col.darkened(0.1) if enabled else B01_SHADOW, 2.0, true)
+		_text_center_in(title, pill, pill.position.y + 13.0, 11, B01_INK if enabled else B01_MUTED)
 		if sub != "":
-			_text_center_in(sub, pill, pill.position.y + 26.0, 10, GameData.COL_GOLD if enabled else GameData.COL_MUTED)
+			_text_center_in(sub, pill, pill.position.y + 26.0, 10, (B01_GOOD if is_up else B01_GOLDY) if enabled else B01_MUTED)
 
 
 func _monster_at(pos: Vector2):
@@ -4360,7 +4491,7 @@ func _monster_panel_lines(m, inner_w: float) -> Array:
 	var now: float = float(sim.state.t)
 	var lines: Array = []
 	# 標題
-	lines.append({"t": "%s · Lv.%d · %s" % [str(def.get("name", m.type)), int(m.level), GameData.stars_text(int(m.star))], "c": team.lightened(0.28), "sz": 13, "gap": 3.0})
+	lines.append({"t": "%s · Lv.%d · %s" % [str(def.get("name", m.type)), int(m.level), GameData.stars_text(int(m.star))], "c": team.darkened(0.2), "sz": 13, "gap": 3.0})
 	lines.append({"t": "陣營：%s" % owner_txt, "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
 	# 屬性
 	var hp_txt: String = "HP %d／%d" % [int(ceil(m.hp)), int(ceil(m.max_hp))]
@@ -4403,7 +4534,7 @@ func _monster_panel_lines(m, inner_w: float) -> Array:
 	for trait_id in traits:
 		if GameData.TRAIT_TEXT.has(trait_id):
 			for wl in _wrap_text(str(GameData.TRAIT_TEXT[trait_id]), inner_w, 10):
-				lines.append({"t": str(wl), "c": Color("#a9b6cf"), "sz": 10, "gap": 1.0})
+				lines.append({"t": str(wl), "c": B01_INK2, "sz": 10, "gap": 1.0})
 	# Lv3／Lv5 效果（已生效高亮，未到等級灰色預覽）
 	var lv3: Dictionary = GameData.level_effect(m.type, 3)
 	if not lv3.is_empty():
@@ -4431,7 +4562,7 @@ func _monster_card_panel_lines(cid: String, lv: int, star: int, inner_w: float) 
 	var unit: int = GameData.monster_unit_cost(cid)
 	var total: int = GameData.monster_total_cost(cid)
 	var lines: Array = []
-	lines.append({"t": "%s · %s階 · Lv.%d · %s" % [str(def.get("name", cid)), GameData.tier_name(tier_id), lv, GameData.stars_text(star)], "c": tcol.lightened(0.32), "sz": 13, "gap": 3.0})
+	lines.append({"t": "%s · %s階 · Lv.%d · %s" % [str(def.get("name", cid)), GameData.tier_name(tier_id), lv, GameData.stars_text(star)], "c": tcol.darkened(0.22), "sz": 13, "gap": 3.0})
 	lines.append({"t": "每次派出：%d 隻 × %d 資 ＝ %d 資 · 收入 +%d" % [cnt, unit, total, int(def.get("income_gain", 0))], "c": GameData.COL_MUTED, "sz": 10, "gap": 6.0})
 	var hp: float = GameData.monster_max_hp_of(human, cid, lv) if human != null else float(def.get("hp", 0.0))
 	lines.append({"t": "每隻 HP %d · 護甲 %s · 速度 %s 格／s" % [int(ceil(hp)), _fmt_num(GameData.monster_armor_of(cid, lv)), _fmt_num(GameData.monster_speed_of(cid, lv))], "c": GameData.COL_TEXT, "sz": 11, "gap": 2.0})
@@ -4439,7 +4570,7 @@ func _monster_card_panel_lines(cid: String, lv: int, star: int, inner_w: float) 
 	for trait_id in traits:
 		if GameData.TRAIT_TEXT.has(trait_id):
 			for wl in _wrap_text(str(GameData.TRAIT_TEXT[trait_id]), inner_w, 10):
-				lines.append({"t": str(wl), "c": Color("#a9b6cf"), "sz": 10, "gap": 1.0})
+				lines.append({"t": str(wl), "c": B01_INK2, "sz": 10, "gap": 1.0})
 	var lv3: Dictionary = GameData.level_effect(cid, 3)
 	if not lv3.is_empty():
 		var l3_txt: String = "Lv3：%s" % str(lv3.get("text", ""))
@@ -4470,12 +4601,12 @@ func _info_lines_height(lines: Array, pad: float) -> float:
 func _draw_info_lines(lines: Array, px: float, py: float, W: float, border_col: Color) -> void:
 	var pad: float = 10.0
 	var h: float = _info_lines_height(lines, pad)
-	_panel(Rect2(px, py, W, h), Color(0.035, 0.055, 0.1, 0.96), border_col, 1.6)
+	_b01_panel(Rect2(px, py, W, h), 12.0, Color("#fffaf0"), _b01_from_theme(border_col), 2.4, true)
 	var y: float = py + pad
 	for ln in lines:
 		var sz: int = int(ln["sz"])
 		y += float(sz)
-		_text(str(ln["t"]), px + pad, y, sz, ln["c"])
+		_text(str(ln["t"]), px + pad, y, sz, _b01_from_theme(ln["c"]))
 		y += 4.0 + float(ln["gap"])
 
 
@@ -4503,7 +4634,7 @@ func _draw_monster_tooltip() -> void:
 				var h: float = _info_lines_height(lines, pad)
 				var px: float = clampf(card_rect.position.x + card_rect.size.x * 0.5 - W * 0.5, 6.0, max_x)
 				var py: float = clampf(card_rect.position.y - h - 8.0, min_y, maxf(min_y, max_y - h))
-				_draw_info_lines(lines, px, py, W, GameData.tier_color(GameData.monster_tier(cid)).lightened(0.2))
+				_draw_info_lines(lines, px, py, W, GameData.tier_color(GameData.monster_tier(cid)).darkened(0.1))
 				return
 	# 2) 場上點擊揀中嘅怪獸 → 錨定怪獸位置
 	var m = _selected_monster()
@@ -4519,7 +4650,7 @@ func _draw_monster_tooltip() -> void:
 		cy -= r * 1.25
 	# 選中圈（金色脈動）
 	var pulse: float = 0.5 + 0.5 * sin(anim_time * 4.0)
-	draw_arc(Vector2(mp.x, cy), r + 7.0, 0.0, TAU, 32, Color(GameData.COL_GOLD, 0.55 + 0.35 * pulse), 2.4, true)
+	draw_arc(Vector2(mp.x, cy), r + 7.0, 0.0, TAU, 32, Color(B01_GOLD, 0.55 + 0.35 * pulse), 2.4, true)
 	var lines: Array = _monster_panel_lines(m, inner_w)
 	var h: float = _info_lines_height(lines, pad)
 	var px: float = mp.x + r + 26.0
@@ -4527,22 +4658,22 @@ func _draw_monster_tooltip() -> void:
 		px = mp.x - r - 26.0 - W
 	px = clampf(px, 6.0, max_x)
 	var py: float = clampf(cy - h * 0.5, min_y, maxf(min_y, max_y - h))
-	_draw_info_lines(lines, px, py, W, team.darkened(0.05).lightened(0.22))
+	_draw_info_lines(lines, px, py, W, team.darkened(0.12))
 
 
 func _income_timer_rect() -> Rect2:
 	# 下次收入倒數：緊接「收入」文字後面。
-	return Rect2(750, 11, 150, 18)
+	return Rect2(752, 11, 148, 18)
 
 
 func _wave_panel_rect() -> Rect2:
-	# 波數條：右上角、用時下面（半透明底，避免同地圖／塔疊埋睇唔清）。
-	return Rect2(1442, 46, 148, 30)
+	# 波數條：右上角、用時下面（忌廉圓角底，避免同地圖／塔疊埋睇唔清）。
+	return Rect2(1442, 48, 148, 30)
 
 
 func _draw_topbar() -> void:
-	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.TOP_H)), GameData.COL_PANEL)
-	draw_rect(Rect2(0, float(GameData.TOP_H) - 1.0, float(GameData.CANVAS_W), 1.0), GameData.COL_BORDER)
+	_b01_grad_v(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.TOP_H)), B01_BAR1, B01_BAR2)
+	draw_rect(Rect2(0, float(GameData.TOP_H) - 4.0, float(GameData.CANVAS_W), 4.0), B01_INK)
 	for i in range(4):
 		_draw_faction_tab(i)
 	_draw_resources()
@@ -4559,94 +4690,106 @@ func _draw_faction_tab(i: int) -> void:
 	var alive: bool = p != null and p.alive
 	var hovered: bool = rect.has_point(hover_pos)
 	var active: bool = active_lane == i
-	var fill: Color = dark.darkened(0.35)
-	if active:
-		fill = dark.darkened(0.1)
+	var tab_fills: Array = [Color("#ffd6da"), Color("#c9e9fa"), Color("#c8f0d6"), Color("#ffe1bd")]
+	var tab_subs: Array = [Color("#6a5670"), Color("#3a5870"), Color("#2f6a4a"), Color("#7a5320")]
+	var face: Color = tab_fills[i % 4]
+	if not alive:
+		face = Color("#e3d7cb")
+	elif hovered:
+		face = face.lightened(0.28)
 	if hovered:
-		fill = fill.lightened(0.12)
-	draw_rect(rect, fill)
+		_b01_fill(Rect2(rect.position.x, rect.position.y + 2.0, rect.size.x, rect.size.y), 17.0, Color(B01_SHADOW, 0.4))
+	_b01_fill(rect, 17.0, face)
+	_b01_stroke(rect.grow(-1.3), 15.8, B01_INK, 2.6 if active else 2.2)
 	var ex: float = rect.position.x + 18.0
-	var ey: float = rect.position.y + 18.0
-	draw_circle(Vector2(ex, ey), 13.0, Color("#0b1020"))
-	draw_circle(Vector2(ex, ey), 10.5, col if alive else Color("#4a5165"))
-	_text_center_at(str(f["name"]), ex, ey + 4.0, 11, Color("#0b1020") if alive else Color("#1a1f2c"))
-	var name_txt: String = str(f["name"])
+	var ey: float = rect.position.y + 17.0
+	draw_circle(Vector2(ex, ey), 12.5, B01_INK)
+	draw_circle(Vector2(ex, ey), 10.8, dark if alive else Color("#a89890"))
+	var fname: String = str(f["name"])
+	_text_center_at(fname.substr(0, 1), ex, ey + 5.0, 14, B01_CARD)
+	var name_txt: String = fname
 	if i == HUMAN_INDEX:
 		name_txt += "（你）"
-	_text(_fit_text(name_txt, 86.0, 12), rect.position.x + 34.0, rect.position.y + 14.0, 12, GameData.COL_TEXT if alive else GameData.COL_MUTED)
+	_text(_fit_text(name_txt, 86.0, 14), rect.position.x + 34.0, rect.position.y + 15.0, 14, B01_INK if alive else B01_MUTED)
 	var sub: String = ""
-	var sub_col: Color = GameData.COL_MUTED
+	var sub_col: Color = tab_subs[i % 4]
 	if p == null or not alive:
 		sub = "已淘汰"
-		sub_col = GameData.COL_BAD
+		sub_col = B01_RED
 	elif i == HUMAN_INDEX:
-		sub = "HP %d · 資 %d" % [int(ceil(p.hp)), int(p.gold)]
+		sub = "HP %d・資 %d" % [int(ceil(p.hp)), int(p.gold)]
 	else:
 		var diff_lab: String = str(GameData.DIFFICULTY_LABELS.get(str(p.difficulty), ""))
-		sub = "%s · HP %d" % [diff_lab, int(ceil(p.hp))]
-	_text(_fit_text(sub, 88.0, 10), rect.position.x + 34.0, rect.position.y + 29.0, 10, sub_col)
-	draw_rect(rect, col if active else GameData.COL_BORDER, false, 2.0 if active else 1.0)
+		sub = "%s・HP %d" % [diff_lab, int(ceil(p.hp))]
+	_text(_fit_text(sub, 88.0, 12), rect.position.x + 34.0, rect.position.y + 30.0, 12, sub_col)
 	if active:
-		draw_rect(Rect2(rect.position.x + 4, rect.position.y + rect.size.y - 3, rect.size.x - 8, 2), col)
+		_b01_sparkle(Vector2(rect.end.x - 10.0, rect.position.y + 9.0), 4.2, col)
 	if p != null and not alive:
-		draw_rect(rect, Color(0.0, 0.0, 0.0, 0.32))
+		_b01_fill(rect, 17.0, Color(0.98, 0.94, 0.88, 0.55))
 
 
 func _draw_resources() -> void:
 	var p = _human()
 	if p == null:
 		return
-	draw_line(Vector2(544, 7), Vector2(544, 37), GameData.COL_BORDER, 1.0)
-	draw_circle(Vector2(556, 22), 7.0, Color("#8a6a25"))
-	draw_circle(Vector2(556, 22), 5.5, GameData.COL_GOLD)
-	_text("資 %d" % int(p.gold), 568, 28, 17, GameData.COL_GOLD)
+	_b01_fill(Rect2(541, 8, 3, 28), 1.5, Color("#e0c39c"))
+	# 金幣
+	var cc := Vector2(556, 22)
+	draw_circle(cc + Vector2(0, 2.0), 11.0, Color(B01_SHADOW, 0.4))
+	draw_circle(cc, 11.0, Color("#ffd166"))
+	draw_arc(cc, 11.0, 0.0, TAU, 32, B01_INK, 2.2, true)
+	draw_arc(cc, 6.5, 0.0, TAU, 24, Color(B01_CARD, 0.7), 2.0, true)
+	_b01_sparkle(cc, 4.6, Color(B01_CARD, 0.9))
+	_text("資 %d" % int(p.gold), 572, 28, 17, B01_INK)
 	var interval: float = sim.next_income_interval()
-	_text("收入 +%d／%ds" % [int(sim.income_per_tick(p)), int(interval)], 652, 27, 12, GameData.COL_GOOD)
+	_text("收入 +%d／%ds" % [int(sim.income_per_tick(p)), int(interval)], 646, 28, 13, B01_GOOD)
 	if bool(sim.state.fast_income):
-		var pill := Rect2(1009, 11, 34, 22)
-		draw_rect(pill, GameData.COL_GOLD)
-		_text_center_in("×2", pill, pill.position.y + 16, 13, Color("#1a1408"))
-	_text("生命 %d／%d" % [int(ceil(p.hp)), int(GameData.START_HP)], 916, 27, 13, GameData.COL_HP)
+		var pill := Rect2(1026, 11, 34, 22)
+		_b01_fill(pill, 11.0, Color("#ffd166"))
+		_b01_stroke(pill.grow(-1.0), 10.0, B01_INK, 2.0)
+		_text_center_in("×2", pill, pill.position.y + 16, 13, Color("#7a5320"))
+	_text("生命 %d／%d" % [int(ceil(p.hp)), int(GameData.START_HP)], 916, 28, 14, B01_RED)
 	var t_now: float = float(sim.state.t)
 	var next_in: float = maxf(0.0, float(sim.state.next_income_at) - t_now)
-	var txt_col: Color = GameData.COL_TEXT
+	var txt_col: Color = B01_INK2
 	if next_in <= 3.0:
 		var pulse: float = 0.5 + 0.5 * sin(anim_time * 10.0)
-		txt_col = GameData.COL_HP.lerp(Color("#fff1f2"), pulse * 0.55)
+		txt_col = B01_INK2.lerp(B01_RED, pulse * 0.7)
 	var timer_rect: Rect2 = _income_timer_rect()
-	_text("下次收入 %.1fs" % next_in, timer_rect.position.x, 17, 11, txt_col)
-	var bar := Rect2(timer_rect.position.x, 23, timer_rect.size.x, 6)
-	draw_rect(bar, Color("#0b1020"))
+	_text("下次收入 %.1fs" % next_in, timer_rect.position.x, 17, 13, txt_col)
+	var bar := Rect2(timer_rect.position.x, 22, timer_rect.size.x, 7)
+	_b01_fill(bar, 3.5, B01_TRACK)
 	var frac: float = clampf(1.0 - next_in / maxf(1.0, interval), 0.0, 1.0)
-	draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x * frac, bar.size.y), txt_col if next_in <= 3.0 else GameData.COL_GOLD)
-	draw_rect(bar, GameData.COL_BORDER, false, 1.0)
+	if frac > 0.01:
+		_b01_fill(Rect2(bar.position.x, bar.position.y, maxf(7.0, bar.size.x * frac), bar.size.y), 3.5, B01_RED if next_in <= 3.0 else B01_ORANGE)
 	var next_wave: float = maxf(0.0, float(sim.state.next_base_wave_at) - t_now)
 	var wave_interval: float = float(GameData.BASE_WAVE_INTERVAL)
 	if t_now < float(GameData.BASE_WAVE_FIRST) - 0.01:
 		wave_interval = float(GameData.BASE_WAVE_FIRST)
 	var next_wave_no: int = GameData.base_wave_number(t_now) + 1
 	var wave_rect: Rect2 = _wave_panel_rect()
-	_panel(wave_rect, Color(0.05, 0.075, 0.13, 0.86), GameData.COL_BORDER, 1.0)
-	_text("第%d波 %.1fs" % [next_wave_no, next_wave], wave_rect.position.x + 8.0, wave_rect.position.y + 15.0, 11, GameData.COL_MUTED)
-	var wbar := Rect2(wave_rect.position.x + 8.0, wave_rect.position.y + 20.0, wave_rect.size.x - 16.0, 5)
-	draw_rect(wbar, Color("#0b1020"))
+	_b01_panel(wave_rect, 15.0, B01_CARD, B01_INK, 2.2, true)
+	_text("第%d波 %.1fs" % [next_wave_no, next_wave], wave_rect.position.x + 10.0, wave_rect.position.y + 15.0, 13, B01_INK)
+	var wbar := Rect2(wave_rect.position.x + 10.0, wave_rect.position.y + 19.0, wave_rect.size.x - 20.0, 6)
+	_b01_fill(wbar, 3.0, B01_TRACK2)
 	var wfrac: float = clampf(1.0 - next_wave / maxf(1.0, wave_interval), 0.0, 1.0)
-	draw_rect(Rect2(wbar.position.x, wbar.position.y, wbar.size.x * wfrac, wbar.size.y), Color("#b7c4dc"))
-	draw_rect(wbar, GameData.COL_BORDER, false, 1.0)
+	if wfrac > 0.01:
+		_b01_fill(Rect2(wbar.position.x, wbar.position.y, maxf(6.0, wbar.size.x * wfrac), wbar.size.y), 3.0, Color("#ff7d87"))
 	var remain: float = maxf(0.0, float(GameData.MATCH_TIME_LIMIT) - t_now)
-	var ccol: Color = GameData.COL_TEXT
+	var ccol: Color = B01_INK
 	if remain <= float(GameData.TIME_WARN_AT):
 		var pulse2: float = 0.5 + 0.5 * sin(anim_time * 8.0)
-		ccol = GameData.COL_HP.lerp(Color("#fff1f2"), pulse2 * 0.5)
-	_text_right("剩餘 %s" % _fmt_time(remain), 1434, 29, 18, ccol)
-	_text_right("用時 %s" % _fmt_time(t_now), 1590, 28, 12, GameData.COL_MUTED)
+		ccol = B01_INK.lerp(B01_RED, pulse2 * 0.85)
+	_text_right("剩餘 %s" % _fmt_time(remain), 1438, 30, 20, ccol)
+	_text_right("用時 %s" % _fmt_time(t_now), 1592, 28, 13, B01_INK2)
 	if watching:
-		_text_right("觀戰中", 1590, 14, 10, GameData.COL_WARN)
+		_text_right("觀戰中", 1592, 14, 10, B01_GOLDY)
 
 
 func _draw_bottom_bar() -> void:
-	draw_rect(Rect2(0, 764, 1600, 136), GameData.COL_PANEL)
-	draw_rect(Rect2(0, 764, 1600, 1), GameData.COL_BORDER)
+	_b01_grad_v(Rect2(0, 764, 1600, 136), B01_BAR1, B01_BAR2)
+	draw_rect(Rect2(0, 764, 1600, 4), B01_INK)
+	draw_rect(Rect2(0, 768, 1600, 6), Color(B01_SHADOW, 0.35))
 	_draw_log_panel()
 	_draw_minimap_panel()
 	_draw_inspect_panel()
@@ -4656,21 +4799,21 @@ func _draw_bottom_bar() -> void:
 
 func _draw_log_panel() -> void:
 	var rect := Rect2(8, 770, 314, 124)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER)
-	_text("戰報", rect.position.x + 8, rect.position.y + 15, 11, GameData.COL_MUTED)
+	_b01_panel(rect, 16.0, B01_CARD, B01_INK, 2.5)
+	_text("戰報", rect.position.x + 14, rect.position.y + 21, 14, B01_INK)
 	var n: int = log_lines.size()
-	var base_y: float = 885.0
+	var base_y: float = 883.0
 	for i in range(n):
 		var line: Dictionary = log_lines[i]
 		var y: float = base_y - float(n - 1 - i) * 15.0
-		var col: Color = line.get("color", GameData.COL_TEXT)
-		_text(_fit_text(str(line.get("text", "")), 298.0, 11), rect.position.x + 8, y, 11, col)
+		var col: Color = line.get("color", B01_INK)
+		_text(_fit_text(str(line.get("text", "")), 290.0, 13), rect.position.x + 12, y, 13, col)
 
 
 func _draw_minimap_panel() -> void:
 	var rect := Rect2(328, 770, 250, 124)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER)
-	_text("戰場（撳切換／跳位）", rect.position.x + 8, rect.position.y + 15, 11, GameData.COL_MUTED)
+	_b01_panel(rect, 16.0, B01_CARD, B01_INK, 2.5)
+	_text("戰場（撳切換／跳位）", rect.position.x + 12, rect.position.y + 21, 13, B01_INK)
 	battle_view.draw_minimap(self, sim, _minimap_rect(), active_lane, anim_time, camera_x, _human_id())
 
 
@@ -4691,18 +4834,18 @@ func _hover_card_info() -> Dictionary:
 
 func _draw_inspect_panel() -> void:
 	var rect := Rect2(584, 770, 200, 124)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER)
-	_text("資訊", rect.position.x + 8, rect.position.y + 14, 10, GameData.COL_MUTED)
+	_b01_panel(rect, 16.0, B01_CARD, B01_INK, 2.5)
+	_text("資訊", rect.position.x + 14, rect.position.y + 21, 14, B01_INK)
 	var tw = _selected_tower()
 	var title: String = "揀卡牌或塔睇資料"
-	var title_col: Color = GameData.COL_MUTED
+	var title_col: Color = B01_MUTED
 	var lines: Array = []
 	var human = _human()
 	if tw != null:
 		var def: Dictionary = GameData.TOWERS.get(tw.type, {})
 		var owner_name: String = "你" if tw.owner == _human_id() else GameData.faction_name(tw.owner)
 		title = "%s Lv.%d · %s" % [str(def.get("name", tw.type)), int(tw.level), owner_name]
-		title_col = GameData.faction_color(tw.owner).lightened(0.2)
+		title_col = GameData.faction_color(tw.owner).darkened(0.18)
 		lines.append("生命 %d/%d" % [int(ceil(tw.hp)), int(tw.max_hp)])
 		var dmg: float = sim.tower_damage(tw)
 		if dmg > 0.0:
@@ -4717,7 +4860,7 @@ func _draw_inspect_panel() -> void:
 		var hc: Dictionary = _hover_card_info()
 		if not hc.is_empty():
 			var cid: String = str(hc["id"])
-			title_col = GameData.COL_TEXT
+			title_col = B01_INK
 			if str(hc["kind"]) == "tower":
 				title = _card_name(cid)
 				var tlines: Array = GameData.tower_tip(cid, meta.get_stars(cid))
@@ -4731,17 +4874,35 @@ func _draw_inspect_panel() -> void:
 				var mlines: Array = GameData.monster_tip(cid, lv, max_lv, meta.get_stars(cid), up_cost)
 				for j in range(1, mlines.size()):
 					lines.append(str(mlines[j]))
-	_text(_fit_text(title, 184.0, 12), rect.position.x + 8, rect.position.y + 27, 12, title_col)
-	for i in range(mini(4, lines.size())):
-		_text(_fit_text(str(lines[i]), 184.0, 10), rect.position.x + 8, rect.position.y + 40 + i * 12, 10, GameData.COL_MUTED)
+	if tw == null and lines.is_empty():
+		_text(_fit_text(title, 172.0, 13), rect.position.x + 14, rect.position.y + 44, 13, B01_MUTED)
+	else:
+		_text(_fit_text(title, 172.0, 12), rect.position.x + 14, rect.position.y + 38, 12, title_col)
+		for i in range(mini(3, lines.size())):
+			_text(_fit_text(str(lines[i]), 172.0, 10), rect.position.x + 14, rect.position.y + 51 + i * 11, 10, B01_INK2)
 	if tw != null and tw.owner == _human_id():
-		_text("撳塔左右圓圈：升級／拆除", rect.position.x + 8, rect.position.y + 101, 10, GameData.COL_MUTED)
+		_text(_fit_text("撳塔左右圓圈：升級／拆除", 172.0, 9), rect.position.x + 14, rect.position.y + 82, 9, B01_MUTED)
 	elif tw != null:
-		_text("對手嘅塔（你嘅塔先有選項）", rect.position.x + 8, rect.position.y + 101, 10, GameData.COL_MUTED)
-	_button(_help_btn_rect(), "說明", Color("#3a4358"), true, 10)
+		_text(_fit_text("對手嘅塔（你嘅塔先有選項）", 172.0, 9), rect.position.x + 14, rect.position.y + 82, 9, B01_MUTED)
+	_b01_button(_help_btn_rect(), "說明", B01_BTN, B01_INK, true, 13)
 	var mute_lab: String = "靜音" if not meta.muted else "開聲"
-	_button(_mute_btn_rect(), mute_lab, Color("#3a4358"), true, 10)
-	_button(_restart_btn_rect(), "重開", Color("#3a4358"), true, 10)
+	_b01_button(_mute_btn_rect(), mute_lab, B01_BTN, B01_INK, true, 13)
+	_b01_button(_restart_btn_rect(), "重開", B01_BTN, B01_INK, true, 13)
+
+
+func _tier_soft(tier: String) -> Array:
+	# [數量徽章底色, 文字色]
+	match tier:
+		"bronze":
+			return [Color("#ffe9d2"), Color("#b0651f")]
+		"silver":
+			return [Color("#e0f2fd"), Color("#1f6a9c")]
+		"gold":
+			return [Color("#fff1c9"), Color("#8a6210")]
+		"diamond":
+			return [Color("#efe8ff"), Color("#5b46a0")]
+		_:
+			return [Color("#dcf6e4"), Color("#237a52")]
 
 
 func _draw_tower_cards() -> void:
@@ -4759,28 +4920,28 @@ func _draw_tower_cards() -> void:
 		var afford: bool = human_alive and p.gold >= cost
 		var sel: bool = selected_build == ttype
 		var hovered: bool = human_alive and rect.has_point(hover_pos)
-		var fill: Color = GameData.COL_PANEL_HI if sel else (GameData.COL_PANEL_LIGHT if hovered else GameData.COL_PANEL)
+		var fill: Color = B01_CREAM if sel else (Color("#fff4de") if hovered else B01_CARD)
 		if not afford:
-			fill = fill.darkened(0.25)
-		_panel(rect, fill, GameData.COL_GOLD if sel else GameData.COL_BORDER, 2.2 if sel else 1.2)
-		var kb := Rect2(rect.position.x + 3, rect.position.y + 3, 16, 16)
-		draw_rect(kb, GameData.COL_PANEL_HI)
-		draw_rect(kb, GameData.COL_BORDER, false, 1.0)
-		_text_center_in(str(GameData.BUILD_KEY_LABELS[i]), kb, kb.position.y + 12, 9, GameData.COL_GOLD)
+			fill = Color("#f3ebe0")
+		_b01_panel(rect, 10.0, fill, Color("#ff7d87") if sel else B01_INK, 2.8 if sel else 2.4, sel)
+		var kb := Rect2(rect.position.x + 3, rect.position.y + 3, 20, 20)
+		_b01_fill(kb, 6.0, Color("#ff8a94"))
+		_b01_stroke(kb.grow(-0.9), 5.2, B01_INK, 1.8)
+		_text_center_in(str(GameData.BUILD_KEY_LABELS[i]), kb, kb.position.y + 15.0, 13, B01_CARD)
 		var anti_air: bool = GameData.is_anti_air(ttype)
 		var has_dmg: bool = float(def.get("damage", 0.0)) > 0.0 or bool(def.get("ground_only", false))
 		if anti_air or has_dmg:
-			var tag := Rect2(rect.position.x + 38, rect.position.y + 3, 14, 14)
-			var tag_bg: Color = Color("#1e3a5f") if anti_air else Color("#3a2a1e")
-			var tag_fg: Color = Color("#7dd3fc") if anti_air else Color("#f6a04d")
-			draw_rect(tag, tag_bg)
-			draw_rect(tag, tag_fg.darkened(0.35), false, 1.0)
-			_text_center_in("空" if anti_air else "地", tag, tag.position.y + 11, 9, tag_fg)
-		battle_view.draw_icon(self, Rect2(rect.position.x + 4, rect.position.y + 21, 47, 40), "tower", ttype, 1, team, anim_time, _tower_skin_for(ttype))
+			var tag := Rect2(rect.position.x + 32, rect.position.y + 3, 20, 20)
+			var tag_bg: Color = Color("#d3eefc") if anti_air else B01_PEACH
+			var tag_fg: Color = Color("#1f6a9c") if anti_air else Color("#b0651f")
+			_b01_fill(tag, 6.0, tag_bg)
+			_b01_stroke(tag.grow(-0.75), 5.25, tag_fg, 1.5)
+			_text_center_in("空" if anti_air else "地", tag, tag.position.y + 15.0, 13, tag_fg)
+		battle_view.draw_icon(self, Rect2(rect.position.x + 7, rect.position.y + 24, 40, 44), "tower", ttype, 1, team, anim_time, _tower_skin_for(ttype))
 		var cx: float = rect.position.x + rect.size.x * 0.5
-		_text_center(_fit_text(str(def.get("name", "")), 50.0, 10), cx, rect.position.y + 75, 10, GameData.COL_TEXT if afford else GameData.COL_MUTED)
-		_text_center(GameData.stars_text(star), cx, rect.position.y + 88, 9, GameData.COL_GOLD)
-		_text_center("%d 資" % cost, cx, rect.position.y + 104, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
+		_text_center(_fit_text(str(def.get("name", "")), 51.0, 13), cx, rect.position.y + 82, 13, B01_INK if afford else B01_MUTED)
+		_text_center(GameData.stars_text(star), cx, rect.position.y + 97, 12, B01_GOLD)
+		_text_center("%d 資" % cost, cx, rect.position.y + 114, 13, B01_GOOD if afford else B01_RED)
 
 
 func _draw_monster_cards() -> void:
@@ -4801,46 +4962,59 @@ func _draw_monster_cards() -> void:
 		var tcol: Color = GameData.tier_color(tier)
 		var afford: bool = human_alive and not locked and p.gold >= total
 		var hovered: bool = human_alive and not locked and rect.has_point(hover_pos)
-		var fill: Color = GameData.COL_PANEL_LIGHT if hovered else GameData.COL_PANEL
-		fill = fill.lerp(tcol, 0.08)
+		var fill: Color = Color("#fff4de") if hovered else B01_CARD
 		if not afford:
-			fill = fill.darkened(0.28)
-		_panel(rect, fill, tcol if afford else tcol.darkened(0.35), 1.6)
-		var kb := Rect2(rect.position.x + 3, rect.position.y + 3, 15, 15)
-		draw_rect(kb, GameData.COL_PANEL_HI)
-		draw_rect(kb, GameData.COL_BORDER, false, 1.0)
-		_text_center_in(str(GameData.SUMMON_KEY_LABELS[i]), kb, kb.position.y + 11.5, 9, GameData.COL_GOLD)
-		var cb := Rect2(rect.position.x + 41, rect.position.y + 3, 28, 15)
-		draw_rect(cb, tcol.darkened(0.55))
-		draw_rect(cb, tcol.darkened(0.25), false, 1.0)
-		_text_center_in("×%d" % cnt, cb, cb.position.y + 11.5, 10, tcol.lightened(0.3))
+			fill = Color("#f3ebe0")
+		_b01_panel(rect, 10.0, fill, tcol if afford else tcol.lerp(B01_SHADOW, 0.45), 2.8, hovered)
+		var kb := Rect2(rect.position.x + 3, rect.position.y + 3, 18, 18)
+		_b01_fill(kb, 5.0, B01_KEY)
+		_b01_stroke(kb.grow(-0.8), 4.2, B01_INK, 1.6)
+		_text_center_in(str(GameData.SUMMON_KEY_LABELS[i]), kb, kb.position.y + 14.0, 13, B01_CARD)
+		var soft: Array = _tier_soft(tier)
+		var cb := Rect2(rect.position.x + 38, rect.position.y + 3, 32, 18)
+		_b01_fill(cb, 5.0, soft[0] if afford else Color("#ece3d8"))
+		_b01_stroke(cb.grow(-0.75), 4.25, tcol if afford else tcol.lerp(B01_SHADOW, 0.45), 1.5)
+		_text_center_in("×%d" % cnt, cb, cb.position.y + 14.0, 13, soft[1] if afford else B01_MUTED)
 		var cx: float = rect.position.x + 36
-		_text_center(_fit_text(str(def.get("name", "")), 64.0, 10), cx, rect.position.y + 30, 10, GameData.COL_TEXT)
+		_text_center(_fit_text(str(def.get("name", "")), 66.0, 13), cx, rect.position.y + 36, 13, B01_INK if afford else B01_MUTED)
 		var lv: int = int(p.monster_levels.get(mtype, 1))
-		battle_view.draw_icon(self, Rect2(rect.position.x + 10, rect.position.y + 34, 52, 36), "monster", mtype, lv, team, anim_time)
+		var icon_rect := Rect2(rect.position.x + 18, rect.position.y + 38, 36, 36)
+		if mtype == "ram":
+			icon_rect = Rect2(rect.position.x + 11, rect.position.y + 40, 50, 41)
+		battle_view.draw_icon(self, icon_rect, "monster", mtype, lv, team, anim_time)
 		if locked:
-			draw_rect(rect, Color(0.02, 0.03, 0.07, 0.35))
-			var lock_band := Rect2(rect.position.x + 7, rect.position.y + 35, 58, 31)
-			draw_rect(lock_band, Color(0.02, 0.03, 0.07, 0.88))
-			draw_rect(lock_band, Color(GameData.COL_WARN, 0.7), false, 1.0)
-			_text_center("未解鎖", cx, rect.position.y + 48, 11, GameData.COL_WARN)
-			_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, GameData.COL_TEXT)
-		_text_center("%d 資" % total, cx, rect.position.y + 82, 11, GameData.COL_GOLD if afford else GameData.COL_BAD)
-		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 94, 9, GameData.COL_GOOD if not locked else GameData.COL_MUTED)
+			_b01_fill(rect.grow(-3.0), 8.0, Color(0.98, 0.95, 0.90, 0.72))
+			var lock_band := Rect2(rect.position.x + 6, rect.position.y + 36, 60, 30)
+			_b01_fill(lock_band, 8.0, B01_CARD)
+			_b01_stroke(lock_band.grow(-1.0), 7.0, B01_RED, 1.8)
+			_text_center("未解鎖", cx, rect.position.y + 49, 11, B01_RED)
+			_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, B01_INK)
+		_text_center("%d 資" % total, cx, rect.position.y + 89, 13, Color("#b0651f") if afford else B01_RED)
+		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 103, 13, B01_GOOD if not locked and afford else B01_MUTED)
 		var max_lv: int = GameData.player_max_level(p, "monster", mtype)
 		var plus: Rect2 = _monster_plus_rect(i)
 		var up_cost: int = GameData.monster_upgrade_cost(mtype, lv + 1)
 		var can_up: bool = human_alive and lv < max_lv
 		var up_afford: bool = can_up and p.gold >= up_cost
-		var pfill: Color = Color("#323a4c")
-		if human_alive and lv < max_lv:
-			pfill = Color("#2f7d4f") if up_afford else Color("#3a3f4d")
+		var pfill: Color = Color("#e3d9cd")
+		var ptext: Color = B01_MUTED
+		var plab: String = "+"
+		if not can_up:
+			plab = "滿"
+			if human_alive:
+				pfill = Color("#e3d9cd")
+		elif up_afford:
+			pfill = B01_GREEN_BTN
+			ptext = B01_GREEN_INK
+		else:
+			pfill = Color("#cfe8c9")
+			ptext = Color("#4a7a55")
 		if can_up and plus.has_point(hover_pos):
-			pfill = pfill.lightened(0.15)
-		draw_rect(plus, pfill)
-		draw_rect(plus, GameData.COL_BORDER, false, 1.0)
-		_text_center_in("+" if lv < max_lv else "滿", plus, plus.position.y + 15, 12, GameData.COL_TEXT if up_afford else GameData.COL_MUTED)
-		_text("Lv%d" % lv, rect.position.x + 5, rect.position.y + 116, 10, GameData.COL_TEXT)
+			pfill = pfill.lightened(0.18)
+		_b01_fill(plus, 6.0, pfill)
+		_b01_stroke(plus.grow(-0.9), 5.1, B01_INK, 1.8)
+		_text_center_in(plab, plus, plus.position.y + (15.0 if plab == "+" else 14.0), 16 if plab == "+" else 10, ptext)
+		_text("Lv%d" % lv, rect.position.x + 5, rect.position.y + 121, 13, B01_INK2)
 
 
 func _draw_tutorial() -> void:
@@ -4851,15 +5025,15 @@ func _draw_tutorial() -> void:
 	]
 	var idx: int = clampi(tutorial_step, 0, 2)
 	var rect: Rect2 = _tutorial_banner_rect()
-	_panel(rect, Color(0.06, 0.09, 0.16, 0.94), GameData.COL_GOLD, 1.5)
+	_b01_panel(rect, 16.0, B01_CARD, B01_INK, 2.5, true)
 	var lines: Array = _wrap_text(str(texts[idx]), 404.0, 12)
 	var y: float = rect.position.y + 24.0
 	for ln in lines:
-		_text(str(ln), rect.position.x + 14.0, y, 12, GameData.COL_TEXT)
+		_text(str(ln), rect.position.x + 14.0, y, 12, B01_INK)
 		y += 17.0
 	var label: String = "開始" if idx >= 2 else "下一步"
-	_button(_tutorial_next_rect(), label, Color("#2f7d4f"), true, 13)
-	_button(_tutorial_skip_rect(), "略過", Color("#3a4358"), true, 12)
+	_b01_button(_tutorial_next_rect(), label, B01_GREEN_BTN, B01_GREEN_INK, true, 13)
+	_b01_button(_tutorial_skip_rect(), "略過", B01_BTN, B01_INK, true, 12)
 
 
 # ---------------------------------------------------------------------------
@@ -6248,38 +6422,42 @@ func _draw_collection_rules() -> void:
 # Overlays
 # ---------------------------------------------------------------------------
 func _draw_help_overlay() -> void:
-	draw_rect(Rect2(0, 0, 1600, 900), Color(0.02, 0.03, 0.07, 0.72))
+	var b01: bool = screen == SCREEN_BATTLE
+	draw_rect(Rect2(0, 0, 1600, 900), Color(0.18, 0.13, 0.17, 0.55) if b01 else Color(0.02, 0.03, 0.07, 0.72))
 	var rect := Rect2(380, 36, 840, 828)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	_text_center_at("玩法說明", 800, 82, 28, GameData.COL_TEXT)
+	if b01:
+		_b01_panel(rect, 20.0, B01_CARD, B01_INK, 3.0, true)
+	else:
+		_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
+	_text_center_at("玩法說明", 800, 82, 28, B01_INK if b01 else GameData.COL_TEXT)
 	var y: float = 112.0
 	for para in HELP_TEXTS:
 		var lines: Array = _wrap_text(str(para), 780.0, 13)
 		for ln in lines:
-			_text(str(ln), 410, y, 13, Color("#cfd8ea"))
+			_text(str(ln), 410, y, 13, B01_INK2 if b01 else Color("#cfd8ea"))
 			y += 18.0
 		y += 4.0
-	_button(_help_close_rect(), "閂埋（Esc）", Color("#2d4a7a"), true, 15)
+	_b01_button(_help_close_rect(), "閂埋（Esc）", B01_GREEN_BTN if b01 else Color("#2d4a7a"), B01_GREEN_INK if b01 else GameData.COL_TEXT, true, 15)
 
 
 func _draw_pause_overlay() -> void:
-	draw_rect(Rect2(0, 0, 1600, 900), Color(0.02, 0.03, 0.07, 0.65))
+	draw_rect(Rect2(0, 0, 1600, 900), Color(0.18, 0.13, 0.17, 0.55))
 	var rect := Rect2(560, 220, 480, 420)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	_text_center_at("暫停", 800, 290, 32, GameData.COL_TEXT)
-	_button(_pause_resume_rect(), "繼續（Space／Esc）", Color("#2d4a7a"), true, 16)
-	_button(_pause_help_rect(), "玩法說明（H）", Color("#2d4a7a"), true, 16)
-	_button(_pause_restart_rect(), "重新開始", Color("#2f7d4f"), true, 16)
-	_button(_pause_menu_rect(), "返主選單", Color("#5a2f3a"), true, 16)
+	_b01_panel(rect, 20.0, B01_CARD, B01_INK, 3.0, true)
+	_text_center_at("暫停", 800, 290, 32, B01_INK)
+	_b01_button(_pause_resume_rect(), "繼續（Space／Esc）", B01_GREEN_BTN, B01_GREEN_INK, true, 16)
+	_b01_button(_pause_help_rect(), "玩法說明（H）", B01_BTN, B01_INK, true, 16)
+	_b01_button(_pause_restart_rect(), "重新開始", B01_BTN, B01_INK, true, 16)
+	_b01_button(_pause_menu_rect(), "返主選單", B01_PINK, Color("#8c3542"), true, 16)
 
 
 func _draw_result_overlay() -> void:
-	draw_rect(Rect2(0, 0, 1600, 900), Color(0.02, 0.03, 0.07, 0.7))
+	draw_rect(Rect2(0, 0, 1600, 900), Color(0.18, 0.13, 0.17, 0.55))
 	var rect := Rect2(440, 170, 720, 540)
-	_panel(rect, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	var tcol: Color = GameData.COL_GOLD if last_result_won else GameData.COL_TEXT
+	_b01_panel(rect, 20.0, B01_CARD, B01_INK, 3.0, true)
+	var tcol: Color = B01_GOLDY if last_result_won else B01_INK
 	if not last_result_won and not last_result_draw:
-		tcol = GameData.COL_BAD
+		tcol = B01_RED
 	_text_center_at(last_result_title, 800, 228, 34, tcol)
 	var sub: String = ""
 	match last_result_reason:
@@ -6291,14 +6469,14 @@ func _draw_result_overlay() -> void:
 			sub = "全部淘汰"
 		_:
 			sub = "你已被淘汰 · 可以留低觀戰"
-	_text_center_at(sub, 800, 260, 14, GameData.COL_MUTED)
+	_text_center_at(sub, 800, 260, 14, B01_MUTED)
 	# 排名表
 	var head_y: float = 296.0
-	_text_center_at("名次", 482, head_y, 12, GameData.COL_MUTED)
-	_text("營", 548, head_y, 12, GameData.COL_MUTED)
-	_text_right("剩餘生命", 800, head_y, 12, GameData.COL_MUTED)
-	_text_right("擊殺賞金", 920, head_y, 12, GameData.COL_MUTED)
-	_text_right("淘汰時間", 1120, head_y, 12, GameData.COL_MUTED)
+	_text_center_at("名次", 482, head_y, 12, B01_MUTED)
+	_text("營", 548, head_y, 12, B01_MUTED)
+	_text_right("剩餘生命", 800, head_y, 12, B01_MUTED)
+	_text_right("擊殺賞金", 920, head_y, 12, B01_MUTED)
+	_text_right("淘汰時間", 1120, head_y, 12, B01_MUTED)
 	var human_id: String = _human_id()
 	var human_row: Dictionary = {}
 	for i in range(4):
@@ -6309,69 +6487,69 @@ func _draw_result_overlay() -> void:
 			var is_me: bool = pid == human_id
 			if is_me:
 				human_row = e
-			var fill: Color = GameData.COL_PANEL_LIGHT if i % 2 == 0 else Color("#111a2c")
+			var fill: Color = Color("#fff3da") if i % 2 == 0 else Color("#ffe9c9")
 			if is_me:
-				fill = GameData.faction_color(human_id).darkened(0.62)
-			draw_rect(row_rect, fill)
+				fill = GameData.faction_color(human_id).lerp(B01_CARD, 0.72)
+			_b01_fill(row_rect, 8.0, fill)
 			if is_me:
-				draw_rect(row_rect, GameData.faction_color(human_id).darkened(0.2), false, 1.2)
+				_b01_stroke(row_rect.grow(-1.2), 6.8, GameData.faction_color(human_id).darkened(0.12), 2.0)
 			var ty: float = row_rect.position.y + 23.0
 			var rk: int = int(e.get("rank", i + 1))
-			_text_center_at("%d" % rk, 482, ty, 15, GameData.COL_GOLD if rk == 1 else GameData.COL_TEXT)
+			_text_center_at("%d" % rk, 482, ty, 15, B01_GOLD if rk == 1 else B01_INK)
 			var fname: String = "%s（你）" % GameData.faction_name(pid) if is_me else GameData.faction_name(pid)
-			_text(_fit_text(fname, 190.0, 14), 548, ty, 14, GameData.faction_color(pid).lightened(0.15))
+			_text(_fit_text(fname, 190.0, 14), 548, ty, 14, GameData.faction_color(pid).darkened(0.12))
 			var hp_val: int = int(e.get("hp", 0))
-			_text_right("%d" % hp_val, 800, ty, 14, GameData.COL_TEXT if bool(e.get("alive", false)) else GameData.COL_MUTED)
+			_text_right("%d" % hp_val, 800, ty, 14, B01_INK if bool(e.get("alive", false)) else B01_MUTED)
 			var kb: int = int(e.get("killed_bounty", 0))
-			_text_right("+%d" % kb, 920, ty, 14, GameData.COL_GOLD if kb > 0 else GameData.COL_MUTED)
+			_text_right("+%d" % kb, 920, ty, 14, B01_GOLDY if kb > 0 else B01_MUTED)
 			if bool(e.get("alive", false)):
-				_text_right("存活", 1120, ty, 13, GameData.COL_GOOD)
+				_text_right("存活", 1120, ty, 13, B01_GOOD)
 			else:
-				_text_right(_fmt_time(float(e.get("eliminated_at", 0.0))), 1120, ty, 13, GameData.COL_MUTED)
+				_text_right(_fmt_time(float(e.get("eliminated_at", 0.0))), 1120, ty, 13, B01_MUTED)
 		else:
-			_text_center_at("-", 482, row_rect.position.y + 23.0, 14, GameData.COL_MUTED)
+			_text_center_at("-", 482, row_rect.position.y + 23.0, 14, B01_MUTED)
 	if not human_row.is_empty():
-		_text_center_at("你：第 %d 名 · 剩餘生命 %d · 擊殺賞金 +%d" % [int(human_row.get("rank", last_result_rank)), int(human_row.get("hp", 0)), int(human_row.get("killed_bounty", 0))], 800, 492, 15, GameData.COL_TEXT)
+		_text_center_at("你：第 %d 名 · 剩餘生命 %d · 擊殺賞金 +%d" % [int(human_row.get("rank", last_result_rank)), int(human_row.get("hp", 0)), int(human_row.get("killed_bounty", 0))], 800, 492, 15, B01_INK)
 	if last_result_silver > 0 and last_result_chest_gems > 0:
-		_text_center_at("銀幣 +%s · 寶箱 +1 → +%d 寶石" % [_fmt_thousands(last_result_silver), last_result_chest_gems], 800, 520, 15, GameData.COL_GOLD)
+		_text_center_at("銀幣 +%s · 寶箱 +1 → +%d 寶石" % [_fmt_thousands(last_result_silver), last_result_chest_gems], 800, 520, 15, B01_GOLDY)
 	elif last_result_silver > 0 and last_result_chest > 0:
-		_text_center_at("銀幣 +%s · 寶箱 +1（去「卡牌收藏」開箱）" % _fmt_thousands(last_result_silver), 800, 520, 15, GameData.COL_GOLD)
+		_text_center_at("銀幣 +%s · 寶箱 +1（去「卡牌收藏」開箱）" % _fmt_thousands(last_result_silver), 800, 520, 15, B01_GOLDY)
 	elif last_result_silver > 0:
-		_text_center_at("銀幣 +%s" % _fmt_thousands(last_result_silver), 800, 520, 15, GameData.COL_GOLD)
+		_text_center_at("銀幣 +%s" % _fmt_thousands(last_result_silver), 800, 520, 15, B01_GOLDY)
 	else:
-		_text_center_at("今場獎勵已經發放", 800, 520, 14, GameData.COL_MUTED)
+		_text_center_at("今場獎勵已經發放", 800, 520, 14, B01_MUTED)
 	# 聯賽行（y568）
 	var div_after_name: String = str(last_result_division_after.get("name", ""))
 	var league_main: String = ""
-	var league_col: Color = GameData.COL_MUTED
+	var league_col: Color = B01_MUTED
 	var league_suffix: String = ""
-	var league_suffix_col: Color = GameData.COL_MUTED
+	var league_suffix_col: Color = B01_MUTED
 	if last_result_placing and last_result_placement_completed:
 		league_main = "定級完成：%s（%s 分）" % [div_after_name, _fmt_thousands(last_result_after)]
-		league_col = GameData.COL_GOOD
+		league_col = B01_GOOD
 	elif last_result_placing:
 		var done_n: int = clampi(GameData.LEAGUE_PLACEMENT_MATCHES - last_result_placement_left, 0, GameData.LEAGUE_PLACEMENT_MATCHES)
 		league_main = "定級賽 %d／%d · 聯賽分 %s → %s" % [done_n, GameData.LEAGUE_PLACEMENT_MATCHES, _signed_delta(last_result_delta), _fmt_thousands(last_result_after)]
-		league_col = GameData.COL_GOLD if last_result_delta > 0 else GameData.COL_MUTED
+		league_col = B01_GOLDY if last_result_delta > 0 else B01_MUTED
 	elif last_result_bottom_protected:
 		league_main = "聯賽分 ±0（墊底保護）→ %s（%s）" % [_fmt_thousands(last_result_after), div_after_name]
-		league_col = GameData.COL_MUTED
+		league_col = B01_MUTED
 	else:
 		league_main = "聯賽分 %s → %s（%s）" % [_signed_delta(last_result_delta), _fmt_thousands(last_result_after), div_after_name]
 		if last_result_streak_bonus > 0 and last_result_delta > 0:
 			league_main = "聯賽分 %s（連勝 +%d）→ %s（%s）" % [_signed_delta(last_result_delta), last_result_streak_bonus, _fmt_thousands(last_result_after), div_after_name]
 		if last_result_delta > 0:
-			league_col = GameData.COL_GOLD
+			league_col = B01_GOLDY
 		elif last_result_delta < 0:
-			league_col = GameData.COL_BAD
+			league_col = B01_RED
 		else:
-			league_col = GameData.COL_MUTED
+			league_col = B01_MUTED
 		if last_result_promoted:
 			league_suffix += " · 升上 %s" % div_after_name
-			league_suffix_col = GameData.COL_GOOD
+			league_suffix_col = B01_GOOD
 		elif last_result_demoted:
 			league_suffix += " · 跌到 %s" % div_after_name
-			league_suffix_col = GameData.COL_BAD
+			league_suffix_col = B01_RED
 		if last_result_clamped:
 			league_main += "（最低 0 分）"
 		if last_result_shield_protected:
@@ -6383,13 +6561,13 @@ func _draw_result_overlay() -> void:
 		if league_suffix != "":
 			_text(league_suffix, lx + _text_w(league_main, 14), 568.0, 14, league_suffix_col)
 	if _result_watch_available():
-		_text_center_at("你已被淘汰，可以留低觀戰到最後。", 800, 548, 13, GameData.COL_MUTED)
+		_text_center_at("你已被淘汰，可以留低觀戰到最後。", 800, 548, 13, B01_MUTED)
 	elif sim != null and sim.state.winner != null and str(sim.state.winner) != "":
-		_text_center_at("勝出：%s 營" % GameData.faction_name(str(sim.state.winner)), 800, 548, 14, GameData.COL_MUTED)
-	_button(_result_rematch_rect(), "再嚟一場", Color("#2f7d4f"), true, 17)
+		_text_center_at("勝出：%s 營" % GameData.faction_name(str(sim.state.winner)), 800, 548, 14, B01_MUTED)
+	_b01_button(_result_rematch_rect(), "再嚟一場", B01_GREEN_BTN, B01_GREEN_INK, true, 17)
 	if _result_watch_available():
-		_button(_result_watch_rect(), "觀戰", Color("#2d4a7a"), true, 17)
-	_button(_result_menu_rect(), "主選單", Color("#5a2f3a"), true, 17)
+		_b01_button(_result_watch_rect(), "觀戰", B01_SKY, Color("#1f6a9c"), true, 17)
+	_b01_button(_result_menu_rect(), "主選單", B01_PINK, Color("#8c3542"), true, 17)
 
 
 # ---------------------------------------------------------------------------
@@ -6839,19 +7017,16 @@ func _draw_missions() -> void:
 
 
 func _draw_forfeit_confirm() -> void:
-	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), COL_CONFIRM_SCRIM)
+	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), Color(0.18, 0.13, 0.17, 0.58))
 	var panel: Rect2 = _forfeit_confirm_panel_rect()
-	draw_rect(panel.grow(14.0), Color(0.0, 0.0, 0.0, 0.22))
-	draw_rect(panel.grow(8.0), Color(GameData.COL_WARN, 0.07))
-	draw_rect(panel.grow(4.0), Color(GameData.COL_WARN, 0.13))
-	_panel(panel, GameData.COL_PANEL, GameData.COL_BORDER, 2.0)
-	draw_rect(Rect2(panel.position.x, panel.position.y, panel.size.x, 4.0), GameData.COL_WARN)
-	_text_center_at("中途離開？", 800, 342, 24, GameData.COL_GOLD)
+	_b01_panel(panel, 18.0, B01_CARD, B01_INK, 3.0, true)
+	_b01_fill(Rect2(panel.position.x + 14.0, panel.position.y - 2.0, panel.size.x - 28.0, 8.0), 4.0, B01_ORANGE)
+	_text_center_at("中途離開？", 800, 342, 24, B01_INK)
 	var action_label: String = "返主選單" if forfeit_confirm_action == "menu" else "重新開始"
-	_text_center_at("%s：今場會當第 4 名。" % action_label, 800, 388, 15, GameData.COL_TEXT)
+	_text_center_at("%s：今場會當第 4 名。" % action_label, 800, 388, 15, B01_INK2)
 	var placing: bool = int(meta.ranked.get("placement_left", 0)) > 0
 	var line2: String = "定級賽 −1 場（±0 分）；冇銀幣、冇寶箱。" if placing else "聯賽 −10 分（最低 0）；冇銀幣、冇寶箱。"
-	_text_center_at(line2, 800, 414, 14, GameData.COL_WARN)
-	_text_center_at("已淘汰而留低觀戰之後離開唔受罰。", 800, 446, 12, GameData.COL_MUTED)
-	_style_button(_forfeit_confirm_cancel_rect(), "取消（Esc）", COL_CONFIRM_CANCEL_BG, COL_CONFIRM_CANCEL_BORDER, GameData.COL_TEXT, COL_CONFIRM_CANCEL_HOVER, COL_CONFIRM_CANCEL_PRESSED, true, 14)
-	_style_button(_forfeit_confirm_ok_rect(), "離開（Enter）", COL_PRESET_DANGER_BG, COL_PRESET_DANGER_BORDER, Color("#fff0f0"), COL_PRESET_DANGER_HOVER, COL_PRESET_DANGER_PRESSED, true, 14)
+	_text_center_at(line2, 800, 414, 14, B01_RED)
+	_text_center_at("已淘汰而留低觀戰之後離開唔受罰。", 800, 446, 12, B01_MUTED)
+	_b01_button(_forfeit_confirm_cancel_rect(), "取消（Esc）", B01_BTN, B01_INK, true, 14)
+	_b01_button(_forfeit_confirm_ok_rect(), "離開（Enter）", B01_PINK, Color("#8c3542"), true, 14)

@@ -53,57 +53,57 @@ const SHOT_FX := {
 	"arrow": {
 		"dur": 0.24, "tf": 0.50, "impact": 0.12, "r_max": 16.0,
 		"muzzle": Vector2(0, -22), "out": 12.0, "muzzle_dur": 0.05,
-		"color": Color("#ffd43b"), "core": Color("#fff7d6"),
+		"color": Color("#ffd166"), "core": Color("#fff3c8"),
 	},
 	"twin": {
 		"dur": 0.22, "tf": 0.55, "impact": 0.10, "r_max": 15.0,
 		"muzzle": Vector2(0, -12), "out": 31.0, "side": 7.5, "muzzle_dur": 0.04,
-		"color": Color("#60a5fa"), "core": Color("#e0f2fe"),
+		"color": Color("#7fc4f0"), "core": Color("#e6f5fd"),
 	},
 	"frost": {
 		"dur": 0.26, "tf": 0.50, "impact": 0.13, "r_max": 22.0,
 		"muzzle": Vector2(0, -30), "out": 6.0, "muzzle_dur": 0.05,
-		"color": Color("#22d3ee"), "core": Color("#e0f2fe"),
+		"color": Color("#9bd7f5"), "core": Color("#e6f5fd"),
 	},
 	"watcher": {
 		"dur": 0.30, "tf": 0.48, "impact": 0.16, "r_max": 20.0,
 		"muzzle": Vector2(0, -33), "out": 10.0, "muzzle_dur": 0.05,
-		"color": Color("#a78bfa"), "core": Color("#f5f3ff"),
+		"color": Color("#a48cec"), "core": Color("#efe6ff"),
 	},
 	"tesla": {
 		"dur": 0.34, "tf": 0.30, "impact": 0.20, "r_max": 20.0,
 		"muzzle": Vector2(0, -37), "out": 8.0, "muzzle_dur": 0.05,
 		"hop_delay": 0.035,
-		"color": Color("#fff36b"), "core": Color("#fffbe6"),
+		"color": Color("#ffd166"), "core": Color("#fff6d6"),
 	},
 	"sniper": {
 		"dur": 0.28, "tf": 0.22, "impact": 0.218, "r_max": 28.0,
 		"muzzle": Vector2(0, -39), "out": 48.0, "muzzle_dur": 0.06,
-		"color": Color("#ff4f7b"), "core": Color("#fff5f5"),
+		"color": Color("#ff7d87"), "core": Color("#ffe6ea"),
 	},
 	"cannon": {
 		"dur": 0.42, "tf": 0.45, "impact": 0.231, "r_max": 36.0,
 		"muzzle": Vector2(0, -12), "out": 32.0, "muzzle_dur": 0.07,
 		"arc": [0.12, 10.0, 34.0],
-		"shell": Color("#2b3347"),
-		"color": Color("#ffa94d"), "core": Color("#ffe0a3"),
+		"shell": Color("#5a4a66"),
+		"color": Color("#ff9a4d"), "core": Color("#ffe0a3"),
 	},
 	"venom": {
 		"dur": 0.40, "tf": 0.45, "impact": 0.22, "r_max": 22.0,
 		"muzzle": Vector2(0, -3), "out": 33.0, "muzzle_dur": 0.06,
 		"arc": [0.16, 12.0, 44.0],
-		"color": Color("#4ade80"), "core": Color("#dcfce7"),
+		"color": Color("#8ad86a"), "core": Color("#e6f7d8"),
 	},
 	"flame": {
 		"dur": 0.34, "tf": 0.40, "impact": 0.16, "r_max": 14.0,
 		"muzzle": Vector2(0, -24), "out": 12.0, "muzzle_dur": 0.05,
 		"stagger": 0.015,
-		"color": Color("#ff7a2f"), "core": Color("#ffd166"),
+		"color": Color("#ffb866"), "core": Color("#ffe9b0"),
 	},
 	"default": {
 		"dur": 0.22, "tf": 0.50, "impact": 0.14, "r_max": 18.0,
 		"muzzle": Vector2(0, -20), "out": 12.0, "muzzle_dur": 0.05,
-		"color": Color("#ffd43b"), "core": Color("#ffffff"),
+		"color": Color("#ffd166"), "core": Color("#ffffff"),
 	},
 }
 
@@ -146,10 +146,10 @@ const ACTIONS := ["build", "upgrade", "sell", "summon", "upgradeMonster"]
 # 陣營（環形攻擊順序：紅 → 藍 → 綠 → 橙 → 紅）
 # ---------------------------------------------------------------------------
 const FACTIONS := [
-	{"id": "crimson", "index": 0, "name": "紅", "name_en": "Crimson", "color": Color("#ff5d68"), "dark": Color("#7a1f2b")},
-	{"id": "azure", "index": 1, "name": "藍", "name_en": "Azure", "color": Color("#4cc9f0"), "dark": Color("#174b66")},
-	{"id": "verdant", "index": 2, "name": "綠", "name_en": "Verdant", "color": Color("#5fd68a"), "dark": Color("#1b5537")},
-	{"id": "amber", "index": 3, "name": "橙", "name_en": "Amber", "color": Color("#ffb347"), "dark": Color("#6b4214")},
+	{"id": "crimson", "index": 0, "name": "紅", "name_en": "Crimson", "color": Color("#ff6b78"), "dark": Color("#b23a4a")},
+	{"id": "azure", "index": 1, "name": "藍", "name_en": "Azure", "color": Color("#3fa9e0"), "dark": Color("#1f6a9c")},
+	{"id": "verdant", "index": 2, "name": "綠", "name_en": "Verdant", "color": Color("#3fbf7f"), "dark": Color("#237a52")},
+	{"id": "amber", "index": 3, "name": "橙", "name_en": "Amber", "color": Color("#ff9f43"), "dark": Color("#b0651f")},
 ]
 const AI_PLAN := [null, "normal", "hard", "easy"]
 
@@ -192,15 +192,15 @@ const GENERIC_LEVEL_STAT_BONUS := {3: 1.1, 5: 1.2}
 const TIER_ORDER := ["wood", "bronze", "silver", "gold", "diamond"]
 const TIERS := {
 	"wood": {
-		"name": "木", "name_en": "Wood", "color": Color("#a3b18a"),
+		"name": "木", "name_en": "Wood", "color": Color("#3fbf7f"),
 		"weight": 45, "unlock_cost": 5, "star_shards_step": 10,
 	},
 	"bronze": {
-		"name": "銅", "name_en": "Bronze", "color": Color("#c98b5a"),
+		"name": "銅", "name_en": "Bronze", "color": Color("#ff9f43"),
 		"weight": 27, "unlock_cost": 5, "star_shards_step": 10,
 	},
 	"silver": {
-		"name": "銀", "name_en": "Silver", "color": Color("#c7d2e0"),
+		"name": "銀", "name_en": "Silver", "color": Color("#9bd7f5"),
 		"weight": 16, "unlock_cost": 4, "star_shards_step": 8,
 	},
 	"gold": {
@@ -208,7 +208,7 @@ const TIERS := {
 		"weight": 9, "unlock_cost": 3, "star_shards_step": 6,
 	},
 	"diamond": {
-		"name": "鑽", "name_en": "Diamond", "color": Color("#8be9fd"),
+		"name": "鑽", "name_en": "Diamond", "color": Color("#c3b2f2"),
 		"weight": 3, "unlock_cost": 2, "star_shards_step": 4,
 	},
 }
@@ -370,61 +370,61 @@ const TOWERS := {
 	"arrow": {
 		"name": "箭塔", "short": "箭", "tier": "wood", "cost": 40, "hp": 160.0, "damage": 11.0,
 		"interval": 0.7, "range": 3.5, "targeting": "first", "anti_air": true,
-		"color": Color("#63b3ed"),
+		"color": Color("#6fcfae"),
 		"desc": "單體輸出，性價比最高，起迷宮主力；可對空。",
 	},
 	"cannon": {
 		"name": "砲塔", "short": "砲", "tier": "silver", "cost": 75, "hp": 130.0, "damage": 30.0,
 		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "cluster",
-		"anti_air": false, "color": Color("#f6a04d"),
+		"anti_air": false, "color": Color("#ff9a4d"),
 		"desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海；只打地面。",
 	},
 	"frost": {
 		"name": "冰塔", "short": "冰", "tier": "bronze", "cost": 55, "hp": 110.0, "damage": 6.0,
 		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.4, "duration": 1.6},
-		"targeting": "first", "anti_air": true, "color": Color("#67e8f9"),
+		"targeting": "first", "anti_air": true, "color": Color("#86cdf5"),
 		"desc": "命中減速 40%，持續 1.6 秒，拖住高速怪；可對空。",
 	},
 	"watcher": {
 		"name": "哨塔", "short": "哨", "tier": "bronze", "cost": 50, "hp": 90.0, "damage": 6.0,
 		"interval": 0.8, "range": 4.0, "detection": 3.0, "targeting": "first",
-		"anti_air": true, "color": Color("#b69cff"),
+		"anti_air": true, "color": Color("#a48cec"),
 		"desc": "反隱 3 格；可對空。只有佢可以照出幽影／暗影刺客。",
 	},
 	"tesla": {
 		"name": "電塔", "short": "電", "tier": "silver", "cost": 85, "hp": 120.0, "damage": 16.0,
 		"interval": 1.1, "range": 3.2, "chain": 2, "targeting": "first",
-		"anti_air": true, "color": Color("#ffe066"),
+		"anti_air": true, "color": Color("#ffd166"),
 		"desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%；可對空。",
 	},
 	"venom": {
 		"name": "毒塔", "short": "毒", "tier": "bronze", "cost": 60, "hp": 100.0, "damage": 5.0,
 		"interval": 1.0, "range": 3.0, "poison": {"dps": 5.0, "duration": 3.0},
-		"targeting": "first", "anti_air": false, "color": Color("#86efac"),
+		"targeting": "first", "anti_air": false, "color": Color("#8ad86a"),
 		"desc": "中毒 5/秒持續 3 秒，無視護甲；只打地面。",
 	},
 	"sniper": {
 		"name": "狙擊塔", "short": "狙", "tier": "gold", "cost": 90, "hp": 100.0, "damage": 55.0,
 		"interval": 2.2, "range": 5.5, "targeting": "strongest", "anti_air": true,
-		"color": Color("#ff8a80"),
+		"color": Color("#ff7d87"),
 		"desc": "超遠射程，優先打最高 HP 目標；可對空。",
 	},
 	"flame": {
 		"name": "火焰塔", "short": "焰", "tier": "bronze", "cost": 70, "hp": 120.0, "damage": 4.0,
 		"interval": 0.6, "range": 2.2, "aoe": true, "targeting": "all",
-		"anti_air": false, "color": Color("#ff7a45"),
+		"anti_air": false, "color": Color("#ff9a4d"),
 		"desc": "範圍脈衝，同時燒範圍內全部地面敵人。",
 	},
 	"amplifier": {
 		"name": "增幅塔", "short": "增", "tier": "diamond", "cost": 75, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 2.5, "buff": {"interval_pct": 0.2, "radius": 2.5},
-		"targeting": "first", "color": Color("#c084fc"),
+		"targeting": "first", "color": Color("#a48cec"),
 		"desc": "周圍塔攻速 +20%，唔疊加（對所有塔有效）。",
 	},
 	"armorBreaker": {
 		"name": "破甲塔", "short": "破", "tier": "silver", "cost": 70, "hp": 110.0, "damage": 0.0,
 		"interval": 0.0, "range": 3.0, "shred": {"armor": 4.0, "radius": 3.0},
-		"targeting": "first", "ground_only": true, "color": Color("#fb923c"),
+		"targeting": "first", "ground_only": true, "color": Color("#ffb38a"),
 		"desc": "周圍地面敵人護甲 −4，唔疊加；唔影響飛行怪。",
 	},
 	"vault": {
@@ -436,7 +436,7 @@ const TOWERS := {
 	"twin": {
 		"name": "雙管塔", "short": "雙", "tier": "gold", "cost": 90, "hp": 130.0, "damage": 9.0,
 		"interval": 0.6, "range": 3.2, "targets": 2, "targeting": "first",
-		"anti_air": true, "color": Color("#7dd3fc"),
+		"anti_air": true, "color": Color("#86cdf5"),
 		"desc": "同時攻擊 2 個目標，射速快；可對空。",
 	},
 }
@@ -450,52 +450,52 @@ const MONSTERS := {
 	"swarm": {
 		"name": "蟲群", "short": "蟲", "tier": "wood", "unit_cost": 3, "count": 12,
 		"income_gain": 3, "hp": 22.0, "armor": 0.0, "speed": 1.7, "bounty": 2,
-		"leak_damage": 1, "traits": [], "color": Color("#a3d977"),
+		"leak_damage": 1, "traits": [], "color": Color("#a8e6cf"),
 		"desc": "數量最多、最便宜；清唔切就係血漏。",
 	},
 	"grunt": {
 		"name": "小兵", "short": "兵", "tier": "wood", "unit_cost": 5, "count": 10,
 		"income_gain": 4, "hp": 40.0, "armor": 0.0, "speed": 1.4, "bounty": 3,
-		"leak_damage": 1, "traits": [], "color": Color("#8fd16a"),
+		"leak_damage": 1, "traits": [], "color": Color("#8ccf68"),
 		"desc": "標準基礎怪模板（基礎波用）。",
 	},
 	"runner": {
 		"name": "疾行", "short": "行", "tier": "wood", "unit_cost": 8, "count": 6,
 		"income_gain": 4, "hp": 45.0, "armor": 0.0, "speed": 2.6, "bounty": 5,
-		"leak_damage": 1, "traits": [], "color": Color("#fbbf24"),
+		"leak_damage": 1, "traits": [], "color": Color("#ff9a4d"),
 		"desc": "移速高但血防偏少。",
 	},
 	"mossling": {
 		"name": "苔蘚怪", "short": "苔", "tier": "wood", "unit_cost": 9, "count": 5,
 		"income_gain": 4, "hp": 75.0, "armor": 1.0, "speed": 1.0, "bounty": 6,
 		"leak_damage": 1, "traits": ["regen"], "regen": {"hp_per_sec": 3.0},
-		"color": Color("#6f9e4a"),
+		"color": Color("#7fd3b4"),
 		"desc": "每秒回血 3；木階嘅「打唔死」入門版。",
 	},
 	# ---- 銅 Bronze ----
 	"bat": {
 		"name": "飛蝠", "short": "蝠", "tier": "bronze", "unit_cost": 13, "count": 4,
 		"income_gain": 5, "hp": 55.0, "armor": 0.0, "speed": 1.8, "bounty": 9,
-		"leak_damage": 1, "traits": ["flying"], "color": Color("#7c3aed"),
+		"leak_damage": 1, "traits": ["flying"], "color": Color("#a48cec"),
 		"desc": "飛行：直線飛越，只有對空塔打得到。",
 	},
 	"shield": {
 		"name": "盾衛", "short": "盾", "tier": "bronze", "unit_cost": 14, "count": 4,
 		"income_gain": 5, "hp": 150.0, "armor": 1.0, "speed": 1.2, "bounty": 10,
 		"leak_damage": 1, "traits": ["shield"], "shield": {"amount": 35.0, "interval": 5.0},
-		"color": Color("#38bdf8"),
+		"color": Color("#9bd7f5"),
 		"desc": "護盾每 5 秒回 35。",
 	},
 	"shade": {
 		"name": "幽影", "short": "影", "tier": "bronze", "unit_cost": 15, "count": 4,
 		"income_gain": 5, "hp": 70.0, "armor": 0.0, "speed": 1.9, "bounty": 11,
-		"leak_damage": 1, "traits": ["invisible"], "color": Color("#94a3b8"),
+		"leak_damage": 1, "traits": ["invisible"], "color": Color("#a892d8"),
 		"desc": "隱身：哨塔 3 格內先照到。",
 	},
 	"brute": {
 		"name": "重甲", "short": "甲", "tier": "bronze", "unit_cost": 16, "count": 3,
 		"income_gain": 4, "hp": 200.0, "armor": 4.0, "speed": 0.9, "bounty": 11,
-		"leak_damage": 2, "traits": [], "color": Color("#a78bfa"),
+		"leak_damage": 2, "traits": [], "color": Color("#c3b2f2"),
 		"desc": "高防、移速偏低；前期箭塔打唔入。",
 	},
 	# ---- 銀 Silver ----
@@ -503,28 +503,28 @@ const MONSTERS := {
 		"name": "自爆兵", "short": "爆", "tier": "silver", "unit_cost": 20, "count": 4,
 		"income_gain": 7, "hp": 80.0, "armor": 0.0, "speed": 1.6, "bounty": 14,
 		"leak_damage": 2, "traits": ["bomb"], "bomb": {"damage": 40.0, "radius": 1.5},
-		"color": Color("#f87171"),
+		"color": Color("#ff9fb0"),
 		"desc": "死亡時炸周圍塔 40（半徑 1.5 格）。",
 	},
 	"berserker": {
 		"name": "狂戰士", "short": "狂", "tier": "silver", "unit_cost": 25, "count": 3,
 		"income_gain": 7, "hp": 180.0, "armor": 1.0, "speed": 1.1, "bounty": 17,
 		"leak_damage": 2, "traits": ["berserk"], "berserk": {"hp_pct": 0.5, "speed_pct": 0.5},
-		"color": Color("#fb7185"),
+		"color": Color("#ffb38a"),
 		"desc": "半血以下加速 50%。",
 	},
 	"healer": {
 		"name": "僧侶", "short": "僧", "tier": "silver", "unit_cost": 26, "count": 3,
 		"income_gain": 7, "hp": 95.0, "armor": 0.0, "speed": 1.3, "bounty": 18,
 		"leak_damage": 1, "traits": ["heal"], "heal": {"amount": 15.0, "interval": 2.0, "radius": 2.0},
-		"color": Color("#fef08a"),
+		"color": Color("#ff9fb0"),
 		"desc": "每 2 秒治療周圍同伴 15（半徑 2 格）。",
 	},
 	"ram": {
 		"name": "破城", "short": "城", "tier": "silver", "unit_cost": 28, "count": 3,
 		"income_gain": 7, "hp": 320.0, "armor": 2.0, "speed": 0.9, "bounty": 20,
 		"leak_damage": 2, "traits": ["siege"], "siege": {"damage": 15.0, "radius": 1.5, "interval": 1.0},
-		"color": Color("#e07a5f"),
+		"color": Color("#ffd166"),
 		"desc": "拆塔：每秒傷附近塔 15（半徑 1.5 格）。",
 	},
 	# ---- 金 Gold ----
@@ -532,53 +532,53 @@ const MONSTERS := {
 		"name": "分裂體", "short": "裂", "tier": "gold", "unit_cost": 32, "count": 3,
 		"income_gain": 9, "hp": 150.0, "armor": 0.0, "speed": 1.2, "bounty": 22,
 		"leak_damage": 2, "traits": ["split"], "split": {"type": "grunt", "count": 2},
-		"color": Color("#4ade80"),
+		"color": Color("#8ad86a"),
 		"desc": "死亡時分裂成 2 隻小兵（無賞金）。",
 	},
 	"gargoyle": {
 		"name": "石像鬼", "short": "鬼", "tier": "gold", "unit_cost": 45, "count": 2,
 		"income_gain": 8, "hp": 280.0, "armor": 4.0, "speed": 1.4, "bounty": 30,
-		"leak_damage": 2, "traits": ["flying"], "color": Color("#a8a29e"),
+		"leak_damage": 2, "traits": ["flying"], "color": Color("#b9c6dc"),
 		"desc": "飛行＋高防；考對空火力。",
 	},
 	"colossus": {
 		"name": "巨像", "short": "巨", "tier": "gold", "unit_cost": 50, "count": 2,
 		"income_gain": 9, "hp": 540.0, "armor": 5.0, "speed": 0.7, "bounty": 35,
-		"leak_damage": 3, "traits": ["unslowable"], "color": Color("#cbd5e1"),
+		"leak_damage": 3, "traits": ["unslowable"], "color": Color("#b9c6dc"),
 		"desc": "免疫減速；高血高甲低速。",
 	},
 	"warlord": {
 		"name": "領主", "short": "主", "tier": "gold", "unit_cost": 55, "count": 2,
 		"income_gain": 10, "hp": 430.0, "armor": 3.0, "speed": 0.9, "bounty": 38,
 		"leak_damage": 3, "traits": ["aura"], "aura": {"speed_pct": 0.15, "radius": 2.5},
-		"color": Color("#f59e0b"),
+		"color": Color("#ffd166"),
 		"desc": "光環：周圍怪獸加速 15%（半徑 2.5 格）。",
 	},
 	# ---- 鑽 Diamond ----
 	"assassin": {
 		"name": "暗影刺客", "short": "刺", "tier": "diamond", "unit_cost": 70, "count": 2,
 		"income_gain": 13, "hp": 260.0, "armor": 0.0, "speed": 3.0, "bounty": 45,
-		"leak_damage": 2, "traits": ["invisible"], "color": Color("#475569"),
+		"leak_damage": 2, "traits": ["invisible"], "color": Color("#8a86a8"),
 		"desc": "隱身＋高速低血防；哨塔一鬆就穿過。",
 	},
 	"immortal": {
 		"name": "不朽者", "short": "朽", "tier": "diamond", "unit_cost": 130, "count": 1,
 		"income_gain": 12, "hp": 850.0, "armor": 4.0, "speed": 1.0, "bounty": 62,
 		"leak_damage": 4, "traits": ["regen"], "regen": {"hp_per_sec": 25.0},
-		"color": Color("#e9d5ff"),
+		"color": Color("#dcd0ff"),
 		"desc": "每秒回血 25；要用爆發一次打死。",
 	},
 	"dragon": {
 		"name": "古龍", "short": "龍", "tier": "diamond", "unit_cost": 150, "count": 1,
 		"income_gain": 14, "hp": 1100.0, "armor": 6.0, "speed": 0.75, "bounty": 70,
-		"leak_damage": 4, "traits": ["flying", "unslowable"], "color": Color("#f97316"),
+		"leak_damage": 4, "traits": ["flying", "unslowable"], "color": Color("#ffb38a"),
 		"desc": "飛行＋免疫減速；要對空高 DPS／破甲。",
 	},
 	"titan": {
 		"name": "攻城泰坦", "short": "泰", "tier": "diamond", "unit_cost": 160, "count": 1,
 		"income_gain": 15, "hp": 1400.0, "armor": 7.0, "speed": 0.55, "bounty": 80,
 		"leak_damage": 5, "traits": ["siege"], "siege": {"damage": 40.0, "radius": 2.0, "interval": 1.0},
-		"color": Color("#facc15"),
+		"color": Color("#ffd166"),
 		"desc": "拆塔 40／秒（半徑 2 格）＋高防低速；隻身拆晒成條防線。",
 	},
 }
