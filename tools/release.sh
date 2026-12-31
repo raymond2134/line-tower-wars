@@ -9,7 +9,7 @@
 # 選項：
 #   --version=X.Y.Z     版本標籤（預設由 README 嘅「版本：`vX.Y.Z`」讀取）
 #   --output-dir=DIR    輸出目錄（預設 build/release）
-#   --skip-tests        跳過八個 headless 測試
+#   --skip-tests        跳過九個 headless 測試
 #   --skip-screenshots  跳過重新截圖（冇 DISPLAY / xvfb-run 時用）
 #   --skip-export       重用 build/linux、build/windows 現有 binary
 #   --help              顯示用法
@@ -34,7 +34,7 @@ usage() {
 選項：
   --version=X.Y.Z     版本標籤（預設由 README「版本：`vX.Y.Z`」讀取）
   --output-dir=DIR    輸出目錄（預設 build/release）
-  --skip-tests        跳過八個 headless 測試
+  --skip-tests        跳過九個 headless 測試
   --skip-screenshots  跳過重新截圖（冇 DISPLAY / xvfb-run 時用）
   --skip-export       重用 build/linux、build/windows 現有 binary
   --help              顯示用法
@@ -118,7 +118,7 @@ mkdir -p "$OUT_DIR/logs"
 if [ "$SKIP_TESTS" -eq 0 ]; then
 	echo ""
 	echo "== 1/5 tests =="
-	for t in test_sim test_ai test_ui test_meta test_net_protocol test_net_snapshot test_net_match test_ui_online; do
+	for t in test_sim test_ai test_ui test_meta test_net_protocol test_net_snapshot test_net_match test_ui_online test_perf_log; do
 		echo "-- $t"
 		set +e
 		"$GODOT_BIN" --headless --path "$ROOT" -s "res://tests/$t.gd" \

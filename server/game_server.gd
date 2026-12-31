@@ -7,6 +7,21 @@ const NetProtocol = preload("res://scripts/net/protocol.gd")
 const SnapshotCodec = preload("res://scripts/net/snapshot_codec.gd")
 const EnetEndpoint = preload("res://scripts/net/enet_endpoint.gd")
 const ServerConfig = preload("res://server/server_config.gd")
+const PerfLog = preload("res://scripts/perf_log.gd")
+
+# 內檢 CSV（每 sim tick 一行；見 docs/perf-log.md）
+const PERF_COLUMNS := [
+	"tick", "t", "gap_ms", "wall_ms", "ai_ms", "step_ms", "snap_ms", "snap_n",
+	"snap_bytes", "snap_bytes_max", "snap_reliable", "ev_n", "viewers", "monsters",
+	"towers", "alive_players", "accum_ms", "snaps_sent", "snaps_dropped", "mem_mb",
+]
+const PERF_SUMMARY := [
+	{"col": "gap_ms", "budget": 50.0},
+	{"col": "wall_ms", "budget": 33.34},
+	{"col": "step_ms", "budget": 16.67},
+	{"col": "snap_ms", "budget": 16.67},
+	{"col": "ai_ms", "budget": 8.0},
+]
 
 const SEAT_COUNT := 4
 const MAX_ACTIONS_PER_SEC := 15
@@ -40,6 +55,19 @@ var _disconnect_queue: Array = []
 var _snapshot_every: int = 3
 var _seed_used: int = 0
 
+var _perf = null
+var _perf_wanted: bool = false
+var _perf_dir: String = ""
+var _perf_last_wall_ms: int = 0
+var _perf_ai_usec: int = 0
+var _perf_step_usec: int = 0
+var _perf_snap_usec: int = 0
+var _perf_snap_n: int = 0
+var _perf_snap_bytes: int = 0
+var _perf_snap_bytes_max: int = 0
+var _perf_snap_reliable: int = 0
+var _perf_ev_n: int = 0
+
 
 func start(cfg: Dictionary = {}) -> int:
 	stop()
@@ -67,6 +95,10 @@ func start(cfg: Dictionary = {}) -> int:
 	if not is_finite(hz) or hz <= 0.0:
 		hz = 10.0
 	_snapshot_every = maxi(1, int(round(GameData.TICK_RATE / hz)))
+	var pl_mode: String = str(config.get("perf_log", "auto")).strip_edges().to_lower()
+	_perf_wanted = (pl_mode in ["on", "1", "true", "yes"]) or (pl_mode == "auto" and OS.is_debug_build() and not _is_test_run())
+	_perf_dir = str(config.get("perf_log_dir", ""))
+	_perf_reset_tick()
 
 	endpoint = EnetEndpoint.new()
 	var bind_ip: String = str(config.get("bind", "127.0.0.1"))
@@ -92,6 +124,7 @@ func start(cfg: Dictionary = {}) -> int:
 
 
 func stop() -> void:
+	_perf_close({"end_reason": "stop"})
 	if endpoint != null:
 		endpoint.close()
 	endpoint = null
@@ -101,6 +134,89 @@ func stop() -> void:
 	_pending_events = []
 	_disconnect_queue = []
 	_accum = 0.0
+
+
+func _is_test_run() -> bool:
+	for a in OS.get_cmdline_args():
+		var s: String = str(a)
+		if s == "-s" or s == "--script" or s.begins_with("res://tests/") or s.contains("res://tests/"):
+			return true
+	return false
+
+
+# ---------------------------------------------------------------------------
+# 內檢 CSV（見 docs/perf-log.md）
+# ---------------------------------------------------------------------------
+func _perf_open() -> void:
+	_perf_close({})
+	if not _perf_wanted or sim == null:
+		return
+	var pl = PerfLog.new()
+	var path: String = PerfLog.make_path("server", _perf_dir)
+	var meta: Dictionary = {
+		"role": "server",
+		"app": "Lane Tower Wars",
+		"godot": str(Engine.get_version_info().get("string", "")),
+		"pid": OS.get_process_id(),
+		"seed": _seed_used,
+		"time_limit": float(sim.state.time_limit),
+		"overtime": float(sim.state.overtime),
+		"snapshot_hz": float(GameData.TICK_RATE / float(_snapshot_every)),
+		"tick_rate": GameData.TICK_RATE,
+		"humans": int(config.get("humans", 1)),
+		"seats": str(_seat_kinds_summary()),
+		"started_at": Time.get_datetime_string_from_system(false, true),
+	}
+	if not pl.open(path, PERF_COLUMNS, meta, PERF_SUMMARY):
+		return
+	_perf = pl
+	_perf_last_wall_ms = Time.get_ticks_msec()
+	print("[perf] server log: %s" % path)
+
+
+func _perf_close(extra: Dictionary = {}) -> void:
+	if _perf == null:
+		return
+	_perf.close(extra)
+	_perf = null
+	_perf_reset_tick()
+
+
+func _perf_reset_tick() -> void:
+	_perf_ai_usec = 0
+	_perf_step_usec = 0
+	_perf_snap_usec = 0
+	_perf_snap_n = 0
+	_perf_snap_bytes = 0
+	_perf_snap_bytes_max = 0
+	_perf_snap_reliable = 0
+	_perf_ev_n = 0
+
+
+func _perf_emit_tick(t_tick_usec: int, tick: int) -> void:
+	if _perf == null or sim == null:
+		return
+	var now_ms: int = Time.get_ticks_msec()
+	var gap_ms: float = float(now_ms - _perf_last_wall_ms)
+	_perf_last_wall_ms = now_ms
+	var wall_ms: float = float(Time.get_ticks_usec() - t_tick_usec) / 1000.0
+	var monsters: int = 0
+	for m in sim.state.monsters:
+		if m != null and m.alive:
+			monsters += 1
+	var alive_players: int = 0
+	for p in sim.state.players:
+		if p != null and p.alive:
+			alive_players += 1
+	_perf.row([
+		tick, float(sim.state.t), gap_ms, wall_ms,
+		float(_perf_ai_usec) / 1000.0, float(_perf_step_usec) / 1000.0,
+		float(_perf_snap_usec) / 1000.0, _perf_snap_n, _perf_snap_bytes,
+		_perf_snap_bytes_max, _perf_snap_reliable, _perf_ev_n,
+		_viewers().size(), monsters, sim.state.towers.size(), alive_players,
+		_accum * 1000.0, snapshots_sent, snapshots_dropped,
+		float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0,
+	])
 
 
 func _build_seats() -> Array:
@@ -159,6 +275,7 @@ func advance(delta: float) -> void:
 
 func _shutdown_process() -> void:
 	shutdown_done = true
+	_perf_close({"end_reason": "shutdown"})
 	var exit_delay: float = float(config.get("exit_delay", 2.0))
 	print("[server] exiting after match end (delay %ss)" % str(exit_delay))
 	if endpoint != null:
@@ -510,6 +627,7 @@ func _begin_match() -> void:
 	_pending_events = []
 	tick_count = 0
 	_next_ai_tick = 0
+	_perf_open()
 	var ai_interval_ticks: int = maxi(1, int(round(GameData.AI_INTERVAL * GameData.TICK_RATE)))
 
 	# 開局 AI 即時決策（同離線 _run_ai 一致），之後每 60 ticks 一次。
@@ -534,6 +652,8 @@ func _begin_match() -> void:
 		for v in _viewers():
 			_send_events_to(v["peer_id"], v["player_id"], early, sim.step_count)
 	print("[server] match start seats=%s time_limit=%s overtime=%s" % [str(_seat_kinds_summary()), str(sim.state.time_limit), str(sim.state.overtime)])
+	_perf_reset_tick()
+	_perf_last_wall_ms = Time.get_ticks_msec()
 
 
 func _seat_kinds_summary() -> Array:
@@ -588,16 +708,22 @@ func step_tick() -> void:
 	if str(sim.state.status) != "running":
 		_finish_match_server(sim.drain_events(), sim.step_count)
 		return
+	var perf_tick_t0: int = Time.get_ticks_usec()
 	var ai_interval_ticks: int = maxi(1, int(round(GameData.AI_INTERVAL * GameData.TICK_RATE)))
 	if sim.step_count >= _next_ai_tick:
+		var perf_ai_t0: int = Time.get_ticks_usec()
 		_run_ai()
+		_perf_ai_usec += Time.get_ticks_usec() - perf_ai_t0
 		_next_ai_tick += ai_interval_ticks
+	var perf_step_t0: int = Time.get_ticks_usec()
 	sim.step(GameData.FIXED_DT)
+	_perf_step_usec += Time.get_ticks_usec() - perf_step_t0
 	tick_count += 1
 	var tick: int = sim.step_count
 	var evs: Array = _pending_events
 	_pending_events = []
 	evs.append_array(sim.drain_events())
+	_perf_ev_n += evs.size()
 
 	if str(sim.state.status) != "running":
 		_finish_match_server(evs, tick)
@@ -608,6 +734,9 @@ func step_tick() -> void:
 	if not evs.is_empty():
 		for v in _viewers():
 			_send_events_to(v["peer_id"], v["player_id"], evs, tick)
+	if _perf != null:
+		_perf_emit_tick(perf_tick_t0, tick)
+	_perf_reset_tick()
 
 
 func _finish_match_server(evs: Array, tick: int) -> void:
@@ -646,6 +775,12 @@ func _finish_match_server(evs: Array, tick: int) -> void:
 		delay = 2.0
 	_end_deadline_ms = Time.get_ticks_msec() + int(round(delay * 1000.0))
 	print("[server] match end reason=%s winner_seat=%d tick=%d" % [str(sim.state.end_reason), winner_seat, tick])
+	_perf_close({
+		"end_reason": str(sim.state.end_reason),
+		"winner_seat": winner_seat,
+		"end_tick": tick,
+		"ended_at": float(sim.state.ended_at),
+	})
 
 
 # ---------------------------------------------------------------------------
@@ -654,8 +789,14 @@ func _finish_match_server(evs: Array, tick: int) -> void:
 func _send_snapshot_to(peer_id: int, player_id: String, reliable: bool) -> void:
 	if endpoint == null or sim == null:
 		return
+	var perf_t0: int = Time.get_ticks_usec() if _perf != null else 0
 	var snap: Dictionary = sim.snapshot_for(player_id)
 	var bytes: PackedByteArray = SnapshotCodec.encode_snapshot(snap)
+	if _perf != null:
+		_perf_snap_usec += Time.get_ticks_usec() - perf_t0
+		_perf_snap_bytes += bytes.size()
+		if bytes.size() > _perf_snap_bytes_max:
+			_perf_snap_bytes_max = bytes.size()
 	if bytes.size() > NetProtocol.MAX_SNAPSHOT_PAYLOAD:
 		snapshots_dropped += 1
 		return
@@ -663,6 +804,10 @@ func _send_snapshot_to(peer_id: int, player_id: String, reliable: bool) -> void:
 	var mode_reliable: bool = reliable or bytes.size() > SNAPSHOT_UNRELIABLE_MAX
 	if endpoint.send(peer_id, NetProtocol.S_SNAPSHOT, bytes, mode_reliable) == OK:
 		snapshots_sent += 1
+		if _perf != null:
+			_perf_snap_n += 1
+			if mode_reliable:
+				_perf_snap_reliable += 1
 
 
 func _send_events_to(peer_id: int, player_id: String, events: Array, tick: int) -> void:

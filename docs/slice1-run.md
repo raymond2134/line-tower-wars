@@ -47,7 +47,9 @@ build/server/LaneTowerWarsServer.x86_64 --headless --port=7777 --humans=1 --time
 
 常用 flags（`-- --help` 睇齊）：`--bind=`、`--port=`、`--humans=0..4`、`--max-clients=`、
 `--time-limit=`、`--overtime=`（預設 60；正規完結後加時，期間所有操作停止：派怪、起塔、升級、拆除、升怪，亦唔再出基礎波，0 = 關）、`--seed=`、`--ready-timeout=`、`--snapshot-hz=`、`--exit-delay=`、
-`--no-exit`、`--match-id=`、`--join-token=`、`--config=file.json`。
+`--no-exit`、`--match-id=`、`--join-token=`、`--config=file.json`、`--perf-log=auto|on|off`（預設 auto：debug build 且非測試 run 開）、`--no-perf-log`、`--perf-log-dir=DIR`（內檢 CSV 目錄，預設 `user://perf_logs/`；詳見 `docs/perf-log.md`）。
+
+Client 同樣支援 `--perf-log=on|off`、`--no-perf-log`、`--perf-log-dir=DIR`、`--perf-hud`；遊戲中按 **F4** 開關性能 HUD；詳見 `docs/perf-log.md`。
 
 `--humans=0` = 4 個 AI 自動開局（smoke test 用）；`--ready-timeout` 內冇 READY 嘅座位會轉 AI 接管。
 

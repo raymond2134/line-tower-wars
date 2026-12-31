@@ -47,6 +47,9 @@ var errors_queue: Array = []
 var snapshots_received: int = 0
 var events_received: int = 0
 var resync_count: int = 0
+## 內檢用：最近一個 snapshot payload 大細（bytes）同累計收到嘅 snapshot bytes。
+var last_snapshot_bytes: int = 0
+var snapshot_bytes_received: int = 0
 var _resync_pending: bool = false
 
 var _seq: int = 0
@@ -82,6 +85,8 @@ func connect_to(p_host: String, p_port: int, p_options: Dictionary = {}, p_versi
 	snapshots_received = 0
 	events_received = 0
 	resync_count = 0
+	last_snapshot_bytes = 0
+	snapshot_bytes_received = 0
 	_resync_pending = false
 	_seq = 0
 	_hello_sent = false
@@ -95,6 +100,13 @@ func connect_to(p_host: String, p_port: int, p_options: Dictionary = {}, p_versi
 	state = STATE_CONNECTING
 	_deadline_ms = Time.get_ticks_msec() + CONNECT_TIMEOUT_MS
 	return OK
+
+
+## 距離對上一個 snapshot 幾耐（ms）；未收到過回傳 -1。
+func snapshot_age_ms() -> int:
+	if _last_snapshot_ms <= 0:
+		return -1
+	return Time.get_ticks_msec() - _last_snapshot_ms
 
 
 func close() -> void:
@@ -216,6 +228,8 @@ func _handle_packet(pkt: Dictionary, now: int) -> void:
 			latest_snapshot = snap
 			snapshots.append(snap)
 			snapshots_received += 1
+			last_snapshot_bytes = payload.size()
+			snapshot_bytes_received += payload.size()
 			_last_snapshot_ms = now
 			_resync_pending = false
 			if state == STATE_LOBBY:

@@ -2,7 +2,7 @@ extends RefCounted
 ## Slice 1 dedicated server 設定：預設值 + `--config=path` JSON + CLI flags。
 ## 支援：--config=、--bind=、--port=、--humans=、--max-clients=、--time-limit=、
 ## --overtime=、--seed=、--ready-timeout=、--snapshot-hz=、--exit-delay=、--no-exit、
-## --match-id=、--join-token=、--help。亦有 `--key value` 寫法。
+## --match-id=、--join-token=、--perf-log=、--perf-log-dir=、--help。亦有 `--key value` 寫法。
 
 const DEFAULTS := {
 	"bind": "127.0.0.1",
@@ -18,6 +18,8 @@ const DEFAULTS := {
 	"exit_delay": 2.0,
 	"match_id": "",
 	"join_token": "",
+	"perf_log": "auto",
+	"perf_log_dir": "",
 }
 
 const USAGE := """Lane Tower Wars dedicated server (Slice 1)
@@ -36,6 +38,9 @@ Usage: <binary> --headless [options]
   --no-exit             Keep running after match end (do not quit)
   --match-id=ID         Require C_HELLO.match_id == ID (optional)
   --join-token=TOKEN    Require C_HELLO.join_token == TOKEN (optional)
+  --perf-log=MODE       Perf CSV log per sim tick: auto (default; on for debug builds) | on | off
+  --no-perf-log         Shorthand for --perf-log=off
+  --perf-log-dir=DIR    Perf CSV directory (default: user://perf_logs)
   --help                Show this help"""
 
 
@@ -77,6 +82,10 @@ static func parse(args: Array, user_args: Array = []) -> Dictionary:
 			continue
 		if arg == "--exit":
 			cfg["exit_on_end"] = true
+			i += 1
+			continue
+		if arg == "--no-perf-log":
+			cfg["perf_log"] = "off"
 			i += 1
 			continue
 		if arg.begins_with("--"):
@@ -143,6 +152,12 @@ static func _apply_key(cfg: Dictionary, key: String, val: String) -> void:
 			cfg["match_id"] = val
 		"join-token", "join_token":
 			cfg["join_token"] = val
+		"perf-log", "perf_log":
+			var pl: String = val.strip_edges().to_lower()
+			if pl in ["auto", "on", "off", "1", "0", "true", "false", "yes", "no"]:
+				cfg["perf_log"] = pl
+		"perf-log-dir", "perf_log_dir":
+			cfg["perf_log_dir"] = val
 		_:
 			pass
 

@@ -7,6 +7,7 @@ const SfxScript := preload("res://scripts/sfx.gd")
 const BattleViewScript := preload("res://scripts/battle_view.gd")
 const NetClientScript := preload("res://scripts/net/net_client.gd")
 const ServerMainScript := preload("res://server/server_main.gd")
+const PerfLogScript := preload("res://scripts/perf_log.gd")
 
 const VERSION := "v1.0.0"
 const ONLINE_DEFAULT_HOST := "127.0.0.1"
@@ -20,6 +21,25 @@ const SCREEN_LEAGUE := 4
 
 const HUMAN_INDEX := 0
 const MAX_LOG_LINES := 6
+
+# 局內性能內檢（client 每 frame 一行 CSV；見 docs/perf-log.md）
+const PERF_COLUMNS := [
+	"frame", "dt_ms", "proc_ms", "draw_ms", "sim_ms", "poll_ms", "apply_ms", "ev_ms",
+	"snap_n", "snap_bytes", "ev_n", "fps", "monsters", "lane_monsters", "towers", "gold",
+	"sim_t", "sim_tick", "snap_age_ms", "rtt_ms", "snaps_recv", "events_recv", "resync",
+	"summon_req", "summons_total", "mem_mb", "active_lane", "overlay", "mode",
+]
+const PERF_SUMMARY := [
+	{"col": "dt_ms", "budget": 16.67},
+	{"col": "proc_ms", "budget": 16.67},
+	{"col": "draw_ms", "budget": 16.67},
+	{"col": "sim_ms", "budget": 8.0},
+	{"col": "apply_ms", "budget": 8.0},
+	{"col": "poll_ms", "budget": 4.0},
+	{"col": "ev_ms", "budget": 4.0},
+]
+const PERF_FRAME_BUDGET_MS := 16.67
+const PERF_HUD_RING := 240
 
 const CAMERA_SPEED := 900.0
 const CAMERA_EDGE_SPEED := 620.0
@@ -91,7 +111,7 @@ const HELP_TEXTS := [
 	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。短時間內連續撳多批，每批各自同時進行同樣嘅出場節奏，唔會後一批排喺前一批後面。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。正規時間完結（15:00）後進入加時，所有派怪／起塔／升級／拆除操作都會停，等場上怪獸行完就按生命排名。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
-	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道；K 天賦。",
+	"其他按鍵：F3 路徑熱圖、F4 性能內檢（HUD／每 frame CSV 記錄）、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道；K 天賦。",
 	"卡牌收藏：每場完結送寶箱 ×1＋銀幣（按名次 150／100／60／40）＋每箱 +20 銀幣；每箱抽 3 份碎片（分池：塔池 1 抽＋怪池 2 抽；塔池 12 張均等，怪池按階權重 45／27／16／9／3）。每張卡用自己嘅原始碎片（木／銅 5、銀 4、金 3、鑽 2）＋銀幣解鎖；解鎖後用碎片＋銀幣升星（最高 5★；碎片成本 = 木／銅 10、銀 8、金 6、鑽 4 ×（目標星−1），銀幣成本按階遞增）。5★ 後再抽到會 1:1 轉同階同類碎片（塔卡→塔碎片、怪卡→怪碎片，兩類唔互通、只可補升星）；多餘碎片可喺「碎片工坊」10:1 升階，或用塔碎片買對應階塔皮膚；全 5★ 時寶箱改派寶石。每星數值 ×1.15／×1.3／×1.45／×1.6，3★ 解鎖 Lv4、5★ 解鎖 Lv5。解鎖同升星都會開確認小窗。",
 	"銀幣、寶石、聯賽、任務：銀幣（帳號）嚟自對戰名次（150／100／60／40）＋每箱 +20＋每日／每週任務＋賽季獎勵＋聯賽前 10%，用嚟解鎖／升星／買稱號；寶石嚟自任務、賽季獎勵、聯賽前 10% 同全 5★ 寶箱轉化，用嚟寶石補 1 片、買寶箱（40）、銀幣包、裝飾。主選單 L 聯賽（5 大段×3 小段、每月 1 號 00:00 結算、軟重置 ×0.4、頭 3 場定級）；T 任務（每日／每週）；B 商店。",
 	"天賦（主選單左上或 K）：Lv1–30 每級 1 點（Lv1 已有 1 點）。三版：塔類、怪類、金幣收入；每版分三層——小天賦（2 個、合 5 點）、強天賦（2 個、合 5 點，每個都要對應小天賦滿級）、核心天賦（3 選 1、10 點，要同一版小 5＋強 5 全滿）；揀咗核心後可點「核心精研」（10 點，強化該核心）。核心連前置共 20 點，所以 30 點只夠一個核心；剩 10 點可點另一版小＋強（該版一半）或者自己精研。重置免費；只影響你本人類玩家，AI 唔受影響；金幣版只加局內資金，唔加帳號銀幣。",
@@ -226,6 +246,36 @@ var online_result_ended: bool = false
 var online_result_out: bool = false
 var online_was_closed: bool = false
 
+# 局內性能內檢（F4 overlay＋可選 CSV；見 docs/perf-log.md）
+var _perf = null
+var _perf_wanted: bool = false
+var _perf_dir_override: String = ""
+var _perf_hud: bool = false
+var _perf_frame: int = 0
+var _perf_prev_usec: int = 0
+var _perf_proc_usec: int = 0
+var _perf_draw_usec: int = 0
+var _perf_sim_usec: int = 0
+var _perf_poll_usec: int = 0
+var _perf_apply_usec: int = 0
+var _perf_ev_usec: int = 0
+var _perf_snap_n: int = 0
+var _perf_snap_bytes: int = 0
+var _perf_ev_n: int = 0
+var _perf_summon_req: int = 0
+var _perf_summons_total: int = 0
+var _perf_mem_mb: float = 0.0
+var _perf_ema_dt: float = 0.0
+var _perf_ema_proc: float = 0.0
+var _perf_ema_draw: float = 0.0
+var _perf_ema_poll: float = 0.0
+var _perf_ema_apply: float = 0.0
+var _perf_ema_sim: float = 0.0
+var _perf_ring: Array = []
+var _perf_ring_i: int = 0
+var _perf_hud_snap_n: int = 0
+var _perf_log_name: String = ""
+
 
 func _ready() -> void:
 	if _should_boot_dedicated_server():
@@ -257,6 +307,7 @@ func _ready() -> void:
 	_init_motes()
 	set_process(true)
 	set_process_unhandled_key_input(true)
+	_perf_parse_args(OS.get_cmdline_args() + OS.get_cmdline_user_args())
 	# CLI 直連：--connect=host:port（放喺 -- 後面嘅 user args 都得）
 	var connect_spec: String = _parse_connect_arg(OS.get_cmdline_args() + OS.get_cmdline_user_args())
 	if connect_spec != "":
@@ -302,6 +353,158 @@ func _parse_connect_arg(args: Array) -> String:
 		if s == "--connect" and i + 1 < args.size():
 			return str(args[i + 1])
 	return ""
+
+
+# ---------------------------------------------------------------------------
+# 局內性能內檢（見 docs/perf-log.md）
+# ---------------------------------------------------------------------------
+func _is_test_run() -> bool:
+	for a in OS.get_cmdline_args():
+		var s: String = str(a)
+		if s == "-s" or s == "--script" or s.begins_with("res://tests/") or s.contains("res://tests/"):
+			return true
+	return false
+
+
+func _perf_parse_args(args: Array) -> void:
+	# 預設：debug build（由 source／editor 跑）開，測試（-s res://tests/...）唔開。
+	_perf_wanted = OS.is_debug_build() and not _is_test_run()
+	var i: int = 0
+	while i < args.size():
+		var s: String = str(args[i])
+		if s == "--no-perf-log":
+			_perf_wanted = false
+		elif s == "--perf-log":
+			_perf_wanted = true
+		elif s.begins_with("--perf-log="):
+			var v: String = s.substr("--perf-log=".length()).strip_edges().to_lower()
+			_perf_wanted = not (v in ["off", "0", "false", "no"])
+		elif s == "--perf-hud":
+			_perf_hud = true
+		elif s.begins_with("--perf-log-dir="):
+			_perf_dir_override = s.substr("--perf-log-dir=".length())
+		elif s == "--perf-log-dir" and i + 1 < args.size():
+			_perf_dir_override = str(args[i + 1])
+			i += 1
+		i += 1
+
+
+func _perf_mode() -> String:
+	return "online" if (online or online_result_mode) else "offline"
+
+
+func _perf_sync(battle_active: bool) -> void:
+	if battle_active and _perf == null and _perf_wanted:
+		_perf_open()
+	elif not battle_active and _perf != null:
+		_perf_close({})
+
+
+func _perf_open() -> void:
+	if _perf != null:
+		return
+	var mode: String = _perf_mode()
+	var pl = PerfLogScript.new()
+	var path: String = PerfLogScript.make_path("client_" + mode, _perf_dir_override)
+	var meta: Dictionary = {
+		"role": "client",
+		"mode": mode,
+		"app": "Lane Tower Wars",
+		"version": VERSION,
+		"godot": str(Engine.get_version_info().get("string", "")),
+		"pid": OS.get_process_id(),
+		"seat": my_lane,
+		"online_host": online_host if mode == "online" else "",
+		"online_port": online_port if mode == "online" else 0,
+		"budget_ms": PERF_FRAME_BUDGET_MS,
+		"started_at": Time.get_datetime_string_from_system(false, true),
+	}
+	if not pl.open(path, PERF_COLUMNS, meta, PERF_SUMMARY):
+		return
+	_perf = pl
+	_perf_log_name = path.get_file()
+	_perf_frame = 0
+	_perf_ema_dt = 0.0
+	_perf_ema_proc = 0.0
+	_perf_ema_draw = 0.0
+	_perf_ema_poll = 0.0
+	_perf_ema_apply = 0.0
+	_perf_ema_sim = 0.0
+	_perf_ring = []
+	_perf_ring_i = 0
+	print("[perf] client log: %s" % path)
+
+
+func _perf_close(extra: Dictionary = {}) -> void:
+	if _perf == null:
+		return
+	_perf.close(extra)
+	_perf = null
+	_perf_log_name = ""
+
+
+func _perf_emit_row(proc_usec: int, wall_dt_ms: float) -> void:
+	if sim == null:
+		return
+	var p = _human()
+	var gold: int = int(p.gold) if p != null else -1
+	var monsters: int = 0
+	var lane_monsters: int = 0
+	for m in sim.state.monsters:
+		if m == null or not m.alive:
+			continue
+		monsters += 1
+		if int(m.lane) == active_lane:
+			lane_monsters += 1
+	var mode: String = _perf_mode()
+	_perf_frame += 1
+	var nc = net_client
+	var snap_age: int = int(nc.snapshot_age_ms()) if nc != null else -1
+	var rtt: int = int(nc.rtt_ms) if nc != null else -1
+	var snaps_recv: int = int(nc.snapshots_received) if nc != null else 0
+	var events_recv: int = int(nc.events_received) if nc != null else 0
+	var resync: int = int(nc.resync_count) if nc != null else 0
+	if _perf != null:
+		_perf.row([
+			_perf_frame, wall_dt_ms, float(proc_usec) / 1000.0, float(_perf_draw_usec) / 1000.0,
+			float(_perf_sim_usec) / 1000.0, float(_perf_poll_usec) / 1000.0,
+			float(_perf_apply_usec) / 1000.0, float(_perf_ev_usec) / 1000.0,
+			_perf_snap_n, _perf_snap_bytes, _perf_ev_n, Engine.get_frames_per_second(),
+			monsters, lane_monsters, sim.state.towers.size(), gold,
+			float(sim.state.t), int(sim.state.tick), snap_age, rtt, snaps_recv, events_recv, resync,
+			_perf_summon_req, _perf_summons_total, _perf_mem_mb,
+			active_lane, overlay, mode,
+		])
+
+
+func _perf_after_frame(proc_usec: int, wall_dt_ms: float) -> void:
+	var a: float = 0.08
+	if wall_dt_ms > 0.0:
+		_perf_ema_dt = lerpf(_perf_ema_dt, wall_dt_ms, a) if _perf_ema_dt > 0.0 else wall_dt_ms
+		if _perf_ring.size() < PERF_HUD_RING:
+			_perf_ring.append(wall_dt_ms)
+		else:
+			_perf_ring[_perf_ring_i] = wall_dt_ms
+		_perf_ring_i = (_perf_ring_i + 1) % PERF_HUD_RING
+	_perf_ema_proc = lerpf(_perf_ema_proc, float(proc_usec) / 1000.0, a)
+	_perf_ema_draw = lerpf(_perf_ema_draw, float(_perf_draw_usec) / 1000.0, a)
+	_perf_ema_poll = lerpf(_perf_ema_poll, float(_perf_poll_usec) / 1000.0, a)
+	_perf_ema_apply = lerpf(_perf_ema_apply, float(_perf_apply_usec) / 1000.0, a)
+	_perf_ema_sim = lerpf(_perf_ema_sim, float(_perf_sim_usec) / 1000.0, a)
+	_perf_mem_mb = float(Performance.get_monitor(Performance.MEMORY_STATIC)) / 1048576.0
+	_perf_hud_snap_n = _perf_snap_n
+	_perf_reset_frame()
+
+
+func _perf_reset_frame() -> void:
+	_perf_sim_usec = 0
+	_perf_poll_usec = 0
+	_perf_apply_usec = 0
+	_perf_ev_usec = 0
+	_perf_snap_n = 0
+	_perf_snap_bytes = 0
+	_perf_ev_n = 0
+	_perf_summon_req = 0
 
 
 func _split_host_port(spec: String, default_port: int) -> Array:
@@ -1402,8 +1605,13 @@ func _open_collection() -> void:
 	forfeit_return_overlay = ""
 
 
+func _exit_tree() -> void:
+	_perf_close({})
+
+
 func _back_to_menu() -> void:
 	_online_close_session()
+	_perf_close({})
 	my_lane = HUMAN_INDEX
 	screen = SCREEN_MENU
 	overlay = ""
@@ -2520,6 +2728,7 @@ func _reset_result_fields() -> void:
 
 func _start_match() -> void:
 	_online_close_session()
+	_perf_close({})
 	my_lane = HUMAN_INDEX
 	sim = Simulation.new()
 	var seed_val: int = fixed_seed if fixed_seed >= 0 else (int(Time.get_ticks_usec() / 1000) % 1000000 + 1)
@@ -2669,6 +2878,7 @@ func _online_error_text(code: String, message: String, p_host: String, p_port: i
 func _online_enter_battle() -> void:
 	if net_client == null or online_in_battle:
 		return
+	_perf_close({})
 	online_in_battle = true
 	my_lane = clampi(net_client.seat, 0, 3)
 	active_lane = my_lane
@@ -2816,7 +3026,11 @@ func _online_human_action(action: Dictionary) -> bool:
 func _poll_online() -> void:
 	if net_client == null:
 		return
+	var perf_bytes_before: int = int(net_client.snapshot_bytes_received)
+	var perf_poll_t0: int = Time.get_ticks_usec()
 	net_client.poll()
+	_perf_poll_usec += Time.get_ticks_usec() - perf_poll_t0
+	_perf_snap_bytes += int(net_client.snapshot_bytes_received) - perf_bytes_before
 	if net_client.state == NetClientScript.STATE_LOBBY and not online_ready_sent:
 		if net_client.send_ready():
 			online_ready_sent = true
@@ -2828,15 +3042,21 @@ func _poll_online() -> void:
 	for ss in net_client.drain_seat_states():
 		if ss is Dictionary:
 			_online_apply_seat_state(ss)
+	var perf_apply_t0: int = Time.get_ticks_usec()
 	for snap in net_client.drain_snapshots():
 		if snap is Dictionary and not online_result_ended:
+			_perf_snap_n += 1
 			_online_apply_snapshot(snap)
+	_perf_apply_usec += Time.get_ticks_usec() - perf_apply_t0
+	var perf_ev_t0: int = Time.get_ticks_usec()
 	for batch in net_client.drain_events():
 		if not (batch is Dictionary) or online_result_ended:
 			continue
 		var evs = batch.get("events", [])
 		if evs is Array and not evs.is_empty() and online_in_battle and sim != null:
+			_perf_ev_n += evs.size()
 			_process_events(evs)
+	_perf_ev_usec += Time.get_ticks_usec() - perf_ev_t0
 	for r in net_client.drain_action_results():
 		if r is Dictionary and not bool(r.get("ok", false)):
 			_toast(GameData.action_message(str(r.get("reason", ""))), GameData.COL_BAD)
@@ -3250,7 +3470,9 @@ func _summon(monster_type: String) -> void:
 		return
 	if _overtime_locked():
 		return
-	_human_action({"kind": "summon", "monster_type": monster_type})
+	if _human_action({"kind": "summon", "monster_type": monster_type}):
+		_perf_summon_req = 1
+		_perf_summons_total += 1
 
 
 func _upgrade_monster(monster_type: String) -> void:
@@ -3792,6 +4014,12 @@ func _ev_match_end(ev: Dictionary) -> void:
 # _process
 # ---------------------------------------------------------------------------
 func _process(delta: float) -> void:
+	var perf_now: int = Time.get_ticks_usec()
+	var perf_dt_ms: float = 0.0
+	if _perf_prev_usec > 0:
+		perf_dt_ms = float(perf_now - _perf_prev_usec) / 1000.0
+	_perf_prev_usec = perf_now
+	var perf_t0: int = perf_now
 	_poll_online()
 	anim_time += delta
 	for m in motes:
@@ -3811,6 +4039,7 @@ func _process(delta: float) -> void:
 	if screen == SCREEN_BATTLE and sim != null:
 		var paused: bool = overlay == "pause" or overlay == "help" or overlay == "result" or overlay == "forfeit_confirm"
 		if not paused and not online_result_mode and str(sim.state.status) == "running":
+			var perf_sim_t0: int = Time.get_ticks_usec()
 			sim_accum += delta
 			var steps: int = 0
 			while sim_accum >= GameData.FIXED_DT and steps < 30:
@@ -3829,6 +4058,7 @@ func _process(delta: float) -> void:
 				var evs: Array = sim.drain_events()
 				if not evs.is_empty():
 					_process_events(evs)
+			_perf_sim_usec += Time.get_ticks_usec() - perf_sim_t0
 		if not paused and not online_result_mode:
 			_check_match_end()
 		if not summon_unlock_notified and str(sim.state.status) == "running" and float(sim.state.t) >= float(GameData.SUMMON_LOCK) - 1e-6:
@@ -3843,6 +4073,13 @@ func _process(delta: float) -> void:
 			_toast("正規時間到！進入加時至 %s：所有操作停止" % ot_end, GameData.COL_WARN)
 			_add_log("正規時間到！進入加時（%s 完場），派怪／起塔／升級／拆除全部停止" % ot_end, GameData.COL_WARN)
 			sfx.play("error")
+	# 局內性能內檢：對戰中先寫 CSV（每 frame 一行）；離開對戰自動收檔。
+	var perf_proc: int = Time.get_ticks_usec() - perf_t0
+	var perf_battle: bool = screen == SCREEN_BATTLE and sim != null
+	_perf_sync(perf_battle)
+	if perf_battle:
+		_perf_emit_row(perf_proc, perf_dt_ms)
+	_perf_after_frame(perf_proc, perf_dt_ms)
 	# 局外 idle 唔持續重畫：只喺對戰、toast／動畫未完，或者畫面狀態剛變時先 queue_redraw
 	var cur_key: String = _idle_scene_key()
 	var busy: bool = screen == SCREEN_BATTLE or toast_timer > 0.0 or shop_message_timer > 0.0 or _meta_anim_t < 1.0 or cur_key != _idle_key
@@ -3919,6 +4156,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _handle_key(key: int, _echo: bool = false) -> void:
 	if key == KEY_M:
 		_toggle_mute()
+		return
+	if key == KEY_F4:
+		_perf_hud = not _perf_hud
+		sfx.play("click")
+		queue_redraw()
 		return
 	if star_confirm_card_id != "" or unlock_confirm_card_id != "":
 		if key == KEY_ENTER or key == KEY_KP_ENTER or key == KEY_SPACE:
@@ -5221,6 +5463,7 @@ func _deck_preset_confirm_ok_rect() -> Rect2:
 # _draw
 # ---------------------------------------------------------------------------
 func _draw() -> void:
+	var perf_draw_t0: int = Time.get_ticks_usec()
 	draw_rect(Rect2(0, 0, float(GameData.CANVAS_W), float(GameData.CANVAS_H)), GameData.COL_BG)
 	_draw_motes()
 	match screen:
@@ -5271,6 +5514,57 @@ func _draw() -> void:
 	elif unlock_confirm_card_id != "":
 		_draw_unlock_confirm()
 	_draw_toast()
+	if _perf_hud:
+		_draw_perf_hud()
+	_perf_draw_usec = Time.get_ticks_usec() - perf_draw_t0
+
+
+func _draw_perf_hud() -> void:
+	var r: Rect2 = Rect2(12.0, 52.0, 404.0, 96.0)
+	_b01_panel(r, 8.0, Color(0.06, 0.07, 0.10, 0.86), B01_MUTED, 1.4, false)
+	var x: float = r.position.x + 12.0
+	var col_t := Color("#e8edf7")
+	var col_m := Color("#8a97b3")
+	var col_warn := Color("#f6a04d")
+	var col_bad := Color("#ff6b6b")
+	var slow: int = 0
+	var max_dt: float = 0.0
+	for v in _perf_ring:
+		var d: float = float(v)
+		if d > PERF_FRAME_BUDGET_MS:
+			slow += 1
+		if d > max_dt:
+			max_dt = d
+	var ring_n: int = _perf_ring.size()
+	var snap_age: int = -1
+	var rtt: int = -1
+	var q_n: int = 0
+	if net_client != null:
+		snap_age = int(net_client.snapshot_age_ms())
+		rtt = int(net_client.rtt_ms)
+		q_n = _perf_hud_snap_n
+	var monsters: int = 0
+	var lane_monsters: int = 0
+	if sim != null:
+		for m in sim.state.monsters:
+			if m != null and m.alive:
+				monsters += 1
+				if int(m.lane) == active_lane:
+					lane_monsters += 1
+	var y: float = r.position.y + 20.0
+	var dt_col: Color = col_bad if _perf_ema_dt > PERF_FRAME_BUDGET_MS * 1.5 else (col_warn if _perf_ema_dt > PERF_FRAME_BUDGET_MS else col_t)
+	_text("內檢 F4  FPS %d  dt %.1f / %.1fms  slow %d/%d (max %.1f)" % [
+		Engine.get_frames_per_second(), _perf_ema_dt, PERF_FRAME_BUDGET_MS, slow, ring_n, max_dt], x, y, 13, dt_col)
+	y += 19.0
+	_text("proc %.2f  draw %.2f  poll %.2f  apply %.2f  sim %.2f ms" % [
+		_perf_ema_proc, _perf_ema_draw, _perf_ema_poll, _perf_ema_apply, _perf_ema_sim], x, y, 13, col_t)
+	y += 19.0
+	var age_col: Color = col_warn if snap_age > 250 else col_m
+	_text("怪 %d（本線 %d）  snap age %dms  rtt %dms  q %d" % [
+		monsters, lane_monsters, snap_age, rtt, q_n], x, y, 13, age_col)
+	y += 19.0
+	var log_txt: String = ("CSV: " + _perf_log_name) if _perf != null else "CSV: 關（--perf-log=on 開）"
+	_text(_fit_text(log_txt, r.size.x - 24.0, 12), x, y, 12, col_m)
 
 
 func _draw_motes() -> void:
