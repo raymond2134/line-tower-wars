@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 一鍵本地打包：測試 → 截圖（可 skip）→ 匯出 Linux/Windows → zip → SHA-256 校驗檔。
+# 一鍵本地打包：測試 → 截圖（可 skip）→ 匯出 Linux/Windows/Dedicated Server → zip → SHA-256 校驗檔。
 # 只會寫 build/ 同 screenshots/；唔會 commit、push、tag、改版本號或者發佈。
 # 要發佈請自己檢查結果後再決定（見 README「版本習慣」）。
 #
@@ -9,7 +9,7 @@
 # 選項：
 #   --version=X.Y.Z     版本標籤（預設由 README 嘅「版本：`vX.Y.Z`」讀取）
 #   --output-dir=DIR    輸出目錄（預設 build/release）
-#   --skip-tests        跳過四個 headless 測試
+#   --skip-tests        跳過八個 headless 測試
 #   --skip-screenshots  跳過重新截圖（冇 DISPLAY / xvfb-run 時用）
 #   --skip-export       重用 build/linux、build/windows 現有 binary
 #   --help              顯示用法
@@ -28,13 +28,13 @@ usage() {
 	cat <<'EOF'
 用法：GODOT=/path/to/godot tools/release.sh [options]
 
-一鍵本地打包：測試 → 截圖 → 匯出 Linux/Windows → zip → SHA-256。
+一鍵本地打包：測試 → 截圖 → 匯出 Linux/Windows/Dedicated Server → zip → SHA-256。
 只會寫 build/ 同 screenshots/；唔會 commit / push / tag / 改版本 / 發佈。
 
 選項：
   --version=X.Y.Z     版本標籤（預設由 README「版本：`vX.Y.Z`」讀取）
   --output-dir=DIR    輸出目錄（預設 build/release）
-  --skip-tests        跳過四個 headless 測試
+  --skip-tests        跳過八個 headless 測試
   --skip-screenshots  跳過重新截圖（冇 DISPLAY / xvfb-run 時用）
   --skip-export       重用 build/linux、build/windows 現有 binary
   --help              顯示用法
@@ -97,8 +97,10 @@ esac
 
 LINUX_BIN="$ROOT/build/linux/LaneTowerWars.x86_64"
 WIN_BIN="$ROOT/build/windows/LaneTowerWars.exe"
+SERVER_BIN="$ROOT/build/server/LaneTowerWarsServer.x86_64"
 LINUX_ZIP="$OUT_DIR/LaneTowerWars-v${VERSION}-linux.zip"
 WIN_ZIP="$OUT_DIR/LaneTowerWars-v${VERSION}-windows.zip"
+SERVER_ZIP="$OUT_DIR/LaneTowerWars-v${VERSION}-server-linux.zip"
 SUMS="$OUT_DIR/LaneTowerWars-v${VERSION}-SHA256SUMS.txt"
 
 echo "== release.sh =="
@@ -116,7 +118,7 @@ mkdir -p "$OUT_DIR/logs"
 if [ "$SKIP_TESTS" -eq 0 ]; then
 	echo ""
 	echo "== 1/5 tests =="
-	for t in test_sim test_ai test_ui test_meta; do
+	for t in test_sim test_ai test_ui test_meta test_net_protocol test_net_snapshot test_net_match test_ui_online; do
 		echo "-- $t"
 		set +e
 		"$GODOT_BIN" --headless --path "$ROOT" -s "res://tests/$t.gd" \
@@ -159,14 +161,15 @@ fi
 if [ "$SKIP_EXPORT" -eq 0 ]; then
 	echo ""
 	echo "== 3/5 export =="
-	mkdir -p "$ROOT/build/linux" "$ROOT/build/windows"
+	mkdir -p "$ROOT/build/linux" "$ROOT/build/windows" "$ROOT/build/server"
 	"$GODOT_BIN" --headless --path "$ROOT" --export-release "Windows Desktop" "$WIN_BIN"
 	"$GODOT_BIN" --headless --path "$ROOT" --export-release "Linux" "$LINUX_BIN"
+	"$GODOT_BIN" --headless --path "$ROOT" --export-release "Linux Dedicated Server" "$SERVER_BIN"
 else
 	echo ""
 	echo "== 3/5 export (skipped — reuse existing binaries) =="
 fi
-for f in "$LINUX_BIN" "$WIN_BIN"; do
+for f in "$LINUX_BIN" "$WIN_BIN" "$SERVER_BIN"; do
 	if [ ! -f "$f" ]; then
 		echo "release.sh: 缺少匯出檔：$f（移除 --skip-export 再行，或先匯出）" >&2
 		exit 1
@@ -199,8 +202,10 @@ echo ""
 echo "== 4/5 zip =="
 make_zip "$LINUX_BIN" "$LINUX_ZIP"
 make_zip "$WIN_BIN" "$WIN_ZIP"
+make_zip "$SERVER_BIN" "$SERVER_ZIP"
 echo "  $(basename "$LINUX_ZIP")"
 echo "  $(basename "$WIN_ZIP")"
+echo "  $(basename "$SERVER_ZIP")"
 
 # ---------------------------------------------------------------------------
 # 5) SHA-256
@@ -208,9 +213,9 @@ echo "  $(basename "$WIN_ZIP")"
 echo ""
 echo "== 5/5 sha256 =="
 if command -v sha256sum >/dev/null 2>&1; then
-	( cd "$OUT_DIR" && sha256sum "$(basename "$LINUX_ZIP")" "$(basename "$WIN_ZIP")" > "$(basename "$SUMS")" )
+	( cd "$OUT_DIR" && sha256sum "$(basename "$LINUX_ZIP")" "$(basename "$WIN_ZIP")" "$(basename "$SERVER_ZIP")" > "$(basename "$SUMS")" )
 elif command -v shasum >/dev/null 2>&1; then
-	( cd "$OUT_DIR" && shasum -a 256 "$(basename "$LINUX_ZIP")" "$(basename "$WIN_ZIP")" > "$(basename "$SUMS")" )
+	( cd "$OUT_DIR" && shasum -a 256 "$(basename "$LINUX_ZIP")" "$(basename "$WIN_ZIP")" "$(basename "$SERVER_ZIP")" > "$(basename "$SUMS")" )
 else
 	echo "release.sh: 需要 sha256sum 或 shasum" >&2
 	exit 1
@@ -219,6 +224,6 @@ cat "$SUMS"
 
 echo ""
 echo "== done =="
-ls -lh "$LINUX_ZIP" "$WIN_ZIP" "$SUMS"
+ls -lh "$LINUX_ZIP" "$WIN_ZIP" "$SERVER_ZIP" "$SUMS"
 echo "未做亦唔會自動做：git commit / push / tag / 版本 bump / 上載發佈。"
 echo "發佈時記得：push port-line-td、fast-forward main（git push origin port-line-td:main）、gh release create；GitHub 預設分支 main 決定 README 顯示版本。"

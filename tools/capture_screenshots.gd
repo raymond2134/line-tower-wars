@@ -7,6 +7,7 @@ extends SceneTree
 ## 或者直接行 tools/capture_screenshots.sh（可配 xvfb-run -s "-screen 0 1600x900x24"）。
 
 const SETTINGS := "user://shot_profile.json"
+var _main = null
 
 
 func _initialize() -> void:
@@ -24,6 +25,12 @@ func _shot_dir() -> String:
 func _frames(n: int) -> void:
 	for i in range(n):
 		await process_frame
+	# overlay fade 120ms：開 overlay 後要等動畫完（≥10 frame）先截圖，否則會影到半透明。
+	if n >= 2 and _main != null:
+		var guard: int = 0
+		while guard < 40 and _main._overlay_fade() < 1.0:
+			await process_frame
+			guard += 1
 
 
 func _capture(path: String) -> void:
@@ -32,6 +39,10 @@ func _capture(path: String) -> void:
 	var img: Image = get_root().get_texture().get_image()
 	var err: int = img.save_png(path)
 	print("saved %s %dx%d err=%d" % [path, img.get_width(), img.get_height(), err])
+	# 每次影完清走 hover，免得殘留到下一張相（要 hover 嘅相會喺 _capture 前自己 _motion）
+	if _main != null:
+		_main.hover_pos = Vector2(-1, -1)
+		_main.queue_redraw()
 
 
 func _click(main, pos: Vector2) -> void:
@@ -141,6 +152,7 @@ func _run() -> void:
 	var shot_dir: String = _shot_dir()
 	_remove_profile()
 	var main = load("res://scripts/main.gd").new()
+	_main = main
 	main.profile_path = SETTINGS
 	main.fixed_seed = 20261218
 	main.chest_rng = Mulberry32.new(1)
@@ -617,6 +629,115 @@ func _run() -> void:
 	await _capture(shot_dir + "39_pause_talents.png")
 	main.overlay = ""
 	await _frames(1)
+
+	# --- 新增截圖 40–46（docs/design/meta-ui/design-pack.md §5.9）---
+	main._back_to_menu()
+	await _frames(1)
+	_motion(main, Vector2(10, 10))
+
+	# 40 主選單：3 類 badge（寶箱 ×2、任務可領 1、天賦可用 3）
+	main.meta.talent = GameMeta.create_initial_talent()
+	main.meta.talent["xp"] = GameData.xp_for_level(12)
+	main.meta.talent["spent"]["tower"] = {"small": [3, 2], "strong": [2, 2], "core": "", "mastery": 0}
+	main.meta.missions = main.meta.normalize_missions(null)
+	main.meta.missions["daily"]["d_play"]["progress"] = 2
+	main.meta.inventory["chests"] = 2
+	main.meta.save_profile()
+	await _frames(2)
+	print("40 menu badges=", main._menu_badges())
+	await _capture(shot_dir + "40_menu_badges.png")
+
+	# 41 主選單開玩法說明
+	_click(main, _center(main._menu_help_rect()))
+	await _frames(3)
+	print("41 help overlay=", main.overlay)
+	await _capture(shot_dir + "41_help_from_menu.png")
+	main._close_help()
+	await _frames(1)
+
+	# 42 meta toast（領取任務後）
+	main._open_missions()
+	await _frames(2)
+	main._missions_claim_slot(0)
+	await _frames(1)
+	print("42 toast=[", main.toast_text, "] timer=", main.toast_timer)
+	main._close_missions()
+	await _frames(2)
+	await _capture(shot_dir + "42_toast_meta.png")
+	main.toast_timer = 0.0
+	await _frames(1)
+
+	# 43 收藏空篩選（可升星 0 種）
+	main._open_collection()
+	await _frames(2)
+	# 清走碎片，令「可升星」篩選一定冇結果
+	for cid in GameData.ALL_CARD_IDS:
+		main.meta.card_entry(str(cid))["shards"] = 0
+	main.meta.inventory["universal_shards"] = {"tower": {}, "monster": {}}
+	main.collection_filter = main.READY_FILTER
+	await _frames(2)
+	print("43 empty filter=", main.collection_filter, " ids=", main._collection_filtered_ids().size())
+	await _capture(shot_dir + "43_collection_empty_filter.png")
+	main.collection_filter = "all"
+	await _frames(1)
+	main._back_to_menu()
+	await _frames(1)
+
+	# 44 收藏：hover 未解鎖卡（bat 差 1 碎片）
+	_setup_showcase_profile(main)
+	main.meta.save_profile()
+	main._open_collection()
+	await _frames(2)
+	main.collection_filter = "all"
+	var ids44: Array = main._collection_filtered_ids()
+	_motion(main, _center(main._collection_card_rect(ids44.find("bat"))))
+	await _frames(2)
+	print("44 locked hover bat card_state=", main._card_state("bat"))
+	await _capture(shot_dir + "44_collection_locked_hover.png")
+	main._back_to_menu()
+	await _frames(1)
+	_motion(main, Vector2(10, 10))
+
+	# 45 寶石不足時 gem confirm（gold OK disabled）
+	main.meta.gems = 0
+	main._open_shop()
+	await _frames(2)
+	main.shop_index = 0
+	# 直接開 confirm（正常點擊寶石不足會用 toast 擋住，唔會開 confirm）
+	main._open_gem_confirm("chest", "chest")
+	await _frames(3)
+	print("45 confirm overlay=", main.overlay, " kind=", main.gem_confirm_kind, " affordable=", main._gem_confirm_affordable())
+	await _capture(shot_dir + "45_confirm_disabled.png")
+	main._cancel_gem_confirm()
+	await _frames(1)
+	main._close_shop()
+	await _frames(1)
+
+	# 46 收藏頁 theme_night 淺色 wash
+	if not main.meta.owns_cosmetic("theme_night"):
+		main.meta.cosmetics["owned"].append("theme_night")
+	main.meta.equip_cosmetic("theme_night")
+	main._open_collection()
+	await _frames(2)
+	print("46 theme=", main.meta.equipped_cosmetic("theme"))
+	await _capture(shot_dir + "46_collection_theme_night.png")
+	main.meta.unequip_cosmetic("theme")
+
+	# 47 商店：已裝備（金環）＋寶箱已售罄（全部卡 5★）
+	if not main.meta.owns_cosmetic("frame_gold"):
+		main.meta.cosmetics["owned"].append("frame_gold")
+	main.meta.equip_cosmetic("frame_gold")
+	for cid47 in GameData.ALL_CARD_IDS:
+		var e47: Dictionary = main.meta.card_entry(str(cid47))
+		e47["unlocked"] = true
+		e47["stars"] = GameData.MAX_STARS
+	main.meta.gems = 180
+	main._open_shop()
+	main.shop_index = 0
+	await _frames(3)
+	print("47 shop equipped=", main.meta.equipped_cosmetic("frame"), " cards_max=", main.meta.all_cards_max())
+	await _capture(shot_dir + "47_shop_equipped_soldout.png")
+	main._close_shop()
 
 	main.queue_free()
 	await process_frame

@@ -22,6 +22,7 @@ func _initialize() -> void:
 	_test_invisible_visibility()
 	_test_combat_basics()
 	_test_targeting_aoe_specials()
+	_test_balance_rework()
 	_test_shot_fx_events()
 	_test_monster_abilities()
 	_test_elimination()
@@ -1157,7 +1158,7 @@ func _test_targeting_aoe_specials() -> void:
 	s3.drain_events()
 	_check(_approx(t_b.hp, 31.0) and _approx(t_c.hp, 31.0), "twin hits 2 front targets for 9 (%.1f, %.1f)" % [t_b.hp, t_c.hp])
 	_check(_approx(t_a.hp, 40.0), "twin leaves rear target alone (hp=%.1f)" % t_a.hp)
-	# 砲塔濺射揀最密嗰堆
+	# 砲塔濺射優先打最前（first）
 	var s4 := _new_sim(63)
 	_build(s4, 0, "cannon", 5, 5)
 	var c1 = s4.spawn_monster_at("azure", 0, "grunt", 7.2, 5.5)
@@ -1169,6 +1170,18 @@ func _test_targeting_aoe_specials() -> void:
 	s4.drain_events()
 	_check(_approx(c1.hp, 10.0) and _approx(c2.hp, 10.0) and _approx(c3.hp, 10.0), "cannon splash hits cluster (%.1f, %.1f, %.1f)" % [c1.hp, c2.hp, c3.hp])
 	_check(_approx(c4.hp, 40.0), "cannon splash doesn't hit far (hp=%.1f)" % c4.hp)
+	# 砲塔唔再揀最密嗰堆：最前單隻 vs 後面 3 隻密堆 → 打最前
+	var s4b := _new_sim(631)
+	_build(s4b, 0, "cannon", 5, 5)
+	var lone = s4b.spawn_monster_at("azure", 0, "grunt", 7.8, 5.5, {"hp_mult": 0.25})
+	var d1 = s4b.spawn_monster_at("azure", 0, "grunt", 6.0, 5.3)
+	var d2 = s4b.spawn_monster_at("azure", 0, "grunt", 6.0, 5.5)
+	var d3 = s4b.spawn_monster_at("azure", 0, "grunt", 6.0, 5.7)
+	s4b.drain_events()
+	s4b.step()
+	s4b.drain_events()
+	_check(not lone.alive, "cannon first targets front lone monster")
+	_check(_approx(d1.hp, 40.0) and _approx(d2.hp, 40.0) and _approx(d3.hp, 40.0), "cannon first ignores dense rear cluster (%.1f, %.1f, %.1f)" % [d1.hp, d2.hp, d3.hp])
 	# 火焰塔範圍脈衝
 	var s5 := _new_sim(64)
 	_build(s5, 0, "flame", 5, 5)
@@ -1198,12 +1211,12 @@ func _test_targeting_aoe_specials() -> void:
 	s7.drain_events()
 	_check(_approx(runner.x, 4.0 + 2.6 / 30.0, 1e-5), "runner moves full speed before slow (x=%.5f)" % runner.x)
 	_check(_approx(runner.hp, 39.0), "frost deals 6")
-	_check(_approx(runner.slow_pct, 0.4) and runner.slow_until > s7.state.t, "slow applied 40%")
+	_check(_approx(runner.slow_pct, 0.3) and runner.slow_until > s7.state.t, "slow applied 30%")
 	s7.step()
 	s7.drain_events()
-	_check(_approx(runner.x, 4.0 + 2.6 / 30.0 + 2.6 * 0.6 / 30.0, 1e-5), "runner slowed to 60%% speed (x=%.5f)" % runner.x)
+	_check(_approx(runner.x, 4.0 + 2.6 / 30.0 + 2.6 * 0.7 / 30.0, 1e-5), "runner slowed to 70%% speed (x=%.5f)" % runner.x)
 	_check(_approx(runner.hp, 39.0), "frost cooldown prevents double hit")
-	# 電塔連鎖 2 跳，每跳 ×0.6
+	# 電塔連鎖 2 跳，不減傷
 	var s8 := _new_sim(67)
 	_build(s8, 0, "tesla", 5, 5)
 	var e1 = s8.spawn_monster_at("azure", 0, "grunt", 6.6, 5.5)
@@ -1213,8 +1226,8 @@ func _test_targeting_aoe_specials() -> void:
 	s8.drain_events()
 	var ev8: Array = _step_once(s8)
 	_check(_approx(e4.hp, 24.0, 1e-3), "tesla primary 16 (hp=%.4f)" % e4.hp)
-	_check(_approx(e3.hp, 30.4, 1e-3), "tesla chain hop 1 = 9.6 (hp=%.4f)" % e3.hp)
-	_check(_approx(e2.hp, 34.24, 1e-3), "tesla chain hop 2 = 5.76 (hp=%.4f)" % e2.hp)
+	_check(_approx(e3.hp, 24.0, 1e-3), "tesla chain hop 1 = 16 (hp=%.4f)" % e3.hp)
+	_check(_approx(e2.hp, 24.0, 1e-3), "tesla chain hop 2 = 16 (hp=%.4f)" % e2.hp)
 	_check(_approx(e1.hp, 40.0, 1e-3), "tesla chain stops after 2 hops (hp=%.4f)" % e1.hp)
 	_check(_events_named(ev8, "shot").size() == 3, "tesla 3 shots")
 	_check(_approx(_tower(s8, 0, 5, 5).cooldown, 1.1, 1e-6), "tesla cooldown 1.1")
@@ -1254,7 +1267,7 @@ func _test_targeting_aoe_specials() -> void:
 	var shade2 = s11.spawn_monster_at("azure", 0, "shade", 7.5, 5.5)
 	s11.drain_events()
 	ev10 = _step_once(s11)
-	_check(shade2.revealed, "watcher reveals shade in 3 tiles")
+	_check(shade2.revealed, "watcher reveals shade within its range")
 	_check(_approx(shade2.hp, 70.0 - 6.0 - 11.0), "watcher + arrow hit revealed shade (hp=%.1f)" % shade2.hp)
 	_check(_events_named(ev10, "shot").size() == 2, "two shots at revealed shade")
 	var s12 := _new_sim(72)
@@ -1320,10 +1333,10 @@ func _test_targeting_aoe_specials() -> void:
 	s16.step()
 	s16.drain_events()
 	_check(_approx(bat2.hp, 49.0), "frost hits flying bat for 6 (hp=%.1f)" % bat2.hp)
-	_check(_approx(bat2.slow_pct, 0.4) and bat2.slow_until > s16.state.t, "frost slows flying bat")
+	_check(_approx(bat2.slow_pct, 0.3) and bat2.slow_until > s16.state.t, "frost slows flying bat")
 	s16.step()
 	s16.drain_events()
-	_check(_approx(bat2.x, 6.0 + 1.8 / 30.0 + 1.8 * 0.6 / 30.0, 1e-4), "slowed bat flies at 60%% speed (x=%.4f)" % bat2.x)
+	_check(_approx(bat2.x, 6.0 + 1.8 / 30.0 + 1.8 * 0.7 / 30.0, 1e-4), "slowed bat flies at 70%% speed (x=%.4f)" % bat2.x)
 	# 破甲塔唔影響飛行怪護甲
 	var s17 := _new_sim(81)
 	_build(s17, 0, "armorBreaker", 4, 5)
@@ -1898,7 +1911,7 @@ func _test_invisible_visibility() -> void:
 	_check(s2.is_visible_to(sh2, "azure"), "viewer's own watcher detects invisible in range")
 	_check(s2.is_visible_to(sh2, "crimson"), "owner still sees own shade")
 	_check(not s2.is_visible_to(sh2, "amber"), "third party without detection cannot see")
-	sh2.x = 0.1
+	sh2.x = -1.0
 	_check(not s2.is_visible_to(sh2, "azure"), "invisible outside watcher range not visible")
 	# 哨塔喺第條 lane 唔幫手反隱
 	var s3 := _new_sim(312)
@@ -1915,17 +1928,17 @@ func _test_invisible_visibility() -> void:
 	_check(sh4.revealed, "crimson watcher sets revealed flag")
 	_check(s4.is_visible_to(sh4, "crimson"), "crimson sees own shade")
 	_check(not s4.is_visible_to(sh4, "amber"), "sim revealed flag does not grant third-party visibility")
-	# 刺客 Lv3 detect_mult 0.5：哨塔半徑 3 → 1.5
+	# 刺客 Lv3 detect_mult 0.5：哨塔射程 4 → 2
 	var s5 := _new_sim(314)
 	var a1 = s5.spawn_monster_at("crimson", 1, "assassin", 1.8, 5.4)
 	_build(s5, 1, "watcher", 3, 5)
-	_check(s5.is_visible_to(a1, "azure"), "lv1 assassin detected at dist ~1.7 within radius 3")
+	_check(s5.is_visible_to(a1, "azure"), "lv1 assassin detected at dist ~1.7 within radius 4")
 	var s6 := _new_sim(315)
-	var a3 = s6.spawn_monster_at("crimson", 1, "assassin", 1.8, 5.4, {"level": 3})
+	var a3 = s6.spawn_monster_at("crimson", 1, "assassin", 1.0, 5.4, {"level": 3})
 	_build(s6, 1, "watcher", 3, 5)
-	_check(not s6.is_visible_to(a3, "azure"), "lv3 assassin halves detection radius (1.5) so dist ~1.7 hidden")
-	a3.x = 2.5
-	_check(s6.is_visible_to(a3, "azure"), "lv3 assassin visible within halved radius")
+	_check(not s6.is_visible_to(a3, "azure"), "lv3 assassin halves detection radius (2.0) so dist ~2.5 hidden")
+	a3.x = 1.6
+	_check(s6.is_visible_to(a3, "azure"), "lv3 assassin visible within halved radius (dist ~1.9)")
 
 
 # ---------------------------------------------------------------------------
@@ -2916,3 +2929,190 @@ func _test_talent_sim_monsters() -> void:
 		swb._apply_raw_damage(lane0_m, 999.0)
 		swb.drain_events()
 		_check(pwb.gold == gwb + 3, "bounty m10 base wave kill round(2x1.5)=3 (got +%d)" % (pwb.gold - gwb))
+
+
+# ---------------------------------------------------------------------------
+# 平衡表改動：cannon first、watcher 反隱＝射程、frost 基礎減速 30%／
+# Lv3 範圍 1 格攻擊／Lv5 減速 +20%、tesla Lv3/Lv5 遞增連鎖、
+# venom Lv3 累毒、Lv5 毒王（攻速 0.3＋死亡傳播）。
+# ---------------------------------------------------------------------------
+func _upgrade_to(s: Simulation, tower, target_level: int) -> void:
+	s.state.players[0].gold = 100000
+	while tower.level < target_level:
+		var r: Dictionary = s.apply_action("crimson", {"kind": "upgrade", "tower_id": tower.id})
+		if not r.get("ok", false):
+			break
+		s.drain_events()
+
+
+func _test_balance_rework() -> void:
+	# 哨塔反隱範圍＝射程：Lv1 4.0 見唔到 4.5 格，升 Lv3 射程 4.6 見到
+	var sw := _new_sim(510)
+	_build(sw, 0, "watcher", 6, 5)
+	var wshade = sw.spawn_monster_at("azure", 0, "shade", 2.0, 5.5)
+	_check(not sw.is_visible_to(wshade, "crimson"), "watcher lv1 range 4.0 hides shade at 4.5")
+	_upgrade_to(sw, _tower(sw, 0, 6, 5), 3)
+	_check(_approx(sw.tower_range(_tower(sw, 0, 6, 5)), 4.6), "watcher lv3 range 4.6")
+	_check(sw.is_visible_to(wshade, "crimson"), "watcher lv3 reveals shade at 4.5 (range = detection)")
+
+	# 冰塔基礎減速 30%；Lv3 每次攻擊變範圍 1 格（周圍同樣受傷及減速）
+	var sf := _new_sim(511)
+	_build(sf, 0, "frost", 2, 5)
+	var ft = _tower(sf, 0, 2, 5)
+	_upgrade_to(sf, ft, 3)
+	var fp = sf.spawn_monster_at("azure", 0, "grunt", 4.6, 5.5, {"hp_mult": 10.0})
+	var fs = sf.spawn_monster_at("azure", 0, "grunt", 4.0, 6.0, {"hp_mult": 10.0})
+	var ff = sf.spawn_monster_at("azure", 0, "grunt", 3.0, 5.5, {"hp_mult": 10.0})
+	sf.drain_events()
+	sf.step()
+	sf.drain_events()
+	var f3_dmg: float = 6.0 * 2.3
+	_check(_approx(fp.hp, 400.0 - f3_dmg, 1e-3), "frost lv3 primary takes 13.8 (hp=%.3f)" % fp.hp)
+	_check(_approx(fs.hp, 400.0 - f3_dmg, 1e-3), "frost lv3 aoe 1 tile hits neighbour 0.78 away (hp=%.3f)" % fs.hp)
+	_check(_approx(fp.slow_pct, 0.3) and _approx(fp.slow_until, sf.state.t + 1.6) and _approx(fp.stun_until, 0.0), "frost lv3 primary slowed 30%% no freeze")
+	_check(_approx(fs.slow_pct, 0.3) and _approx(fs.slow_until, sf.state.t + 1.6) and _approx(fs.stun_until, 0.0), "frost lv3 aoe neighbour slowed 30%%")
+	_check(_approx(ff.hp, 400.0) and _approx(ff.slow_until, 0.0), "frost lv3 aoe radius 1.0 spares enemy 1.6 away")
+	# 冰塔 Lv5：減速 +20%（合共 50%），保留範圍 1 格
+	var sf5 := _new_sim(5150, {"tower_stars": {"frost": 5}})
+	_build(sf5, 0, "frost", 2, 5)
+	var ft5 = _tower(sf5, 0, 2, 5)
+	_upgrade_to(sf5, ft5, 5)
+	var fp5 = sf5.spawn_monster_at("azure", 0, "grunt", 4.6, 5.5, {"hp_mult": 10.0})
+	var fs5 = sf5.spawn_monster_at("azure", 0, "grunt", 4.0, 6.0, {"hp_mult": 10.0})
+	var ff5 = sf5.spawn_monster_at("azure", 0, "grunt", 3.0, 5.5, {"hp_mult": 10.0})
+	sf5.drain_events()
+	sf5.step()
+	sf5.drain_events()
+	var f5_dmg: float = 6.0 * 1.6 * 3.7
+	_check(_approx(fp5.hp, 400.0 - f5_dmg, 1e-3) and _approx(fs5.hp, 400.0 - f5_dmg, 1e-3), "frost lv5 aoe hits primary + neighbour for 35.52")
+	_check(_approx(fp5.slow_pct, 0.5) and _approx(fs5.slow_pct, 0.5), "frost lv5 slow 30%%+20%%=50%% (%.3f)" % fp5.slow_pct)
+	_check(_approx(fp5.slow_until, sf5.state.t + 1.6) and _approx(fp5.stun_until, 0.0), "frost lv5 slow 1.6s no freeze")
+	_check(_approx(ff5.hp, 400.0) and _approx(ff5.slow_until, 0.0), "frost lv5 aoe radius 1.0 spares enemy 1.6 away")
+
+	# 電塔 Lv3：連鎖 4（共 5 跳），每跳 +10%
+	var st3 := _new_sim(512)
+	_build(st3, 0, "tesla", 5, 5)
+	var tt3 = _tower(st3, 0, 5, 5)
+	_upgrade_to(st3, tt3, 3)
+	var tm: Array = []
+	for tx in [8.3, 7.8, 7.3, 6.8, 6.3, 5.8]:
+		tm.append(st3.spawn_monster_at("azure", 0, "grunt", tx, 5.5, {"hp_mult": 10.0}))
+	st3.drain_events()
+	var ev_t3: Array = _step_once(st3)
+	var t3_dmg: float = 16.0 * 2.3
+	_check(_approx(tm[0].hp, 400.0 - t3_dmg, 1e-3), "tesla lv3 primary 36.8 (hp=%.4f)" % tm[0].hp)
+	_check(_approx(tm[1].hp, 400.0 - t3_dmg * 1.1, 1e-3), "tesla lv3 hop 1 +10%% (hp=%.4f)" % tm[1].hp)
+	_check(_approx(tm[2].hp, 400.0 - t3_dmg * 1.2, 1e-3), "tesla lv3 hop 2 +20%% (hp=%.4f)" % tm[2].hp)
+	_check(_approx(tm[3].hp, 400.0 - t3_dmg * 1.3, 1e-3), "tesla lv3 hop 3 +30%% (hp=%.4f)" % tm[3].hp)
+	_check(_approx(tm[4].hp, 400.0 - t3_dmg * 1.4, 1e-3), "tesla lv3 hop 4 +40%% (hp=%.4f)" % tm[4].hp)
+	_check(_approx(tm[5].hp, 400.0), "tesla lv3 chain 4 leaves 6th untouched")
+	_check(_events_named(ev_t3, "shot").size() == 5, "tesla lv3 emits 5 shots")
+	# 電塔 Lv3 單體：剩餘 4 連鎖每跳 +15%（併成一發）
+	var st3s := _new_sim(513)
+	_build(st3s, 0, "tesla", 5, 5)
+	_upgrade_to(st3s, _tower(st3s, 0, 5, 5), 3)
+	var tsolo = st3s.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5, {"hp_mult": 10.0})
+	st3s.drain_events()
+	var ev_t3s: Array = _step_once(st3s)
+	_check(_approx(tsolo.hp, 400.0 - t3_dmg * 1.6, 1e-3), "tesla lv3 single target 36.8*(1+0.15*4)=58.88 (hp=%.4f)" % tsolo.hp)
+	_check(_events_named(ev_t3s, "shot").size() == 1, "tesla lv3 single target merges into 1 shot")
+
+	# 電塔 Lv5：連鎖 6（共 7 跳），每跳 +15%，重複 A,B,C,A,B,C,A
+	var st5 := _new_sim(514, {"tower_stars": {"tesla": 5}})
+	_build(st5, 0, "tesla", 5, 5)
+	var tt5 = _tower(st5, 0, 5, 5)
+	_upgrade_to(st5, tt5, 5)
+	var a5 = st5.spawn_monster_at("azure", 0, "grunt", 7.8, 5.5, {"hp_mult": 30.0})
+	var b5 = st5.spawn_monster_at("azure", 0, "grunt", 7.3, 5.5, {"hp_mult": 30.0})
+	var c5 = st5.spawn_monster_at("azure", 0, "grunt", 6.8, 5.5, {"hp_mult": 30.0})
+	st5.drain_events()
+	var ev_t5: Array = _step_once(st5)
+	var t5_dmg: float = 16.0 * 1.6 * 3.7
+	var a5_exp: float = t5_dmg * (1.0 + 0.15 * 0.0) + t5_dmg * (1.0 + 0.15 * 3.0) + t5_dmg * (1.0 + 0.15 * 6.0)
+	var b5_exp: float = t5_dmg * (1.0 + 0.15 * 1.0) + t5_dmg * (1.0 + 0.15 * 4.0)
+	var c5_exp: float = t5_dmg * (1.0 + 0.15 * 2.0) + t5_dmg * (1.0 + 0.15 * 5.0)
+	_check(_approx(a5.hp, 1200.0 - a5_exp, 1e-2), "tesla lv5 repeat A hops 0/3/6 (hp=%.3f)" % a5.hp)
+	_check(_approx(b5.hp, 1200.0 - b5_exp, 1e-2), "tesla lv5 repeat B hops 1/4 (hp=%.3f)" % b5.hp)
+	_check(_approx(c5.hp, 1200.0 - c5_exp, 1e-2), "tesla lv5 repeat C hops 2/5 (hp=%.3f)" % c5.hp)
+	var t5_shots: Array = _events_named(ev_t5, "shot")
+	_check(t5_shots.size() == 7, "tesla lv5 emits 7 shots (%d)" % t5_shots.size())
+	if t5_shots.size() == 7:
+		var t5_ids: Array = []
+		for sh in t5_shots:
+			t5_ids.append(int(sh["target_id"]))
+		_check(t5_ids == [a5.id, b5.id, c5.id, a5.id, b5.id, c5.id, a5.id], "tesla lv5 hop order A,B,C,A,B,C,A (%s)" % str(t5_ids))
+		_check(int(t5_shots[0]["cast_size"]) == 7, "tesla lv5 cast_size 7")
+	# 電塔 Lv5 單體：6 剩餘連鎖每跳 +25%
+	var st5s := _new_sim(518, {"tower_stars": {"tesla": 5}})
+	_build(st5s, 0, "tesla", 5, 5)
+	_upgrade_to(st5s, _tower(st5s, 0, 5, 5), 5)
+	var t5solo = st5s.spawn_monster_at("azure", 0, "grunt", 7.0, 5.5, {"hp_mult": 30.0})
+	st5s.drain_events()
+	var ev_t5s: Array = _step_once(st5s)
+	_check(_approx(t5solo.hp, 1200.0 - t5_dmg * 2.5, 1e-2), "tesla lv5 single target 94.72*(1+0.25*6)=236.8 (hp=%.3f)" % t5solo.hp)
+	_check(_events_named(ev_t5s, "shot").size() == 1, "tesla lv5 single target merges into 1 shot")
+
+	# 毒塔 Lv3：累毒（可疊加、獨立計時）＋攻速 +30%
+	var sv3 := _new_sim(516)
+	_build(sv3, 0, "venom", 2, 5)
+	var vt3 = _tower(sv3, 0, 2, 5)
+	_upgrade_to(sv3, vt3, 3)
+	_check(_approx(sv3._effective_interval(vt3), 0.7), "venom lv3 interval 0.7 (got %.4f)" % sv3._effective_interval(vt3))
+	var vb3 = sv3.spawn_monster_at("azure", 0, "brute", 4.0, 5.5, {"hp_mult": 10.0})
+	sv3.drain_events()
+	sv3.step()
+	sv3.drain_events()
+	_check(vb3.poison_stacks.size() == 1, "venom lv3 first hit adds 1 stack")
+	_advance(sv3, 1.0)
+	_check(vb3.poison_stacks.size() == 2, "venom lv3 stacks twice in 1s (%d)" % vb3.poison_stacks.size())
+	_check(_approx(vb3.poison_dps, 23.0, 1e-3), "venom lv3 2 stacks sum 23 dps (got %.3f)" % vb3.poison_dps)
+	if vb3.poison_stacks.size() == 2:
+		var u0: float = float(vb3.poison_stacks[0]["until"])
+		var u1: float = float(vb3.poison_stacks[1]["until"])
+		_check(_approx(u1 - u0, 0.7, 0.05), "venom lv3 stacks tick independently (dt=%.3f)" % (u1 - u0))
+
+	# 毒塔 Lv5：毒王（基礎攻速 0.3）＋累毒＋死亡傳播（無毒霧、無破甲）
+	var sv5 := _new_sim(517, {"tower_stars": {"venom": 5}})
+	_build(sv5, 0, "venom", 2, 5)
+	var vt5 = _tower(sv5, 0, 2, 5)
+	_upgrade_to(sv5, vt5, 5)
+	_check(_approx(sv5._effective_interval(vt5), 0.21), "venom lv5 interval 0.3*0.7=0.21 (got %.4f)" % sv5._effective_interval(vt5))
+	var vb = sv5.spawn_monster_at("azure", 0, "brute", 5.5, 5.5, {"hp_mult": 10.0})
+	var va = sv5.spawn_monster_at("azure", 0, "brute", 4.5, 5.5, {"hp_mult": 10.0})
+	sv5.drain_events()
+	sv5.step()
+	sv5.drain_events()
+	_check(vb.poison_stacks.size() == 1 and _approx(vb.poison_dps, 18.5, 1e-3), "venom lv5 body poison 18.5 dps (%.3f)" % vb.poison_dps)
+	_check(vb.poison_stacks.size() == 1 and bool(vb.poison_stacks[0].get("spread", false)), "venom lv5 stack carries spread flag")
+	_check(va.poison_stacks.is_empty(), "venom lv5 has no plague mist on neighbour (%d)" % va.poison_stacks.size())
+	_check(_approx(vb.poison_armor_shred, 0.0) and _approx(sv5._effective_armor(vb), 4.0), "venom lv5 no armor shred (armor %.2f)" % sv5._effective_armor(vb))
+	_advance(sv5, 0.5)
+	_check(vb.poison_stacks.size() == 3 and _approx(vb.poison_dps, 55.5, 1e-3), "venom lv5 body stacks 3 → 55.5 dps (%d, %.3f)" % [vb.poison_stacks.size(), vb.poison_dps])
+	_check(va.poison_stacks.is_empty(), "venom lv5 neighbour stays unpoisoned while brute lives")
+	if vb.poison_stacks.size() == 3:
+		var su0: float = float(vb.poison_stacks[0]["until"])
+		var su2: float = float(vb.poison_stacks[2]["until"])
+		_check(_approx(su2 - su0, 0.42, 0.06), "venom lv5 stacks independent timers (dt=%.3f)" % (su2 - su0))
+	var spread_until: Array = []
+	for st in vb.poison_stacks:
+		if _approx(float(st.get("dps", 0.0)), 18.5, 1e-3):
+			spread_until.append(float(st.get("until", 0.0)))
+	sv5._apply_raw_damage(vb, 99999.0)
+	sv5.drain_events()
+	_check(not vb.alive, "venom lv5 brute dies")
+	var spread_count: int = 0
+	for st in va.poison_stacks:
+		if _approx(float(st.get("dps", 0.0)), 18.5, 1e-3) and bool(st.get("spread", false)):
+			spread_count += 1
+	_check(spread_count == 3, "venom lv5 death spreads 3 poison stacks to next target (%d)" % spread_count)
+	_check(_approx(va.poison_dps, 55.5, 1e-3), "venom lv5 spread carries 55.5 dps total to neighbour (%.3f)" % va.poison_dps)
+	var until_ok: bool = spread_until.size() == 3
+	if until_ok:
+		for i in range(3):
+			var found: bool = false
+			for st in va.poison_stacks:
+				if _approx(float(st.get("dps", 0.0)), 18.5, 1e-3) and _approx(float(st.get("until", 0.0)), float(spread_until[i]), 1e-3):
+					found = true
+			if not found:
+				until_ok = false
+	_check(until_ok, "venom lv5 spread keeps remaining duration")

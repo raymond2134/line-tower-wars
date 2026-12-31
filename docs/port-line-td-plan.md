@@ -70,8 +70,8 @@ arrow、cannon、frost、watcher、tesla、venom、sniper、flame、amplifier、
 完整 cost/hp/dmg/interval/range/升級費/特性數值照 line-td `config/towers.ts`，包括：
 - 升級費用倍率 ×1.8 / ×2.6 / ×3.4（round）
 - Lv2/3/4 數值倍率 dmg ×1.6/2.3/3.0、hp ×1.5/2.0/2.5、range +0.3/+0.6/+0.9
-- 目標選擇：first（最接近出口）、cluster（cannon）、strongest（sniper）、all（flame）
-- 連鎖（tesla，2 跳、每跳 ×0.6、跳距 2.2）、毒（venom，5 dps 3s、隨塔傷倍率、無視護甲但先扣盾）、緩速（frost 40% 1.6s）、反隱（watcher 3.0）、濺射（cannon 1.2）、增幅（amplifier −20% 間隔/+5% 每級、上限 −60%、不疊加）、破甲（armorBreaker −4/+1 每級、取最大）、金庫（vault +5/+2 每級、不攻擊）、雙發（twin 2 目標）
+- 目標選擇：first（最接近出口）、strongest（sniper）、all（flame）
+- 連鎖（tesla，2 跳、不減傷、跳距 2.2）、毒（venom，5 dps 3s、隨塔傷倍率、無視護甲但先扣盾）、緩速（frost 30% 1.6s）、反隱（watcher ＝射程）、濺射（cannon 1.2）、增幅（amplifier −20% 間隔/+5% 每級、上限 −60%、不疊加）、破甲（armorBreaker −4/+1 每級、取最大）、金庫（vault +5/+2 每級、不攻擊）、雙發（twin 2 目標）
 - 傷害公式：`armor = max(0, base + levelArmor - shred)`，`dmg = max(1, damage - armor)`
 - Lv>1 不可賣；Lv1 賣出 refund floor(cost × 0.5)
 

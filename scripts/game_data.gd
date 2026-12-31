@@ -138,7 +138,6 @@ const SUMMON_STAGGER := 0.18
 const AI_INTERVAL := 2.0
 const SIEGE_INTERVAL := 1.0
 const CHAIN_JUMP_RANGE := 2.2
-const CHAIN_FALLOFF := 0.6
 
 const ACTIONS := ["build", "upgrade", "sell", "summon", "upgradeMonster"]
 
@@ -469,27 +468,27 @@ const TOWERS := {
 	},
 	"cannon": {
 		"name": "砲塔", "short": "砲", "tier": "silver", "cost": 75, "hp": 130.0, "damage": 30.0,
-		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "cluster",
+		"interval": 1.8, "range": 3.0, "splash": 1.2, "targeting": "first",
 		"anti_air": false, "color": Color("#ff9a4d"),
-		"desc": "濺射 1.2 格，自動揀最密嗰堆怪，清怪海；只打地面。",
+		"desc": "濺射 1.2 格，優先打最前（first），清怪海；只打地面。",
 	},
 	"frost": {
 		"name": "冰塔", "short": "冰", "tier": "bronze", "cost": 55, "hp": 110.0, "damage": 6.0,
-		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.4, "duration": 1.6},
+		"interval": 1.0, "range": 2.8, "slow": {"pct": 0.3, "duration": 1.6},
 		"targeting": "first", "anti_air": true, "color": Color("#86cdf5"),
-		"desc": "命中減速 40%，持續 1.6 秒，拖住高速怪；可對空。",
+		"desc": "命中減速 30%，持續 1.6 秒，拖住高速怪；可對空。",
 	},
 	"watcher": {
 		"name": "哨塔", "short": "哨", "tier": "bronze", "cost": 50, "hp": 90.0, "damage": 6.0,
-		"interval": 0.8, "range": 4.0, "detection": 3.0, "targeting": "first",
+		"interval": 0.8, "range": 4.0, "reveals": true, "targeting": "first",
 		"anti_air": true, "color": Color("#a48cec"),
-		"desc": "反隱 3 格；可對空。只有佢可以照出幽影／暗影刺客。",
+		"desc": "反隱範圍等於射程；可對空。只有佢可以照出幽影／暗影刺客。",
 	},
 	"tesla": {
 		"name": "電塔", "short": "電", "tier": "silver", "cost": 85, "hp": 120.0, "damage": 16.0,
 		"interval": 1.1, "range": 3.2, "chain": 2, "targeting": "first",
 		"anti_air": true, "color": Color("#ffd166"),
-		"desc": "連鎖閃電跳 2 個額外目標，每跳遞減 40%；可對空。",
+		"desc": "連鎖閃電跳 2 個額外目標，不減傷；可對空。",
 	},
 	"venom": {
 		"name": "毒塔", "short": "毒", "tier": "bronze", "cost": 60, "hp": 100.0, "damage": 5.0,
@@ -704,6 +703,11 @@ const ACTION_MESSAGES := {
 	"sellLocked": "升級過嘅塔唔可以賣",
 	"notInDeck": "呢張卡唔喺你今局嘅牌組入面",
 	"summonLocked": "開局 50 秒後先可以派怪",
+	"notRunning": "對局未開始或者已經完結",
+	"stale": "舊嘅操作序號",
+	"rate_limited": "操作太頻密",
+	"badSchema": "操作格式錯誤",
+	"ai_takeover": "你已經被 AI 接管",
 }
 
 # 快捷鍵（display label + Godot keycode）
@@ -745,20 +749,20 @@ const LEVEL_EFFECTS := {
 		"lvl5": {"slow_pct": 0.40, "slow_time": 1.2, "shred_flat": 3.0, "shred_time": 2.0, "text": "破甲爆風：爆風減速 40%／1.2 秒，並令目標護甲 −3，持續 2 秒。"},
 	},
 	"frost": {
-		"lvl3": {"freeze_every": 4, "freeze_time": 0.6, "text": "冰封：每第 4 次攻擊凍結目標 0.6 秒（對不減速敵人無效）。"},
-		"lvl5": {"freeze_every": 4, "freeze_time": 0.8, "freeze_radius": 1.5, "text": "寒冰新星：每第 4 次攻擊凍結目標及周圍 1.5 格敵人 0.8 秒。"},
+		"lvl3": {"aoe_radius": 1.0, "text": "冰封：所有攻擊變成範圍 1 格，目標周圍 1 格內敵人同樣受傷及減速。"},
+		"lvl5": {"aoe_radius": 1.0, "slow_pct": 0.5, "text": "極寒冰封：所有攻擊變成範圍 1 格；減速效果 +20%（合共 50%）。"},
 	},
 	"watcher": {
 		"lvl3": {"mark_time": 1.5, "mark_vuln": 0.10, "text": "標記：命中標記目標 1.5 秒，令其保持可見並受傷 +10%。"},
 		"lvl5": {"mark_time": 2.5, "mark_vuln": 0.20, "mark_radius": 2.0, "text": "鷹眼：標記 2.5 秒、受傷 +20%，並擴散至目標 2 格內所有敵人。"},
 	},
 	"tesla": {
-		"lvl3": {"chain": 3, "stun_time": 0.25, "text": "麻痺電弧：連鎖目標 +1，命中定身 0.25 秒。"},
-		"lvl5": {"chain": 4, "stun_time": 0.45, "text": "雷暴：連鎖目標 +2，命中定身 0.45 秒。"},
+		"lvl3": {"chain": 4, "chain_gain": 0.10, "chain_single_gain": 0.15, "text": "麻痺電弧：連鎖 +2（共 4 跳），每下一個連鎖目標傷害 +10%；只打單一目標時，每個剩餘連鎖再 +15% 傷害。"},
+		"lvl5": {"chain": 6, "chain_gain": 0.15, "chain_single_gain": 0.25, "chain_repeat": true, "text": "雷暴：連鎖 +4（共 6 跳），每下一個連鎖目標傷害 +15%，可重複彈跳同一批目標；只打單一目標時，每個剩餘連鎖再 +25% 傷害。"},
 	},
 	"venom": {
-		"lvl3": {"mist_radius": 1.5, "mist_chance": 0.5, "mist_dps": 2.5, "mist_time": 3.0, "text": "毒霧：命中時令目標 1.5 格內其他地面敵人 50% 機會中毒（2.5／秒，3 秒）。"},
-		"lvl5": {"mist_radius": 2.2, "mist_chance": 1.0, "mist_dps": 2.5, "mist_time": 3.0, "poison_armor_shred": 3.0, "text": "瘟疫：命中令 2.2 格內其他地面敵人中毒，中毒期間護甲 −3。"},
+		"lvl3": {"poison_stack": true, "interval_mult": 0.7, "text": "累毒：毒可無限疊加，每層獨立計時，攻速 +30%。"},
+		"lvl5": {"poison_stack": true, "interval_mult": 0.7, "interval": 0.3, "poison_spread": true, "text": "毒王＋累毒：基礎攻速改為 0.3 秒（累毒 +30%）；毒可無限疊加，每層獨立計時；怪獸死亡後把剩餘毒傳播到下一個目標。"},
 	},
 	"sniper": {
 		"lvl3": {"ignore_armor": true, "text": "穿甲彈：攻擊無視目標護甲。"},
@@ -1461,10 +1465,10 @@ static func tower_trait_lines(type: String) -> Array:
 	if def.has("slow"):
 		var slow: Dictionary = def["slow"]
 		special.append("減速 %d%% · %ss" % [int(round(float(slow["pct"]) * 100.0)), _num(float(slow["duration"]))])
-	if def.has("detection"):
-		special.append("反隱 %s 格" % _num(float(def["detection"])))
+	if bool(def.get("reveals", false)):
+		special.append("反隱 %s 格（＝射程）" % _num(float(def["range"])))
 	if def.has("chain"):
-		special.append("連鎖 %d 個目標" % int(def["chain"]))
+		special.append("連鎖 %d 個目標（不減傷）" % int(def["chain"]))
 	if def.has("poison"):
 		var poison: Dictionary = def["poison"]
 		special.append("中毒 %s/秒 · %ss" % [_num(float(poison["dps"])), _num(float(poison["duration"]))])

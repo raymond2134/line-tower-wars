@@ -1,6 +1,6 @@
 # Line Tower Wars 線上對戰架構（Steam 預備設計）
 
-> 狀態：**規劃草案（未實作）**，基於 v0.9.0 codebase（Godot 4.8、GDScript、4 陣營 FFA）。
+> 狀態：**規劃草案；Slice 1 部分已實作**（v1.0.0：1 個 headless GameServer＋client direct-connect＋3 AI 補位，見 `docs/slice1-run.md`；配對後端／Steam／重連未實作），基於 v0.9.0 codebase（Godot 4.8、GDScript、4 陣營 FFA）。
 > 對象：Line Tower Wars 由單機 vs 3 AI 擴展成「線上真人對戰 + AI 補位」，需符合 Steam 遊戲架構。
 > 涵蓋：多人連線、防作弊／防改數據、物品與經濟、Steam 功能對接、資料模型、部署、里程碑。
 > 日期：2026-12-24。
@@ -582,7 +582,7 @@ WAIT_HELLO → WAIT_READY → RUNNING → ENDED → SETTLING → CLOSED
 Server 係唯一知道全部 state 嘅地方；**過濾要做喺 server 出 packet 之前**，client 永遠收唔到唔應該見嘅資料。現有 `Simulation.is_visible_to(monster, viewer_id)` 已經定義咗可見性規則：
 
 - 非隱形怪：所有人可見。
-- 隱形怪（`invisible`）：擁有者自己可見；被 `marked_until` 標記期間所有人可見；viewer 自己嘅塔有 `detection` stat 且喺範圍內（同 lane）可見。
+- 隱形怪（`invisible`）：擁有者自己可見；被 `marked_until` 標記期間所有人可見；viewer 自己嘅塔有 `reveals` 且喺射程內（同 lane）可見。
 - 其他：不可見。
 
 #### Snapshot 過濾規則

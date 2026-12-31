@@ -1,0 +1,34 @@
+# Design Brief — 局外介面設計重整（meta-ui）
+
+- 日期：2026-12-31
+- 專案：line-tower-wars（v0.14.0）
+- 類型：UI/UX（主）＋ 視覺美術方向 ＋ 資訊架構
+- 問題／目標：
+  - v0.13.0 起，局內（戰場、HUD、局內彈窗、結算）已全部轉做 B-01「柔光黏土玩具 Soft-Clay Toy」；但局外所有畫面仍然係舊深藍扁平主題（`#0d1628` 系、細邊框、無材質），一入主選單就同局內斷裂。
+  - 主選單係 7 粒同尺寸垂直掣平鋪（開始對戰／卡牌收藏／玩法說明／音效／聯賽／商店／任務），主次唔分明；帳號身分（天賦 Lv／可用點、稱號、銀幣、寶石、聯賽段位、任務紅點）散落四角，冇一個「帳號首頁」感覺。
+  - 收藏／牌組／聯賽／商店／任務／天賦／說明／各確認小窗各自一套視覺，按鈕、分頁、卡片、modal、toast 樣式唔一致。
+  - 目標：經設計研究提出 2–3 個真正唔同嘅重整方向，揀一個之後出可直接實作嘅規格：一套同局內 B-01 協調嘅局外視覺系統＋元件庫、重整後嘅主選單／導覽同資訊層級、每個局外畫面嘅版面同狀態，以及實作次序、測試／截圖驗收計劃。
+- 使用者／情境：
+  - 單人玩家打完一局 → 結算 → 返主選單 → 開寶箱 → 收藏睇卡／升星 → 砌牌組 → 睇／加天賦 → 開下一局；中間會入任務、聯賽、商店、說明。
+  - 桌面 1600×900，全鍵盤可操作（現有快捷鍵：Enter/Space、C、H、L、B、T、K、M、Esc、Q/W/E/R/T/Y、1–6、Q/E 切每日／每週等）。
+- 現狀（相關檔案／截圖）：
+  - `scripts/main.gd`（~7,629 行，全部局外／局內 UI 都係 `_draw()` 自訂向量；`_draw_menu()`、`_draw_deck()`、`_draw_collection*`、`_draw_league`、`_draw_shop`、`_draw_missions`、`_draw_talents`、`_draw_overlay`、confirm 小窗等；已有少量 B-01 helper：`_b01_panel()`／`_b01_button()` 用於局內彈窗）
+  - `scripts/battle_view.gd` 頂部 B-01 色盤常量（`CLAY_*`、`COL_OUTLINE` 等）同 `_draw()` 畫法
+  - 截圖：`screenshots/01_menu.png`、`02_deck.png`、`13_collection.png`～`26_deck_preset_confirm.png`、`27_missions_daily.png`、`28_missions_weekly.png`、`29_league.png`、`30_shop.png`、`31_gem_confirm.png`、`32_title_confirm.png`、`33_season_settle.png`、`34_forfeit_confirm.png`、`35_talents_lv1.png`～`37_talents_build_c_mastery.png`、`38_result_xp.png`、`39_pause_talents.png`；局內新風格參考 `04_battle_showcase.png`、`11_result.png`、`12_result_win.png`
+  - 設計文件：`docs/design/ingame-art-styles/agent-b/design-pack.md`（B-01 Soft-Clay Toy 規格：色盤、形狀、字體、UI 框體）、`docs/design/collection-redesign/`、`docs/design/talent/`、`docs/design/economy-ranked/`、`README.md`
+- 限制（平台、解析度、既有規則、不可改）：
+  - Godot 4.8、GDScript、1600×900、單一 `_draw()` 向量 UI（唔用 Control 節點樹），Noto Sans TC。
+  - 要保留全部現有功能同規則：32 張卡池（12 塔／20 怪）、五階碎片、開箱、解鎖／升星確認、詳情、篩選、碎片工坊、塔皮膚、牌組 6 塔＋6 怪、3 個 preset、聯賽（段位／幽靈榜／賽季結算／軟重置）、每日／每週任務、商店（裝飾／補片／寶箱／銀幣）、稱號、天賦樹（三欄 24 節點＋核心＋精研＋重置）、玩法說明、音效開關、結算加歷練／升級提示。
+  - 所有現有鍵盤快捷鍵同操作流程要保留或提供更順嘅替代（要在規格列清楚有冇改鍵、改咩）。
+  - 唔改存檔格式／`GameMeta` API／數值平衡／玩法規則；`test_meta`／`test_sim`／`test_ai` 行為不變；`test_ui` 同 `capture_screenshots.gd` 要跟新 UI 更新。
+  - 唔加新 dependency；盡量向量繪製、唔靠新 bitmap／外部字型；如認為必要可提 optional asset 但要有純向量 fallback。
+  - 原創視覺：商業作品只作風格／pattern 參考，唔可照抄素材、角色、名稱或完整版面。
+- 成功標準（可驗收）：
+  - 2–3 個真正唔同嘅方向（唔止換色）＋比較表＋明確推薦同揀另一個嘅條件。
+  - 推薦方向有：局外調色盤（hex）同同局內 B-01 嘅銜接規則；共用元件 primitive（panel／button／tab／chip／card／modal／toast／紅點／進度條）同全部狀態（normal／hover／selected／pressed／disabled）；主選單新資訊架構（分組／導覽／帳號摘要／徽章）；每個局外畫面嘅精確版面（rect／間距／字級）同狀態；視覺／動效時間；實作次序（可分批落地，每批有獨立價值）；`test_ui` 同截圖驗收 checklist。
+  - 最好有主選單＋至少一個複雜畫面（收藏或天賦）嘅 HTML／SVG mockup 放 `docs/design/meta-ui/mockups/`。
+  - 1600×900 下字唔會爆格、可讀（內文 ≥13–14px、對比 ≥4.5:1）、鍵盤焦點／hover 狀態清楚。
+- 參考／偏好（可選）：`/home/raymond/design/taste.md`、`/home/raymond/design/decisions.md`
+- 範圍：
+  - In：主選單、牌組、收藏（含詳情／確認窗／碎片工坊／規則）、聯賽、商店、任務、天賦、玩法說明、稱號／寶石／賽季／棄權／preset 確認窗、全局 toast、局外導覽同帳號摘要；局外視覺系統同元件。
+  - Out：局內戰場／HUD／局內暫停同結算（已用 B-01，只列要對齊嘅接口就算）、新玩法、數值平衡、新卡／新美術 production、後端／連線。

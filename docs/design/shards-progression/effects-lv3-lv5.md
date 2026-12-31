@@ -74,7 +74,7 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 3. `shred`：
    - armorBreaker 領域：`base 4 + (Lv5 ? 2 : 0) + (level - 1)`；Lv5 半徑 +1.0；對地面敵人。
    - timed shred（cannon Lv5）：`t < shred_until` 時加 `shred_flat` 3。
-   - poison shred（venom Lv5）：中毒期間 `poison_armor_shred` 3。
+   - poison shred：`poison_armor_shred` 欄位保留，現時冇 Lv3／Lv5 效果使用（venom Lv5 已冇破甲）。
    - 三者加總／取最大（armorBreaker 同 timed／poison 可以疊；同類 timed 取 max）。
    - brute：Lv3 `shred *= 0.5`；Lv5 `shred = 0`（免疫破甲）＋ armor +2（已喺第 1 步）。
 4. `floor`：armorBreaker Lv3 `-6`／Lv5 `-10`；否則 `0`（即正常唔會負甲）。
@@ -82,10 +82,10 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 
 ### 2.4 狀態時間
 
-- `stun_until`（frost、tesla）：movement `t < stun_until` → speed 0（flying 都停）；stun 蓋 slow；`unslowable` 免疫凍結（但仍食 tesla 定身？**定身屬麻痺，唔屬減速**；規格：frost 凍結對 `unslowable` 無效，tesla stun 有效）。
+- `stun_until`：movement `t < stun_until` → speed 0（flying 都停）；stun 蓋 slow；`unslowable` 免疫。現時冇 Lv3／Lv5 效果設 stun（frost 已改為範圍攻擊＋減速；電塔早已冇 stun）。
 - `marked_until`／`marked_vuln`：watcher、sniper；取最長 `marked_until`、最高 `marked_vuln`；`_is_hidden` 視為已揭示；`_hit` 增傷。
-- `slow_until`／`slow_pct`：cannon Lv3／Lv5；取 max（唔疊）；`reduction` 抗性：`slow_resist`（runner Lv3 0.5／Lv5 1.0；bat／gargoyle Lv5 尾段 `tail_slow_immune`）；有效減速 = `slow_pct * (1 - slow_resist)`；凍結唔算減速。
-- `poison_until`／`poison_dps`：venom 毒霧＋flame 燃燒共用通用 DoT（flame DoT 唔叫毒，但欄位重用；`poison_armor_shred` 只由 venom 設）。DoT tick 每 0.25 秒扣 `dps * dt` 或現有 tick 模式。
+- `slow_until`／`slow_pct`：frost 基礎 30%／1.6 秒、Lv5 `slow_pct 0.50`（+20%）；cannon Lv3／Lv5；取 max（唔疊）；`reduction` 抗性：`slow_resist`（runner Lv3 0.5／Lv5 1.0；bat／gargoyle Lv5 尾段 `tail_slow_immune`）；有效減速 = `slow_pct * (1 - slow_resist)`。
+- `poison_until`／`poison_dps`：venom 本體毒＋flame 燃燒共用通用 DoT（flame DoT 唔叫毒，但欄位重用；`poison_armor_shred` 欄位保留但現時冇效果設）。DoT tick 每 0.25 秒扣 `dps * dt` 或現有 tick 模式。venom Lv3／Lv5 累毒用 `poison_stacks: Array`（每層獨立 `dps`／`until`／`shred`／`burn`／`spread`），aggregate `poison_dps`／`poison_until`／`poison_armor_shred` 由 stacks 重算（`_sync_poison`）。
 - `burn_explode`（flame Lv5）：燃燒中死亡 → 對 1.5 格內地面敵人 `20`（經 `_hit(..., is_aoe=true)`）。
 - `hidden_prev`：每幀 movement 開頭、`_reveal_targets` 之前 capture 上一幀 revealed 狀態；shade／assassin 用 previous-frame hidden 加移速／回血。
 
@@ -95,17 +95,18 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 
 | Field | 型 | 用途 |
 |---|---|---|
-| `stun_until` | float | frost／tesla 定身截止 |
+| `stun_until` | float | 通用 stun 截止（現時冇 Lv3／Lv5 效果使用） |
+| `poison_stacks` | Array | venom Lv3／Lv5 累毒獨立層（每層 `{dps, until, shred, burn, spread, merge}`） |
 | `marked_until`、`marked_vuln` | float | watcher／sniper 標記（增傷＋揭示） |
 | `shred_until`、`shred_flat` | float | cannon Lv5 timed 破甲 |
-| `poison_armor_shred` | float | venom Lv5 中毒期間破甲 |
+| `poison_armor_shred` | float | 通用 DoT 破甲（欄位保留；現時 venom 唔再設） |
 | `burn_explode` | bool | flame Lv5 燃燒死亡爆炸 |
 | `last_stand_used` | bool | grunt／berserker 一次保命 |
 | `revive_used` | bool | immortal 一次復活 |
 | `invuln_until` | float | immortal Lv5 復活後 1 秒無敵 |
 | `ability_used`、`breath_cd` | bool、float | dragon 龍息（首次＋之後每 5 秒） |
 | `hidden_prev` | bool | shade／assassin 上一幀隱身 |
-| `shots`（TowerState） | int | frost 每第 4 次攻擊 |
+| `shots`（TowerState） | int | 保留欄位；現時冇 Lv3／Lv5 效果使用（frost 已唔用每第 4 擊） |
 
 **靜態值**（由 `level_effect` 讀，唔加 field）：`targets`、`chain`、`range_bonus`、`group_bonus_pct`、`group_min`、`aoe_resist`、`slow_resist`、`tail_speed_mult`、`tail_slow_immune`、`shield_amount`、`shield_interval`、`shield_break_damage`、`shield_break_radius`、`damage_cap`、`regen_override`、`split_units`、`siege_splash_pct`、`siege_splash_radius`、`siege_interval_mult`、`detect_mult`、`hidden_speed_pct`、`hidden_regen`、`aura_regen`、`aura_speed_pct`、`aura_radius`、`aura_armor`、`breath_*`。
 
@@ -119,10 +120,10 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 |---|---|---|---|---|
 | 1 | arrow（木） | **雙箭**：`targets: 2`。 | **三連箭**：`targets: 3`。 | A |
 | 2 | cannon（銀） | **震盪爆風**：爆風令地面怪減速 30%／1 秒（`slow_pct 0.30`、`slow_time 1.0`，取 max）。 | **破甲爆風**：減速 40%／1.2 秒＋目標護甲 −3（2 秒，`shred_until`／`shred_flat 3`）。 | B |
-| 3 | frost（銅） | **冰封**：每第 4 次攻擊凍結目標 0.6 秒（`stun_until`；`unslowable` 免疫；TowerState `shots` counter）。 | **寒冰新星**：每第 4 次攻擊凍結 0.8 秒，並波及目標 1.5 格內所有敵人 0.8 秒（再用 `stun_until`；flying 都停）。 | B |
+| 3 | frost（銅） | **冰封**：所有攻擊變成範圍 1 格（`aoe_radius 1.0`），目標周圍 1 格內敵人同樣受傷及減速。 | **極寒冰封**：所有攻擊變成範圍 1 格；減速效果 +20%（合共 50%，`slow_pct 0.50`）。 | B |
 | 4 | watcher（銅） | **標記**：命中標記 1.5 秒：保持可見、受傷 +10%（`marked_until`／`marked_vuln 0.10`）。 | **鷹眼**：2.5 秒、+20%，並擴散到目標 2.0 格內所有敵人（取 max）。 | B |
-| 5 | tesla（銀） | **麻痺電弧**：`chain 2→3`（總命中 3→4）＋命中定身 0.25 秒（`stun_until`）。 | **雷暴**：`chain 2→4`（總命中 3→5）＋定身 0.45 秒。 | B |
-| 6 | venom（銅） | **毒霧**：命中時目標 1.5 格內其他地面怪中 50% 毒（dps 2.5、3 秒）。 | **瘟疫**：半徑 2.2、100% 毒，中毒期間護甲 −3（`poison_armor_shred 3`）。 | B |
+| 5 | tesla（銀） | **麻痺電弧**：`chain 2→4`（總命中 4 跳），每下一個連鎖目標傷害 +10%；只打單一目標時每個剩餘連鎖 +15%（無 stun）。 | **雷暴**：`chain 2→6`（總命中 6 跳），每下一個連鎖目標傷害 +15%，可重複彈跳同一批目標（A,B,C,A,B,C…）；單一目標時每個剩餘連鎖 +25%（無 stun）。 | B |
+| 6 | venom（銅） | **累毒**：毒可無限疊加、每層獨立計時，攻速 +30%（interval ×0.7）。 | **毒王＋累毒**：基礎 interval 改為 0.3 秒（累毒 +30% → 0.21）；累毒同 Lv3；怪獸死亡後把剩餘毒傳播到下一個目標（`poison_spread`）。 | B |
 | 7 | sniper（金） | **穿甲彈**：無視目標護甲（`ignore_armor`）。 | **死亡標記**：無視護甲，並標記 2.0 秒：受到所有傷害 +25%（與 watcher 共用 `marked` 欄位取 max）。 | B |
 | 8 | flame（銅） | **點燃**：命中附加燃燒 3／秒、2 秒（重用 `poison_until`／`poison_dps` 作通用 DoT；aoe 分支亦要加 burn）。 | **爆燃**：燃燒 4／秒、3 秒；燃燒中目標死亡時爆炸，對 1.5 格內地面敵人造成 20 傷害（`burn_explode`，`_kill_monster` 讀）。 | B |
 | 9 | amplifier（鑽） | **共鳴**：光環半徑 +0.5（2.5→3.0）。 | **共振**：半徑 +1.0（3.5）；光環內有 ≥3 座其他塔時，攻速加成額外 +10%（`range_bonus`、`group_bonus_pct`、`group_min`）。 | B |
@@ -133,10 +134,10 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 **塔補充**
 - arrow：`targets` 已存在欄位；Lv3／Lv5 直接蓋 `def.targets`。
 - cannon：爆風 slow／shred 只對**地面**（`not is_flying`）；`is_aoe=true`。
-- frost：`shots += 1` 每次開火；`shots % 4 == 0` 觸發；Lv5 半徑 1.5 對所有敵人（含 flying）但 `unslowable` 免凍；stun 蓋 slow。
+- frost：基礎減速 30%／1.6 秒（`_apply_slow`，取 max）；Lv3／Lv5 `aoe_radius 1.0`：目標周圍 1 格內同 lane 敵人 `_hit(..., is_aoe=true)` 後同樣 `_apply_slow`（flying 都受；`unslowable` 免減速）；Lv5 `slow_pct 0.50` 覆蓋基礎值。
 - watcher：若目標已 `marked`，取 `max(marked_vuln)`；揭示隱身（`_is_hidden` 檢查 `t < marked_until`）；Lv5 2.0 格擴散包括隱身敵人。
-- tesla：`chain` 值為**額外**目標數（base 2 = 總 3）；Lv3 3 = 總 4；Lv5 4 = 總 5；每次命中（主＋連鎖）都試 stun。
-- venom：毒霧目標為命中主目標周圍 1.5／2.2 格「其他」地面怪（唔重複主目標；主目標本身照常中毒）；Lv5 毒期間 armor −3。
+- tesla：`chain` 值為總命中數（base 2；Lv3 4；Lv5 6）；Lv3 `chain_gain 0.10`、`chain_single_gain 0.15`；Lv5 `chain_gain 0.15`、`chain_single_gain 0.25`、`chain_repeat true`；連鎖不減傷、無 stun。
+- venom：本體命中中毒（dps 隨塔傷倍率）；Lv3／Lv5 `poison_stack true`、`interval_mult 0.7`；Lv5 `interval 0.3`、`poison_spread true`（死亡將 `spread` 毒層剩餘時間複製到同 lane 最前地面怪）。已冇毒霧／瘟疫／破甲。
 - sniper：Lv5 `marked_until` 2.0、`marked_vuln 0.25`；與 watcher 標記取 max（增傷唔疊；取最高）。
 - flame：aoe 攻擊（flame 本身可能 aoe？沿用現有；現時 aoe 分支 `continue` 會跳過附加效果，要喺 aoe 分支加 burn）；DoT 傷害經 `_apply_raw_damage`；Lv5 `burn_explode` 爆炸屬 aoe，對地面。
 - amplifier：現有 aura 加成攻速；Lv3／Lv5 額外半徑；`_effective_interval`／`tower_range` 讀光圈內塔數（唔計自己、唔計 vault 等無攻速塔？**規格：計所有其他塔，包括支援塔**；`group_min 3`）；`range_bonus` 加落 `aura.radius`。
@@ -190,7 +191,7 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 - gargoyle：`damage_cap` 對每次 `_apply_raw_damage` 生效（DoT tick 都 cap，但數值細）；Lv5 80；Lv3 無 cap。
 - colossus：Lv3 cap 120；Lv5 cap 100＋regen 15／s（def 原本無 regen；`regen_override` 令 `_update_monster_abilities` 照跑）。
 - warlord：`_aura_boost` 現有速度 15%／r2.5；Lv3 加 regen 6／s；Lv5 速度 25%／r3.5／armor +2（`aura_armor`）；`_effective_armor` 讀 aura armor；C 類，fallback 只做速度 25%／r3.5（Lv5 不含 armor +2；可連 Lv3 regen 都保留？**fallback 只講 Lv5 效果**：Lv3 戰旗照做；Lv5 只有速度／半徑）。
-- assassin：`_reveal_targets` 用 `level_effect` 嘅 `detect_mult` 乘哨塔 detection radius（只對呢隻怪）；Lv5 hidden speed +25%；`hidden_prev` 同 shade。
+- assassin：`_reveal_targets` 用 `level_effect` 嘅 `detect_mult` 乘哨塔射程（只對呢隻怪）；Lv5 hidden speed +25%；`hidden_prev` 同 shade。
 - immortal：復活原地；清 `poison_until`；護盾唔重置（盾量保持 0／現值）；Lv5 1 秒無敵；`revive_used` 一次；DoT 唔會喺 invuln 期間扣（`_apply_raw_damage` invuln return）。
 - dragon：`x >= 13` 首次觸發；Lv3 35 一次；Lv5 首次 70，之後每 5 秒 20（`breath_cd = t + 5`）；對同賽道所有塔（包括飛行路線？**同 lane 所有存活塔**），唔經 `_hit`；`ability_used` 防止重複首次。
 - titan：Lv5 HP ≤ 50% 攻城間隔 ×0.6；濺射半徑 2.5、100%；主目標 100%。
@@ -224,11 +225,11 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 | `tower_upgrade_cost`／`monster_upgrade_cost` | 自動跟 `[5]` 倍率（塔 4.2／怪 3.9）；Lv4／Lv5 固定成本表 |
 | `tower_range`／`_effective_interval` | amplifier Lv3／Lv5 `range_bonus`、`group_bonus_pct`、`group_min` |
 | `vault_income_bonus(player)` | vault Lv3／Lv5 每 N 次收入額外金（讀 `state.tick`） |
-| `_update_combat` | arrow targets；cannon slow／shred；frost `shots`＋freeze＋nova；watcher mark；tesla chain＋stun；venom poison；sniper ignore armor／mark；flame burn（aoe 分支都要）；twin focus；armorBreaker shred；amplifier |
+| `_update_combat` | arrow targets；cannon slow／shred；frost aoe_radius（範圍傷害＋減速）＋Lv5 slow_pct；watcher mark；tesla chain（gain／single gain／repeat）；venom poison＋stacks＋spread；sniper ignore armor／mark；flame burn（aoe 分支都要）；twin focus；armorBreaker shred；amplifier |
 | `_hit` | marked vuln、aoe resist、ignore armor、effective armor、`_apply_raw_damage` |
 | `_apply_raw_damage` | invuln、damage cap、berserk reduce、shield absorb／break／thorns、hp、last stand、revive、kill |
 | `_effective_armor` | aura armor、brute、armorBreaker、timed shred、poison shred、floor |
-| `_kill_monster` | burn explode、bomber chain（depth）、splitter `split_units`、正常死亡 |
+| `_kill_monster` | burn explode、bomber chain（depth）、splitter `split_units`、venom Lv5 poison spread、正常死亡 |
 | `_update_movement` | stun（speed 0）、slow resist、bat／gargoyle tail speed、shade／assassin hidden、dragon breath、siege interval、titan 50% interval、ram／titan splash |
 | `_update_monster_abilities` | shield regen（override）、regen（override）、healer heal／cleanse／radius、warlord aura regen／speed／armor／radius、dragon breath cd、colossus／mossling regen、shade hidden regen |
 | `_reveal_targets` | assassin detect mult；marked 視為 revealed |
@@ -238,7 +239,7 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 | `_aura_boost` → `_aura_buffs` | warlord speed／regen／armor／radius（warlord Lv5 C 類；fallback 可先只 speed／radius） |
 | `_action_summon`／`monster_total_cost` | **唔改** |
 
-> 現有 `poison_until`／`poison_dps` 重用為通用 DoT（venom 毒＋flame 燃燒）；`poison_armor_shred` 只由 venom Lv5 設。所有新 fields 喺 `MonsterState` 初始化為 0／false；舊存檔唔涉及（局內 state 唔入 profile）。
+> 現有 `poison_until`／`poison_dps` 重用為通用 DoT（venom 毒＋flame 燃燒）；`poison_armor_shred` 欄位保留（現時冇 Lv3／Lv5 效果設）；venom Lv3／Lv5 累毒用 `poison_stacks`（每層獨立計時，aggregate 由 `_sync_poison` 重算）。所有新 fields 喺 `MonsterState` 初始化為 0／false；舊存檔唔涉及（局內 state 唔入 profile）。
 
 ---
 
@@ -250,8 +251,8 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 4. **`_hit` 順序**：marked +25% → aoe resist 0.5 → armor；ignore_armor 跳過裝甲；負甲增傷；最低 1。
 5. **`_apply_raw_damage`**：damage cap 80／100／120；berserk 20%／35%；shield 吸收＋盾破反震；invuln return；last stand（grunt 1 HP／25%；berserker 1 HP）；revive（30%／50%＋1s invuln）優先次序。
 6. **`_effective_armor`**：armorBreaker floor −6／−10；Lv5 radius＋1、shred＋2；brute 0.5／0；flying 免 shred；warlord aura armor＋2。
-7. **逐卡觸發 smoke test（32 張）**：每張至少一個 case 確認效果有觸發（例如 arrow targets 2／3；frost 第 4 發 stun；tesla chain 總命中；vault 每 5／3 次收入；swarm aoe 減傷；runner slow resist；mossling shield 20／45；bomber 連鎖一層；splitter 分裂數量；dragon 首次 70＋5 秒 20；titan HP≤50% 間隔 0.6；warlord aura regen 6／speed 25%）。
-8. **Lv3／Lv5 取代**：同一卡 3★ 升到 5★（局內）後，Lv5 效果生效、Lv3 唔再額外疊（例如 frost 凍 0.8 唔係 0.6＋0.8；cannon Lv5 slow 40%；watcher 2.5s／+20%；sniper Lv5 有 mark）。
+7. **逐卡觸發 smoke test（32 張）**：每張至少一個 case 確認效果有觸發（例如 arrow targets 2／3；frost Lv3 範圍 1 格＋減速 30%／Lv5 減速 50%；tesla chain 總命中；vault 每 5／3 次收入；swarm aoe 減傷；runner slow resist；mossling shield 20／45；bomber 連鎖一層；splitter 分裂數量；dragon 首次 70＋5 秒 20；titan HP≤50% 間隔 0.6；warlord aura regen 6／speed 25%）。
+8. **Lv3／Lv5 取代**：同一卡 3★ 升到 5★（局內）後，Lv5 效果生效、Lv3 唔再額外疊（例如 frost Lv5 減速 50% 唔係 30%＋50%，但仍保留 Lv3 範圍 1 格；cannon Lv5 slow 40%；watcher 2.5s／+20%；sniper Lv5 有 mark）。
 9. **fallback**：暫時移除某卡 `LEVEL_EFFECTS` → `level_stat_mult` 1.1／1.2、tip 顯示通用文、唔 crash。
 10. **唔影響舊測試**：現有敵人／塔基礎行為（無 Lv3／Lv5 效果）回歸通過；`_action_summon` 不變。
 11. **效能**：`_effective_armor`／`_hit` 每 frame 呼叫量正常；新 fields 唔造成大量 allocation（用 flat fields；`_towers_in_radius` 只喺事件時呼叫）。
@@ -262,7 +263,7 @@ static func level_stat_mult(card_id: String, level: int) -> float:
 
 - Lv3／Lv5 效果係局內金升級，唔影響碎片 growth curve（§5.2.8）；但 Lv5 成本 ×4.2／×3.9 同 5★ 倍率 1.6 疊加，後期一塔／一怪會明顯強。**playtest 先調** Lv5 stat mods、成本倍率，唔先鎖死。
 - 最強 combo 風險：warlord Lv5 aura armor＋healer Lv5 群療＋colossus Lv5 cap 100／regen；觀察會唔會令後期太肉。Fallback：warlord Lv5 只 speed／radius。
-- frost Lv5 nova＋tesla stun＋cannon slow 群控可能過強；如 playtest 太控，縮 nova 半徑或 stun 時間。
+- frost Lv5（範圍 1 格＋減速 50%）＋cannon slow 群控可能過強（電塔已冇 stun）；如 playtest 太控，縮 aoe 半徑或減速幅度。
 - dragon Lv5 每 5 秒 20 對塔（全 lane）係持續壓力；如太痛改 15／7 秒。
 - 遠程「最後 8 格」bat／gargoyle 加速：如果路線短，可能太快；實作可調 `COLS−8`。
 - 新 fields 多，但 Phase 1 已包 A＋B；C 只有 warlord Lv5，可以先 fallback 上線。

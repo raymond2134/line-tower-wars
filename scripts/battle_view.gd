@@ -920,10 +920,7 @@ func _draw_selected_range(lane_i: int, st: Dictionary) -> void:
 		var rr: float = range_cells * float(GameData.TILE)
 		_fill_ellipse(c, rr, rr, _a(base_col, 0.10), 40)
 		_ring(c, rr, _a(base_col, 0.7), 2.2)
-	if tw.type == "watcher":
-		var det: float = float(def.get("detection", 3.0))
-		_ring(c, det * float(GameData.TILE), _a(Color("#a48cec"), 0.65), 2.0)
-	elif tw.type == "amplifier":
+	if tw.type == "amplifier":
 		_draw_dashed_ring(c, float(def["buff"]["radius"]) * float(GameData.TILE), _a(Color("#a48cec"), 0.85))
 	elif tw.type == "armorBreaker":
 		_draw_dashed_ring(c, float(def["shred"]["radius"]) * float(GameData.TILE), _a(Color("#ffb38a"), 0.9))

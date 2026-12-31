@@ -78,7 +78,7 @@
 
 **幾時揀 C**：只有當之後想加「投射物可以打空／被護盾 intercept／有 lead 預判」呢類 gameplay 時，先值得改權威模擬；唔好為咗 VFX 而做。
 
-**可選加分（B 內，低風險）**：改 `_tower_aim_angle`（`battle_view.gd` L728–744）跟返 sim targeting 規則（first→`_dist_field_of` 最細；strongest→hp 最高；cluster→`splash` 半徑內最多），消 P11。純視覺、約 10 行。
+**可選加分（B 內，低風險）**：改 `_tower_aim_angle`（`battle_view.gd` L728–744）跟返 sim targeting 規則（first→`_dist_field_of` 最細；strongest→hp 最高），消 P11。純視覺、約 10 行。
 
 ## 5. 實作規格
 

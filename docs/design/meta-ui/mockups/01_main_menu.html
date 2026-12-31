@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Meta UI Mockup — 主選單（方向 A：黏土玩具桌，1600×900）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #2a2228; width: 1600px; height: 900px; overflow: hidden; }
+  body { font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", "Heiti TC", sans-serif; color: #4a3a52; }
+  .stage {
+    position: relative; width: 1600px; height: 900px; overflow: hidden;
+    background:
+      radial-gradient(circle, rgba(243,217,189,.55) 3px, transparent 3.5px) 0 0 / 48px 48px,
+      linear-gradient(180deg, #fff7ea 0%, #ffeede 100%);
+    -webkit-font-smoothing: antialiased;
+  }
+  .abs { position: absolute; }
+
+  /* Top bar (0,0,1600,88) */
+  .topbar {
+    left: 0; top: 0; width: 1600px; height: 88px;
+    background: linear-gradient(180deg, #fffaf0 0%, #ffeed6 100%);
+    border-bottom: 3px solid #4a3a52;
+    box-shadow: 0 4px 0 rgba(185,141,104,.38);
+  }
+  .logo {
+    left: 32px; top: 20px; width: 48px; height: 48px; border-radius: 14px;
+    background: #ff9f43; border: 2.4px solid #4a3a52;
+    box-shadow: 0 3px 0 rgba(185,141,104,.38);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .wordmark { left: 92px; top: 28px; font-size: 26px; font-weight: 700; letter-spacing: .6px; line-height: 30px; }
+  .tagline { left: 92px; top: 58px; font-size: 12px; color: #6a5670; line-height: 16px; }
+
+  /* Account dock (860,12,708,64) & chips */
+  .dock {
+    left: 860px; top: 12px; width: 708px; height: 64px; border-radius: 20px;
+    background: #fffaf0; border: 2.4px solid #4a3a52;
+    box-shadow: 0 3px 0 rgba(185,141,104,.38);
+  }
+  .chip {
+    position: absolute; top: 20px; height: 48px; border-radius: 16px;
+    background: #fff3da; border: 1.6px solid #d7c1a2;
+    display: flex; align-items: center; gap: 7px; padding: 0 10px;
+    font-weight: 700; color: #4a3a52;
+  }
+  .chip .lbl { font-size: 12px; color: #7a6476; font-weight: 500; line-height: 14px; }
+  .chip .val { font-size: 15px; font-weight: 700; line-height: 18px; }
+  .chip .two { display: flex; flex-direction: column; justify-content: center; }
+  .chip .two .a { font-size: 13px; font-weight: 700; line-height: 17px; white-space: nowrap; }
+  .chip .two .b { font-size: 11px; color: #6a5670; line-height: 14px; white-space: nowrap; }
+  .chip .two .b.hot { color: #8a4a12; font-weight: 700; }
+  .chip .num { font-size: 15px; font-weight: 700; margin-left: auto; }
+
+  /* Rail (32,112,288,700) */
+  .rail {
+    left: 32px; top: 112px; width: 288px; height: 700px; border-radius: 22px;
+    background: #fff3da; border: 2.4px solid #4a3a52;
+    box-shadow: 0 3px 0 rgba(185,141,104,.38);
+  }
+  .rail-head { left: 56px; top: 138px; font-size: 12px; font-weight: 700; color: #7a6476; letter-spacing: 1.5px; }
+  .nav {
+    position: absolute; left: 56px; width: 240px; height: 68px; border-radius: 16px;
+    border: 1.6px solid transparent; display: block;
+  }
+  .nav.hover { background: #fffaf0; border-color: #d7c1a2; box-shadow: 0 3px 0 rgba(185,141,104,.38); transform: translateY(-1px); }
+  .nav .ico {
+    position: absolute; left: 12px; top: 18px; width: 32px; height: 32px; border-radius: 10px;
+    border: 2px solid #4a3a52; display: flex; align-items: center; justify-content: center;
+  }
+  .nav .t { position: absolute; left: 58px; top: 14px; font-size: 18px; font-weight: 700; line-height: 24px; }
+  .nav .s { position: absolute; left: 58px; top: 39px; font-size: 12px; color: #7a6476; line-height: 16px; }
+  .nav .key {
+    position: absolute; left: 204px; top: 22px; min-width: 28px; height: 24px; padding: 0 6px;
+    border-radius: 8px; background: #fffaf0; border: 1.2px solid #d7c1a2;
+    box-shadow: 0 2px 0 #e6cdaa; font-size: 12px; font-weight: 700; color: #6a5670;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .badge {
+    position: absolute; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+    background: #c9344a; color: #fffaf0; font-size: 12px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; line-height: 1;
+    box-shadow: 0 2px 0 rgba(126,36,52,.45);
+  }
+  .divider { left: 56px; top: 560px; width: 240px; height: 2px; background: #e7d3b4; border-radius: 1px; }
+  .sound { top: 576px; height: 48px; }
+  .sound .ico { top: 8px; }
+  .sound .t { top: 12px; font-size: 16px; }
+  .tip {
+    left: 56px; top: 648px; width: 240px; height: 116px; border-radius: 16px;
+    background: #fffaf0; border: 1.6px solid #d7c1a2; padding: 14px 14px 0 14px;
+  }
+  .tip .h { font-size: 12px; font-weight: 700; color: #8a4a12; letter-spacing: 1px; margin-bottom: 6px; }
+  .tip .p { font-size: 12px; line-height: 18px; color: #6a5670; }
+
+  /* Hero (344,112,1224,700) */
+  .hero {
+    left: 344px; top: 112px; width: 1224px; height: 700px; border-radius: 26px;
+    background: #fffaf0; border: 2.4px solid #4a3a52;
+    box-shadow: 0 3px 0 rgba(185,141,104,.38);
+  }
+  .kicker { left: 392px; top: 146px; font-size: 13px; font-weight: 700; color: #8a4a12; letter-spacing: 1px; line-height: 20px; }
+  .h1 { left: 392px; top: 178px; font-size: 56px; font-weight: 700; line-height: 70px; letter-spacing: 1px; }
+  .sub { left: 394px; top: 266px; font-size: 17px; color: #6a5670; line-height: 26px; }
+
+  .cta {
+    left: 392px; top: 324px; width: 440px; height: 88px; border-radius: 44px;
+    background: #ff9f43; border: 2.4px solid #4a3a52;
+    box-shadow: 0 4px 0 rgba(185,141,104,.38);
+    display: flex; align-items: center; padding: 0 24px 0 34px; gap: 16px;
+  }
+  .cta .txt { font-size: 28px; font-weight: 700; line-height: 1; }
+  .cta .enter {
+    margin-left: auto; height: 28px; padding: 0 10px; border-radius: 9px;
+    background: #fffaf0; border: 1.6px solid #4a3a52; box-shadow: 0 2px 0 #e6cdaa;
+    font-size: 13px; font-weight: 700; color: #4a3a52; display: flex; align-items: center;
+  }
+  .ghost {
+    left: 392px; top: 436px; width: 220px; height: 52px; border-radius: 26px;
+    background: #fff3da; border: 2.4px solid #4a3a52;
+    box-shadow: 0 3px 0 rgba(185,141,104,.38);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    font-size: 18px; font-weight: 700;
+  }
+  .ghost .key {
+    width: 26px; height: 24px; border-radius: 8px; background: #fffaf0; border: 1.2px solid #d7c1a2;
+    box-shadow: 0 2px 0 #e6cdaa; font-size: 12px; color: #6a5670; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .deckline { left: 392px; top: 508px; font-size: 14px; color: #6a5670; line-height: 20px; }
+  .deckline b { color: #2f9e6a; font-weight: 700; }
+
+  .today {
+    left: 392px; top: 596px; width: 620px; height: 116px; border-radius: 18px;
+    background: #fff3da; border: 1.6px solid #d7c1a2;
+  }
+  .today-sheet { left: 392px; top: 596px; width: 620px; height: 116px; }
+  .today .th { left: 20px; top: 16px; font-size: 14px; font-weight: 700; color: #6a5670; line-height: 20px; }
+  .today .ts { left: 20px; top: 40px; font-size: 18px; font-weight: 700; line-height: 26px; }
+  .today .ts em { font-style: normal; color: #8a4a12; }
+  .bar { height: 10px; border-radius: 5px; background: #e6cdaa; overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 5px; background: #f0a020; }
+  .today .bar { left: 20px; top: 80px; width: 360px; }
+  .today .btn {
+    left: 456px; top: 42px; width: 140px; height: 40px; border-radius: 20px;
+    background: #f0a020; border: 2.4px solid #4a3a52; box-shadow: 0 3px 0 rgba(185,141,104,.38);
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    font-size: 14px; font-weight: 700;
+  }
+  .today .btn .key { width: 20px; height: 20px; border-radius: 6px; background: #fffaf0; border: 1.2px solid #4a3a52; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+
+  /* Collection summary card (1040,560,504,156) */
+  .colsum {
+    left: 1040px; top: 560px; width: 504px; height: 156px; border-radius: 18px;
+    background: #fff3da; border: 1.6px solid #d7c1a2;
+  }
+  .colsum-h { left: 1060px; top: 574px; font-size: 14px; font-weight: 700; color: #6a5670; line-height: 20px; }
+  .colsum-big { left: 1060px; top: 594px; font-size: 24px; font-weight: 700; line-height: 32px; }
+  .colsum-big span { font-size: 15px; color: #6a5670; font-weight: 500; margin-left: 4px; }
+  .colsum-bar { left: 1060px; top: 638px; width: 300px; height: 12px; border-radius: 6px; }
+  .colsum-bar > i { border-radius: 6px; }
+  .colsum-chest {
+    left: 1060px; top: 660px; width: 150px; height: 36px; border-radius: 18px;
+    background: #fffaf0; border: 1.6px solid #d7c1a2; display: flex; align-items: center; gap: 8px; padding: 0 12px;
+    font-size: 14px; font-weight: 700;
+  }
+  .colsum-btn {
+    left: 1384px; top: 660px; width: 140px; height: 40px; border-radius: 20px;
+    background: #fff3da; border: 2.4px solid #4a3a52; box-shadow: 0 3px 0 rgba(185,141,104,.38);
+    display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 700;
+  }
+  .colsum-btn .key { width: 20px; height: 20px; border-radius: 6px; background: #fffaf0; border: 1.2px solid #d7c1a2; font-size: 11px; color: #6a5670; display: flex; align-items: center; justify-content: center; }
+
+  /* Bottom bar (0,836,1600,64) */
+  .bottombar {
+    left: 0; top: 836px; width: 1600px; height: 64px;
+    background: linear-gradient(180deg, #fffaf0 0%, #ffeed6 100%);
+    border-top: 3px solid #4a3a52;
+  }
+  .hint { left: 32px; top: 854px; font-size: 14px; color: #6a5670; line-height: 24px; }
+  .ver { right: 32px; top: 856px; font-size: 12px; color: #7a6476; line-height: 20px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5 L19 12 L8 18.5 Z" fill="#4a3a52" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="i-cards" viewBox="0 0 24 24">
+      <rect x="5" y="4" width="11" height="15" rx="2.5" fill="#ffd6da" stroke="#4a3a52" stroke-width="2" transform="rotate(-9 10.5 11.5)"/>
+      <rect x="8" y="5" width="11" height="15" rx="2.5" fill="#fffaf0" stroke="#4a3a52" stroke-width="2"/>
+      <path d="M11.5 11.5 L12.8 13.8 L15.2 14.2 L13.5 15.9 L13.9 18.2 L11.5 17 L9.1 18.2 L9.5 15.9 L7.8 14.2 L10.2 13.8 Z" fill="#ff9f43" stroke="#4a3a52" stroke-width="1.1" transform="translate(2.1 -1.6) scale(.78)"/>
+    </symbol>
+    <symbol id="i-trophy" viewBox="0 0 24 24">
+      <path d="M8 4h8v5a4 4 0 0 1-8 0Z" fill="#ffd166" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M8 5H5.5a2.5 2.5 0 0 0 2.5 5M16 5h2.5a2.5 2.5 0 0 1-2.5 5" fill="none" stroke="#4a3a52" stroke-width="2"/>
+      <path d="M12 13v4M8.5 20h7M9.5 17h5v3h-5Z" fill="#fff3da" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9" fill="#c8f0d6" stroke="#4a3a52" stroke-width="2"/>
+      <path d="M7.5 12.4 L10.7 15.4 L16.6 9" fill="none" stroke="#14502b" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24">
+      <path d="M6.5 8h11l1.2 11.2a1.8 1.8 0 0 1-1.8 2H7.1a1.8 1.8 0 0 1-1.8-2Z" fill="#ff9f43" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M8.8 8V6.8a3.2 3.2 0 0 1 6.4 0V8" fill="none" stroke="#4a3a52" stroke-width="2" stroke-linecap="round"/>
+      <path d="M12 11.6 l1 2 2.2 .3 -1.6 1.6 .4 2.2 -2-1.1 -2 1.1 .4-2.2 -1.6-1.6 2.2-.3Z" fill="#ffd166" stroke="#4a3a52" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-book" viewBox="0 0 24 24">
+      <path d="M12 6.5C10 5 7 4.7 4.5 5.2V18c2.5-.5 5.5-.2 7.5 1.3 2-1.5 5-1.8 7.5-1.3V5.2C17 4.7 14 5 12 6.5Z" fill="#fffaf0" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M12 6.5v12.8M7 8.8c1.3 0 2.4.2 3.2.6M7 12c1.3 0 2.4.2 3.2.6M17 8.8c-1.3 0-2.4.2-3.2.6" fill="none" stroke="#4a3a52" stroke-width="1.6" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24">
+      <path d="M4 9.5h3.5L12 5.5v13L7.5 14.5H4Z" fill="#fff3da" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M15 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#ff9f43" stroke-width="2.2" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24">
+      <path d="M12 3.2 L14.2 9.2 L20.4 12 L14.2 14.8 L12 20.8 L9.8 14.8 L3.6 12 L9.8 9.2 Z" fill="#ffd166" stroke="#4a3a52" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-chest" viewBox="0 0 24 24">
+      <rect x="3.5" y="9.5" width="17" height="10" rx="2" fill="#ff9f43" stroke="#4a3a52" stroke-width="2"/>
+      <path d="M3.5 10.5C3.5 7.5 7 5.5 12 5.5s8.5 2 8.5 5" fill="#ffd166" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <rect x="10.2" y="11" width="3.6" height="4.4" rx="1" fill="#fff3da" stroke="#4a3a52" stroke-width="1.6"/>
+    </symbol>
+    <symbol id="i-coin" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="8.5" fill="#c7d2e0" stroke="#4a3a52" stroke-width="2"/>
+      <circle cx="12" cy="12" r="5.6" fill="none" stroke="#eef3f8" stroke-width="1.6"/>
+      <path d="M12 8.7 l1 2 2.2 .3 -1.6 1.6 .4 2.2 -2-1.1 -2 1.1 .4-2.2 -1.6-1.6 2.2-.3Z" fill="#f0a020" stroke="#4a3a52" stroke-width="1" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-gem" viewBox="0 0 24 24">
+      <path d="M7 5h10l3.5 5L12 20.5 3.5 10Z" fill="#8be9fd" stroke="#4a3a52" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M3.8 10h16.4M9 5l-1.6 5L12 20.5 16.6 10 15 5M9.4 10l2.6-4.5L14.6 10" fill="none" stroke="#4a3a52" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M8.2 6.4 L10.2 6.4 L8.8 9.2 Z" fill="#ffffff" opacity=".8"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="stage" role="img" aria-label="主選單 mockup：黏土玩具桌風格">
+
+  <!-- Top bar -->
+  <div class="abs topbar"></div>
+  <div class="abs logo">
+    <svg width="34" height="34" viewBox="0 0 40 40">
+      <rect x="6" y="19" width="11" height="15" rx="3" fill="#fffaf0" stroke="#4a3a52" stroke-width="2.4"/>
+      <rect x="21" y="9" width="11" height="25" rx="3" fill="#fff3da" stroke="#4a3a52" stroke-width="2.4"/>
+      <path d="M2 35h36" stroke="#4a3a52" stroke-width="2.6" stroke-linecap="round"/>
+      <circle cx="11.5" cy="25" r="1.6" fill="#4a3a52"/><circle cx="26.5" cy="16" r="1.6" fill="#4a3a52"/>
+    </svg>
+  </div>
+  <div class="abs wordmark">LANE TOWER WARS</div>
+  <div class="abs tagline">黏土玩具塔防</div>
+
+  <!-- Account dock -->
+  <div class="abs dock"></div>
+  <div class="chip" style="left:872px;width:148px;">
+    <svg width="20" height="20"><use href="#i-spark"/></svg>
+    <div class="two"><div class="a">聯賽常客</div></div>
+  </div>
+  <div class="chip" style="left:1028px;width:136px;">
+    <div class="two" style="width:100%;">
+      <div class="a">天賦　Lv 12</div>
+      <div class="b hot">可用 3 點</div>
+    </div>
+    <div class="badge" style="right:-7px;top:-11px;position:absolute;">3</div>
+  </div>
+  <div class="chip" style="left:1172px;width:122px;">
+    <svg width="20" height="20"><use href="#i-coin"/></svg>
+    <span class="num">1,280</span>
+  </div>
+  <div class="chip" style="left:1302px;width:114px;">
+    <svg width="20" height="20"><use href="#i-gem"/></svg>
+    <span class="num">86</span>
+  </div>
+  <div class="chip" style="left:1424px;width:124px;">
+    <svg width="20" height="20"><use href="#i-trophy"/></svg>
+    <span style="font-size:13px;white-space:nowrap;">白銀 II</span>
+  </div>
+
+  <!-- Rail -->
+  <div class="abs rail"></div>
+  <div class="abs rail-head">去邊度？</div>
+
+  <div class="nav hover" style="top:168px;">
+    <div class="ico" style="background:#ffe1bd;"><svg width="20" height="20"><use href="#i-cards"/></svg></div>
+    <div class="t">收藏</div><div class="s">12／32 張</div>
+    <div class="key">C</div>
+    <div class="badge" style="right:-6px;top:-6px;">2</div>
+  </div>
+  <div class="nav" style="top:244px;">
+    <div class="ico" style="background:#ffe9c9;"><svg width="20" height="20"><use href="#i-trophy"/></svg></div>
+    <div class="t">聯賽</div><div class="s">白銀 II · 榜</div>
+    <div class="key">L</div>
+  </div>
+  <div class="nav" style="top:320px;">
+    <div class="ico" style="background:#c8f0d6;"><svg width="20" height="20"><use href="#i-check"/></svg></div>
+    <div class="t">任務</div><div class="s">每日＋每週</div>
+    <div class="key">T</div>
+    <div class="badge" style="right:-6px;top:-6px;">1</div>
+  </div>
+  <div class="nav" style="top:396px;">
+    <div class="ico" style="background:#ffd6da;"><svg width="20" height="20"><use href="#i-bag"/></svg></div>
+    <div class="t">商店</div><div class="s">外觀 · 寶箱</div>
+    <div class="key">B</div>
+  </div>
+  <div class="nav" style="top:472px;">
+    <div class="ico" style="background:#c9e9fa;"><svg width="20" height="20"><use href="#i-book"/></svg></div>
+    <div class="t">玩法說明</div><div class="s">規則 · 快捷鍵</div>
+    <div class="key">H</div>
+  </div>
+
+  <div class="abs divider"></div>
+  <div class="nav sound" style="top:576px;height:48px;">
+    <div class="ico" style="background:#fffaf0;"><svg width="20" height="20"><use href="#i-sound"/></svg></div>
+    <div class="t">音效：開</div>
+    <div class="key">M</div>
+  </div>
+  <div class="abs tip">
+    <div class="h">小貼士</div>
+    <div class="p">重置天賦免費，隨時可以試新流派。<br>每日任務 04:00 更新。</div>
+  </div>
+
+  <!-- Hero -->
+  <div class="abs hero"></div>
+  <div class="abs kicker">賽季 3 · 白銀 II · 仲有 4 日</div>
+  <div class="abs h1">開始對戰</div>
+  <div class="abs sub">6 塔 + 6 怪 · 3 分鐘一局 · 贏咗有寶箱</div>
+
+  <div class="abs cta">
+    <svg width="34" height="34"><use href="#i-play"/></svg>
+    <div class="txt">開始對戰</div>
+    <div class="enter">Enter</div>
+  </div>
+
+  <div class="abs ghost">牌組 <span class="key">D</span></div>
+  <div class="abs deckline">出戰牌組：6 塔 + 6 怪　<b>已齊</b></div>
+
+  <div class="abs today"></div>
+  <div class="abs today-sheet">
+    <div class="abs today" style="left:0;top:0;border:0;background:transparent;box-shadow:none;">
+      <div class="th abs">今日任務</div>
+      <div class="ts abs">2／3 完成 · <em>1 項可領</em></div>
+      <div class="bar abs"><i style="width:66.6%"></i></div>
+      <div class="btn abs">去任務 <span class="key">T</span></div>
+    </div>
+  </div>
+
+  <!-- Toy table illustration (1040,140,504,400) -->
+  <div class="abs" style="left:1040px;top:140px;width:504px;height:400px;">
+    <svg width="504" height="400" viewBox="0 0 504 400">
+      <ellipse cx="252" cy="330" rx="218" ry="46" fill="#b98d68" opacity=".25"/>
+      <ellipse cx="252" cy="306" rx="218" ry="62" fill="#ffe9c9" stroke="#4a3a52" stroke-width="2.4"/>
+      <ellipse cx="252" cy="298" rx="196" ry="50" fill="#fff3da" stroke="#d7c1a2" stroke-width="1.6"/>
+      <!-- lane board -->
+      <rect x="74" y="168" width="356" height="118" rx="18" fill="#fdf4e4" stroke="#4a3a52" stroke-width="2.4"/>
+      <g>
+        <!-- top lane -->
+        <rect x="92" y="184" width="320" height="38" rx="10" fill="#f5e2c4" stroke="#e6c9a6" stroke-width="1.6"/>
+        <path d="M92 203h320" stroke="#e6c9a6" stroke-width="5" stroke-dasharray="14 14"/>
+        <!-- bottom lane -->
+        <rect x="92" y="234" width="320" height="38" rx="10" fill="#f5e2c4" stroke="#e6c9a6" stroke-width="1.6"/>
+        <path d="M92 253h320" stroke="#e6c9a6" stroke-width="5" stroke-dasharray="14 14"/>
+      </g>
+      <!-- toy towers (left) -->
+      <g stroke="#4a3a52" stroke-width="2" stroke-linejoin="round">
+        <!-- red -->
+        <rect x="104" y="186" width="30" height="34" rx="9" fill="#ff8a94"/>
+        <rect x="111" y="178" width="16" height="14" rx="6" fill="#ffd6da"/>
+        <circle cx="113" cy="203" r="2" fill="#4a3a52" stroke="none"/><circle cx="125" cy="203" r="2" fill="#4a3a52" stroke="none"/>
+        <!-- blue -->
+        <rect x="146" y="190" width="28" height="30" rx="9" fill="#7ccdf2"/>
+        <path d="M152 190l8-12 8 12Z" fill="#c9e9fa"/>
+        <circle cx="155" cy="205" r="2" fill="#4a3a52" stroke="none"/><circle cx="165" cy="205" r="2" fill="#4a3a52" stroke="none"/>
+        <!-- green -->
+        <rect x="104" y="236" width="30" height="34" rx="9" fill="#6fce98"/>
+        <rect x="110" y="228" width="18" height="14" rx="6" fill="#c8f0d6"/>
+        <circle cx="114" cy="253" r="2" fill="#4a3a52" stroke="none"/><circle cx="124" cy="253" r="2" fill="#4a3a52" stroke="none"/>
+        <!-- orange -->
+        <rect x="146" y="240" width="28" height="30" rx="9" fill="#ffb15f"/>
+        <circle cx="160" cy="236" r="8" fill="#ffe1bd"/>
+        <circle cx="154" cy="255" r="2" fill="#4a3a52" stroke="none"/><circle cx="164" cy="255" r="2" fill="#4a3a52" stroke="none"/>
+      </g>
+      <!-- monsters (right) blobs -->
+      <g stroke="#4a3a52" stroke-width="2" stroke-linejoin="round">
+        <path d="M376 216c-8 0-14-6-14-14s6-14 14-14 15 5 15 13c0 10-7 15-15 15Z" fill="#c8f0d6"/>
+        <circle cx="373" cy="200" r="2" fill="#4a3a52" stroke="none"/><circle cx="382" cy="200" r="2" fill="#4a3a52" stroke="none"/>
+        <path d="M334 218c-8 0-13-6-13-13 0-8 6-13 13-13 8 0 14 5 14 12 0 9-6 14-14 14Z" fill="#ffd6da"/>
+        <circle cx="332" cy="203" r="2" fill="#4a3a52" stroke="none"/><circle cx="340" cy="203" r="2" fill="#4a3a52" stroke="none"/>
+        <path d="M376 266c-8 0-14-6-14-14s6-13 14-13 15 5 15 13c0 9-7 14-15 14Z" fill="#c9e9fa"/>
+        <circle cx="373" cy="250" r="2" fill="#4a3a52" stroke="none"/><circle cx="382" cy="250" r="2" fill="#4a3a52" stroke="none"/>
+        <path d="M334 268c-8 0-13-6-13-13 0-8 6-13 13-13 8 0 14 5 14 12 0 9-6 14-14 14Z" fill="#ffe1bd"/>
+        <circle cx="332" cy="253" r="2" fill="#4a3a52" stroke="none"/><circle cx="340" cy="253" r="2" fill="#4a3a52" stroke="none"/>
+      </g>
+      <!-- lane arrows / line -->
+      <path d="M186 203h112" stroke="#d7c1a2" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 12"/>
+      <path d="M186 253h112" stroke="#d7c1a2" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 12"/>
+      <!-- sparkles -->
+      <g fill="#ffd166" stroke="#4a3a52" stroke-width="1.4" stroke-linejoin="round">
+        <path d="M52 128l5 11 11 5-11 5-5 11-5-11-11-5 11-5Z"/>
+        <path d="M448 96l4 9 9 4-9 4-4 9-4-9-9-4 9-4Z"/>
+        <path d="M438 318l3.5 8 8 3.5-8 3.5-3.5 8-3.5-8-8-3.5 8-3.5Z"/>
+      </g>
+      <!-- tower flags -->
+      <g stroke="#4a3a52" stroke-width="2" stroke-linecap="round">
+        <path d="M224 168v-22" fill="none"/>
+        <path d="M224 148h20l-6 8 6 8h-20Z" fill="#ff9f43" stroke-linejoin="round"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Collection summary (1040,560,504,156) -->
+  <div class="abs colsum"></div>
+  <div class="abs colsum-h">收藏進度</div>
+  <div class="abs colsum-big">12／32<span>張</span></div>
+  <div class="bar abs colsum-bar"><i style="width:37.5%"></i></div>
+  <div class="abs colsum-chest">
+    <svg width="20" height="20"><use href="#i-chest"/></svg> 寶箱 ×2
+  </div>
+  <div class="abs colsum-btn">去收藏 <span class="key">C</span></div>
+
+  <!-- Bottom bar -->
+  <div class="abs bottombar"></div>
+  <div class="abs hint">Enter 開始 · D 牌組 · C 收藏 · L 聯賽 · T 任務 · B 商店 · K 天賦 · H 說明 · M 音效</div>
+  <div class="abs ver">v0.14.0</div>
+
+</div>
+</body>
+</html>

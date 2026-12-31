@@ -40,6 +40,7 @@ class MonsterState extends RefCounted:
 	var heal_cooldown: float = 0.0
 	var poison_until: float = 0.0
 	var poison_dps: float = 0.0
+	var poison_stacks: Array = []
 	var spawn_delay: float = 0.0
 	var armor_bonus: int = 0
 	var speed_mult: float = 1.0
@@ -97,6 +98,7 @@ class MatchState extends RefCounted:
 	var monsters: Array = []
 	var incoming: Array = [0, 0, 0, 0]
 	var status: String = "running"
+	var time_limit: float = GameData.MATCH_TIME_LIMIT
 	var winner = null
 	var end_reason: String = ""
 	var ended_at: float = 0.0
@@ -105,6 +107,8 @@ class MatchState extends RefCounted:
 var state: MatchState = MatchState.new()
 var rng: Mulberry32 = Mulberry32.new(1)
 var seq: int = 1
+# 已執行嘅模擬步數（每次成功 step +1；權威伺服器用嚟對齊 snapshot／action）。
+var step_count: int = 0
 var _cast_seq: int = 1
 var _events: Array = []
 # 有光環嘅怪（warlord）；每 tick 重建一次，_aura_buffs 只需掃呢啲 source。
@@ -142,16 +146,68 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 	var talent_opt: Dictionary = {}
 	if options.get("talents", null) != null and options["talents"] is Dictionary:
 		talent_opt = options["talents"]
+	var randomize_human: bool = bool(options.get("randomize_human_deck", false))
+
+	# 座位設定（Slice 1 權威模式）：options["seats"] 可以係 Array 或者
+	# {index: cfg} Dictionary。每個 cfg：{kind:"human"|"ai", difficulty, options:{deck, tower_stars, monster_stars, talents, randomize_human_deck}}。
+	# 冇提供就維持舊行為：座位 0 係人，1..3 係 AI。
+	var seats_opt: Array = []
+	var seats_raw = options.get("seats", null)
+	if seats_raw is Array:
+		seats_opt = seats_raw
+	elif seats_raw is Dictionary:
+		for key in seats_raw:
+			var idx_key: int = clampi(int(key), 0, GameData.FACTIONS.size() - 1)
+			while seats_opt.size() <= idx_key:
+				seats_opt.append(null)
+			seats_opt[idx_key] = seats_raw[key]
 
 	for index in range(GameData.FACTIONS.size()):
 		var faction: Dictionary = GameData.FACTIONS[index]
+		var seat_cfg: Dictionary = {}
+		if index < seats_opt.size() and seats_opt[index] is Dictionary:
+			seat_cfg = seats_opt[index]
+		var seat_opts: Dictionary = {}
+		if seat_cfg.get("options", null) is Dictionary:
+			seat_opts = seat_cfg["options"]
 		var is_ai: bool = index != 0
+		if seat_cfg.has("kind"):
+			is_ai = str(seat_cfg["kind"]) != "human"
+		elif seat_cfg.has("is_ai"):
+			is_ai = bool(seat_cfg["is_ai"])
+
+		var seat_deck_opt: Dictionary = deck_opt
+		var seat_tower_star_opt: Dictionary = tower_star_opt
+		var seat_monster_star_opt: Dictionary = monster_star_opt
+		var seat_talent_opt: Dictionary = talent_opt
+		var seat_randomize: bool = randomize_human
+		if not is_ai:
+			if seat_opts.get("deck", null) is Dictionary:
+				seat_deck_opt = seat_opts["deck"]
+			if seat_opts.get("tower_stars", null) is Dictionary:
+				seat_tower_star_opt = seat_opts["tower_stars"]
+			if seat_opts.get("monster_stars", null) is Dictionary:
+				seat_monster_star_opt = seat_opts["monster_stars"]
+			if seat_opts.get("talents", null) is Dictionary:
+				seat_talent_opt = seat_opts["talents"]
+			if seat_opts.has("randomize_human_deck"):
+				seat_randomize = bool(seat_opts["randomize_human_deck"])
+
+		var difficulty: String = ""
+		if is_ai:
+			difficulty = str(seat_cfg.get("difficulty", ""))
+			if difficulty == "":
+				var plan = GameData.AI_PLAN[index] if index < GameData.AI_PLAN.size() else null
+				difficulty = str(plan) if plan != null else "normal"
+			if not GameData.DIFFICULTY_LABELS.has(difficulty):
+				difficulty = "normal"
+
 		var tower_cards: Array = []
 		var monster_cards: Array = []
-		var random_deck: bool = is_ai or bool(options.get("randomize_human_deck", false))
+		var random_deck: bool = is_ai or seat_randomize
 		if not random_deck:
-			tower_cards = _copy_array(deck_opt.get("tower_cards", GameData.DEFAULT_TOWER_DECK))
-			monster_cards = _copy_array(deck_opt.get("monster_cards", GameData.DEFAULT_MONSTER_DECK))
+			tower_cards = _copy_array(seat_deck_opt.get("tower_cards", GameData.DEFAULT_TOWER_DECK))
+			monster_cards = _copy_array(seat_deck_opt.get("monster_cards", GameData.DEFAULT_MONSTER_DECK))
 		else:
 			var deck_rng := Mulberry32.new((seed_value ^ ((index + 1) * 0x85ebca6b)) & 0xFFFFFFFF)
 			tower_cards = _shuffled_pick(GameData.TOWER_ORDER, GameData.DECK_SIZE, deck_rng)
@@ -165,9 +221,9 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 		p.id = faction["id"]
 		p.index = index
 		p.is_ai = is_ai
-		p.difficulty = str(GameData.AI_PLAN[index]) if is_ai else ""
+		p.difficulty = difficulty if is_ai else ""
 		p.aggression = float(base[(index + offset) % base.size()])
-		p.talent_mods = GameData.identity_talent_mods() if is_ai else GameData.talent_mods(talent_opt)
+		p.talent_mods = GameData.identity_talent_mods() if is_ai else GameData.talent_mods(seat_talent_opt)
 		p.gold = GameData.START_GOLD + int(p.talent_mods.get("start_gold_bonus", 0))
 		p.hp = float(GameData.START_HP)
 		p.income = GameData.BASE_INCOME
@@ -175,8 +231,8 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 		p.tower_cards = tower_cards
 		p.monster_cards = monster_cards
 		p.monster_levels = monster_levels
-		p.tower_stars = _full_stars(GameData.TOWER_ORDER, {} if is_ai else tower_star_opt)
-		p.monster_stars = _full_stars(GameData.MONSTER_ORDER, {} if is_ai else monster_star_opt)
+		p.tower_stars = _full_stars(GameData.TOWER_ORDER, {} if is_ai else seat_tower_star_opt)
+		p.monster_stars = _full_stars(GameData.MONSTER_ORDER, {} if is_ai else seat_monster_star_opt)
 		players.append(p)
 
 	state = MatchState.new()
@@ -192,6 +248,13 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 	state.monsters = []
 	state.incoming = [0, 0, 0, 0]
 	state.status = "running"
+	var time_limit_opt = options.get("time_limit", null)
+	if time_limit_opt != null:
+		state.time_limit = float(time_limit_opt)
+	else:
+		state.time_limit = float(GameData.MATCH_TIME_LIMIT)
+	if state.time_limit <= 0.0:
+		state.time_limit = float(GameData.MATCH_TIME_LIMIT)
 	state.winner = null
 	state.end_reason = ""
 	state.ended_at = 0.0
@@ -244,6 +307,7 @@ func _shuffled_pick(items: Array, count: int, gen: Mulberry32) -> Array:
 func step(dt: float = GameData.FIXED_DT) -> void:
 	if state.status != "running":
 		return
+	step_count += 1
 	state.t += dt
 	if not state.fast_income and state.t >= GameData.INCOME_FAST_AT - 1e-6:
 		state.fast_income = true
@@ -718,6 +782,7 @@ func spawn_monster_at(owner_id: String, lane_index: int, type: String, x: float,
 	m.heal_cooldown = 0.0
 	m.poison_until = 0.0
 	m.poison_dps = 0.0
+	m.poison_stacks = []
 	m.spawn_delay = max(0.0, float(options.get("spawn_delay", 0.0)))
 	m.armor_bonus = armor_bonus
 	m.speed_mult = max(0.01, speed_mult)
@@ -945,9 +1010,7 @@ func _update_monster_abilities(dt: float) -> void:
 					if other.hp < other.max_hp:
 						other.hp = min(other.max_hp, other.hp + heal_amount)
 					if cleanse:
-						other.poison_until = 0.0
-						other.poison_dps = 0.0
-						other.poison_armor_shred = 0.0
+						_clear_poison(other)
 
 
 ## 怪獸到達賽道出口：活人賽道扣血，然後傳送去順時針下一條生還、亦唔係佢主人嘅
@@ -965,6 +1028,7 @@ func _leave_lane(monster: MonsterState) -> void:
 		_emit({
 			"event": "leak", "victim": victim.id, "damage": damage,
 			"monster_type": monster.type, "owner": monster.owner, "lane": from_lane,
+			"monster_id": monster.id, "hidden": is_hidden_monster(monster),
 		})
 	var next_lane: int = _next_leak_lane(monster, from_lane)
 	if next_lane < 0:
@@ -973,6 +1037,7 @@ func _leave_lane(monster: MonsterState) -> void:
 			"event": "leakEnd", "monster_id": monster.id, "monster_type": monster.type,
 			"owner": monster.owner, "lane": from_lane, "damage": damage,
 			"victim": victim.id if victim != null else "",
+			"hidden": is_hidden_monster(monster),
 		})
 		return
 	monster.lane = next_lane
@@ -986,6 +1051,7 @@ func _leave_lane(monster: MonsterState) -> void:
 		"event": "teleport", "monster_id": monster.id, "monster_type": monster.type,
 		"owner": monster.owner, "from_lane": from_lane, "to_lane": next_lane,
 		"damage": damage, "victim": victim.id if victim != null else "",
+		"hidden": is_hidden_monster(monster),
 	})
 
 
@@ -1020,8 +1086,8 @@ func _next_leak_lane(monster: MonsterState, from_lane: int) -> int:
 ## - 自己放出嘅隱形怪 → 見到
 ## - viewer 自己嘅反隱塔（哨塔）覆蓋範圍內 → 見到
 ## - 其他情況（對手嘅隱形怪、自己冇反隱）→ 唔見到
-func is_visible_to(monster: MonsterState, viewer_id: String) -> bool:
-	if monster == null or not monster.alive:
+func is_visible_to(monster: MonsterState, viewer_id: String, ignore_alive: bool = false) -> bool:
+	if monster == null or (not ignore_alive and not monster.alive):
 		return false
 	var def: Dictionary = GameData.MONSTERS.get(monster.type, {})
 	if not (def.get("traits", []) as Array).has("invisible"):
@@ -1036,13 +1102,48 @@ func is_visible_to(monster: MonsterState, viewer_id: String) -> bool:
 		if tower.owner != viewer_id or tower.lane != monster.lane:
 			continue
 		var tdef: Dictionary = GameData.TOWERS[tower.type]
-		if not tdef.has("detection"):
+		if not bool(tdef.get("reveals", false)):
 			continue
-		var eff: Dictionary = GameData.level_effect(monster.type, monster.level)
-		var detection: float = float(tdef["detection"]) * float(eff.get("detect_mult", 1.0))
+		# 反隱範圍＝哨塔射程（跟住局內等級／射程加成）；刺客等 detect_mult 再縮半徑。
+		var meff: Dictionary = GameData.level_effect(monster.type, monster.level)
+		var detection: float = tower_range(tower) * float(meff.get("detect_mult", 1.0))
 		if _hypot(monster.x - (float(tower.col) + 0.5), monster.y - (float(tower.row) + 0.5)) <= detection:
 			return true
 	return false
+
+
+## 呢隻怪喺事件發出嗰刻係咪「隱形且未被標記」（用嚟過濾事件：唔係所有 viewer 都見到）。
+func is_hidden_monster(monster: MonsterState) -> bool:
+	if monster == null:
+		return false
+	var def: Dictionary = GameData.MONSTERS.get(monster.type, {})
+	if not (def.get("traits", []) as Array).has("invisible"):
+		return false
+	return state.t >= monster.marked_until
+
+
+func _find_monster_by_id(monster_id: int):
+	for m in state.monsters:
+		if m.id == monster_id:
+			return m
+	return null
+
+
+## 事件對 viewer_id 可唔可見（規則見 docs/online-architecture.md §5.6）。
+## `_events_for_viewer` 會逐個事件用呢個 helper 判斷。
+func _event_monster_visible(monster_id: int, viewer_id: String, hidden: bool, owner: String, exempt: Array = []) -> bool:
+	if exempt.has(viewer_id):
+		return true
+	if not hidden:
+		return true
+	if viewer_id == "":
+		return false
+	if owner != "" and viewer_id == owner:
+		return true
+	var m = _find_monster_by_id(monster_id)
+	if m == null:
+		return false
+	return is_visible_to(m, viewer_id, true)
 
 
 func _towers_in_radius(center: Vector2, radius: float, lane: int, exclude_id: int = -1) -> Array:
@@ -1066,6 +1167,7 @@ func _breath_strike(monster: MonsterState, damage: float) -> void:
 	_emit({
 		"event": "breath", "monster_id": monster.id, "monster_type": monster.type,
 		"lane": lane_index, "damage": damage,
+		"owner": monster.owner, "hidden": is_hidden_monster(monster),
 	})
 
 
@@ -1249,18 +1351,19 @@ func _dist_field_of(monster: MonsterState) -> int:
 func _reveal_targets() -> void:
 	for tower in state.towers:
 		var def: Dictionary = GameData.TOWERS[tower.type]
-		if not def.has("detection"):
+		if not bool(def.get("reveals", false)):
 			continue
 		var lane_owner: PlayerState = _player_by_index(tower.lane)
 		if lane_owner == null or not lane_owner.alive:
 			continue
 		var cx: float = tower.col + 0.5
 		var cy: float = tower.row + 0.5
+		var base_detection: float = tower_range(tower)
 		for monster in state.monsters:
 			if not monster.alive or monster.lane != tower.lane or monster.revealed:
 				continue
 			var eff: Dictionary = GameData.level_effect(monster.type, monster.level)
-			var detection: float = float(def["detection"]) * float(eff.get("detect_mult", 1.0))
+			var detection: float = base_detection * float(eff.get("detect_mult", 1.0))
 			if _hypot(monster.x - cx, monster.y - cy) <= detection:
 				monster.revealed = true
 
@@ -1344,9 +1447,7 @@ func _apply_raw_damage(monster: MonsterState, amount: float) -> void:
 	if eff.has("revive_pct") and not monster.revive_used:
 		monster.revive_used = true
 		monster.hp = max(1.0, round(monster.max_hp * float(eff["revive_pct"])))
-		monster.poison_until = 0.0
-		monster.poison_dps = 0.0
-		monster.poison_armor_shred = 0.0
+		_clear_poison(monster)
 		if eff.has("revive_invuln"):
 			monster.invuln_until = state.t + float(eff["revive_invuln"])
 		return
@@ -1374,10 +1475,11 @@ func _kill_monster(monster: MonsterState, depth: int = 0) -> void:
 			"event": "kill", "defender": defender.id, "bounty": bounty,
 			"lane": monster.lane, "x": monster.x, "y": monster.y,
 			"monster_type": monster.type, "owner": monster.owner,
+			"monster_id": monster.id, "hidden": is_hidden_monster(monster),
 		})
 
 	# 火焰塔 Lv5 爆燃：燃燒中死亡 → 對 1.5 格內地面敵人爆炸（aoe）。
-	if monster.burn_explode and state.t < monster.poison_until:
+	if _has_active_burn(monster):
 		var feff: Dictionary = GameData.level_effect("flame", 5)
 		var explode_damage: float = float(feff.get("burn_explode_damage", 20.0))
 		var explode_radius: float = float(feff.get("burn_explode_radius", 1.5))
@@ -1392,9 +1494,40 @@ func _kill_monster(monster: MonsterState, depth: int = 0) -> void:
 		_emit({
 			"event": "explode", "monster_id": monster.id, "x": monster.x, "y": monster.y,
 			"lane": monster.lane, "radius": explode_radius,
+			"owner": monster.owner, "hidden": is_hidden_monster(monster),
 		})
 		for other in explode_targets:
 			_hit(other, explode_damage, true)
+
+	# 毒塔 Lv5 毒王：死亡時把剩餘毒（未過期）傳播到同賽道下一個目標
+	# （最前嘅活著地面怪）；傳播出去嘅毒保留剩餘時間，亦可以再傳落去。
+	var venom_stacks: Array = []
+	for pst in monster.poison_stacks:
+		if not (pst is Dictionary):
+			continue
+		if not bool(pst.get("spread", false)):
+			continue
+		if state.t >= float(pst.get("until", 0.0)):
+			continue
+		venom_stacks.append(pst)
+	if not venom_stacks.is_empty():
+		var next_target: MonsterState = null
+		var best_dist: int = GameData.INF
+		for other in state.monsters:
+			if other == monster or not other.alive or other.lane != monster.lane:
+				continue
+			if other.spawn_delay > 0.0 or GameData.is_flying(other.type):
+				continue
+			var d: int = _dist_field_of(other)
+			if d < best_dist:
+				best_dist = d
+				next_target = other
+		if next_target != null:
+			for pst in venom_stacks:
+				var remain: float = float(pst.get("until", 0.0)) - state.t
+				if remain > 0.0:
+					_apply_poison(next_target, float(pst.get("dps", 0.0)), remain,
+						float(pst.get("shred", 0.0)), true, false, true)
 
 	if def.has("bomb"):
 		var bomb: Dictionary = def["bomb"]
@@ -1494,7 +1627,9 @@ func _effective_interval(tower: TowerState) -> float:
 	var mult: float = 1.0
 	if owner != null and owner.talent_mods is Dictionary:
 		mult = float(owner.talent_mods.get("tower_interval_mult", 1.0))
-	return max(0.05, float(def["interval"]) * (1.0 - min(0.6, pct)) * mult)
+	var eff: Dictionary = GameData.level_effect(tower.type, tower.level)
+	var base: float = float(eff.get("interval", def["interval"])) * float(eff.get("interval_mult", 1.0))
+	return max(0.05, base * (1.0 - min(0.6, pct)) * mult)
 
 
 func _visible_targets_in_range(tower: TowerState, attack_range: float) -> Array:
@@ -1551,20 +1686,6 @@ func _pick_targets(tower: TowerState, attack_range: float) -> Array:
 		)
 		return sorted.slice(0, count)
 
-	if str(def.get("targeting", "first")) == "cluster":
-		var radius: float = float(def.get("splash", 1.0))
-		var best: MonsterState = candidates[0]
-		var best_score: int = -1
-		for c in candidates:
-			var score: int = 0
-			for other in candidates:
-				if _hypot(other.x - c.x, other.y - c.y) <= radius:
-					score += 1
-			if score > best_score or (score == best_score and _dist_field_of(c) < _dist_field_of(best)):
-				best = c
-				best_score = score
-		return [best]
-
 	var sorted_first: Array = candidates.duplicate()
 	_insertion_sort(sorted_first, func(a, b):
 		return _dist_field_of(a) < _dist_field_of(b)
@@ -1593,16 +1714,84 @@ func _apply_mark(monster: MonsterState, time: float, vuln: float) -> void:
 		monster.marked_until = state.t + time
 
 
-func _apply_poison(monster: MonsterState, dps: float, time: float, shred: float = 0.0) -> void:
-	if state.t < monster.poison_until:
-		monster.poison_dps = max(monster.poison_dps, dps)
-		monster.poison_until = max(monster.poison_until, state.t + time)
-		if shred > 0.0:
-			monster.poison_armor_shred = max(monster.poison_armor_shred, shred)
+func _poison_entry(dps: float, until: float, shred: float, burn: bool, spread: bool, merge: bool) -> Dictionary:
+	# key 次序固定（snapshot re-encode 要 byte-identical）。
+	return {
+		"dps": dps, "until": until, "shred": shred,
+		"burn": burn, "spread": spread, "merge": merge,
+	}
+
+
+func _prune_poison(monster: MonsterState, at_time: float = -1.0) -> void:
+	var now: float = state.t if at_time < 0.0 else at_time
+	var kept: Array = []
+	for st in monster.poison_stacks:
+		if st is Dictionary and now < float(st.get("until", 0.0)):
+			kept.append(st)
+	monster.poison_stacks = kept
+
+
+## 由 poison_stacks 重算 UI／舊 snapshot／舊測試用嘅彙總欄位。
+## poison_until＝最遲到期時間；poison_dps＝所有生效層總和；poison_armor_shred＝最大破甲。
+func _sync_poison(monster: MonsterState, at_time: float = -1.0) -> void:
+	_prune_poison(monster, at_time)
+	var total_dps: float = 0.0
+	var max_until: float = 0.0
+	var max_shred: float = 0.0
+	var any_burn: bool = false
+	for st in monster.poison_stacks:
+		total_dps += float(st.get("dps", 0.0))
+		max_until = max(max_until, float(st.get("until", 0.0)))
+		max_shred = max(max_shred, float(st.get("shred", 0.0)))
+		if bool(st.get("burn", false)):
+			any_burn = true
+	monster.poison_dps = total_dps
+	monster.poison_until = max_until if total_dps > 0.0 else 0.0
+	monster.poison_armor_shred = max_shred
+	if not any_burn:
+		monster.burn_explode = false
+
+
+func _has_active_burn(monster: MonsterState) -> bool:
+	for st in monster.poison_stacks:
+		if st is Dictionary and bool(st.get("burn", false)) and state.t < float(st.get("until", 0.0)):
+			return true
+	# 舊 snapshot／外部直接設欄位嘅 fallback
+	return monster.poison_stacks.is_empty() and monster.burn_explode and state.t < monster.poison_until
+
+
+func _clear_poison(monster: MonsterState) -> void:
+	monster.poison_stacks = []
+	monster.poison_until = 0.0
+	monster.poison_dps = 0.0
+	monster.poison_armor_shred = 0.0
+	monster.burn_explode = false
+
+
+func _apply_poison(monster: MonsterState, dps: float, time: float, shred: float = 0.0,
+		stack: bool = false, burn: bool = false, spread: bool = false) -> void:
+	if dps <= 0.0 or time <= 0.0:
+		return
+	_prune_poison(monster)
+	var until: float = state.t + time
+	if stack:
+		# 累毒：每次獨立一層，獨立計時，可無限疊加。
+		monster.poison_stacks.append(_poison_entry(dps, until, shred, burn, spread, false))
 	else:
-		monster.poison_dps = dps
-		monster.poison_until = state.t + time
-		monster.poison_armor_shred = shred
+		# 舊式：同類（毒／燃燒分開）取最高 dps、最遲到期、最高破甲。
+		var merged: bool = false
+		for st in monster.poison_stacks:
+			if not bool(st.get("merge", false)) or bool(st.get("burn", false)) != burn:
+				continue
+			st["dps"] = max(float(st.get("dps", 0.0)), dps)
+			st["until"] = max(float(st.get("until", 0.0)), until)
+			if shred > 0.0:
+				st["shred"] = max(float(st.get("shred", 0.0)), shred)
+			merged = true
+			break
+		if not merged:
+			monster.poison_stacks.append(_poison_entry(dps, until, shred, burn, spread, true))
+	_sync_poison(monster)
 
 
 func _update_combat(dt: float) -> void:
@@ -1615,7 +1804,8 @@ func _update_combat(dt: float) -> void:
 		pi += 1
 		if not pm.alive:
 			continue
-		if state.t < pm.poison_until and pm.poison_dps > 0.0:
+		_sync_poison(pm)
+		if pm.poison_dps > 0.0:
 			_apply_raw_damage(pm, pm.poison_dps * dt)
 
 	var ti: int = 0
@@ -1652,24 +1842,26 @@ func _update_combat(dt: float) -> void:
 				_emit_shot(tower, target, cast_id, aoe_i, cast_size)
 				_hit(target, damage, true, false, flame_delay + flame_stagger * float(mini(aoe_i, 3)))
 				if eff.has("burn_dps"):
-					_apply_poison(target, float(eff["burn_dps"]), float(eff.get("burn_time", 0.0)))
+					_apply_poison(target, float(eff["burn_dps"]), float(eff.get("burn_time", 0.0)), 0.0, false, true, false)
 					if bool(eff.get("burn_explode", false)):
 						target.burn_explode = true
 				aoe_i += 1
 			continue
 
-		# 連鎖閃電
+		# 連鎖閃電（不減傷；Lv3/Lv5 每跳遞增；Lv5 可重複彈跳；單體時剩餘連鎖併入同一擊）
 		if def.has("chain") and int(def["chain"]) > 0:
 			var chain_aa: bool = GameData.is_anti_air(tower.type)
 			var chain_count: int = int(eff.get("chain", def["chain"]))
-			var stun_time: float = float(eff.get("stun_time", 0.0))
+			var chain_gain: float = float(eff.get("chain_gain", 0.0))
+			var single_gain: float = float(eff.get("chain_single_gain", 0.0))
+			var chain_repeat: bool = bool(eff.get("chain_repeat", false))
 			var hit_ids: Dictionary = {}
 			var current: MonsterState = targets[0]
 			var hop: int = 0
-			# 先收集成條鏈（唔改傷害），再一次過按 hop 次序發 shot／結算。
-			var hops: Array = []
+			# 先收集唯一目標嘅鏈（每次揀最近、未打過嘅目標）。
+			var unique: Array = []
 			while hop <= chain_count and current != null:
-				hops.append(current)
+				unique.append(current)
 				hit_ids[current.id] = true
 				var next: MonsterState = null
 				var best_dist: float = INF
@@ -1688,14 +1880,34 @@ func _update_combat(dt: float) -> void:
 				hop += 1
 			var tesla_cast: int = _new_cast_id()
 			var tesla_hop_delay: float = GameData.shot_hit_delay(tower.type)
-			var jump_damage: float = damage
-			for hi in range(hops.size()):
-				var hop_target: MonsterState = hops[hi]
-				_emit_shot(tower, hop_target, tesla_cast, hi, hops.size())
-				_hit(hop_target, jump_damage, false, false, tesla_hop_delay * float(hi + 1))
-				if hop_target.alive and stun_time > 0.0:
-					hop_target.stun_until = max(hop_target.stun_until, state.t + stun_time)
-				jump_damage *= GameData.CHAIN_FALLOFF
+			if unique.size() <= 1 and single_gain > 0.0:
+				# 單體目標：每個剩餘連鎖 +single_gain 傷害（併成一下）。
+				var only_target: MonsterState = unique[0]
+				var single_damage: float = damage * (1.0 + single_gain * float(chain_count))
+				_emit_shot(tower, only_target, tesla_cast, 0, 1)
+				_hit(only_target, single_damage, false, false, tesla_hop_delay)
+				continue
+			var seq: Array = unique.duplicate()
+			if chain_repeat and unique.size() >= 2:
+				var si: int = 0
+				while seq.size() < chain_count + 1:
+					seq.append(unique[si % unique.size()])
+					si += 1
+			var shot_total: int = 0
+			for seq_m in seq:
+				var seq_target: MonsterState = seq_m
+				if seq_target.alive:
+					shot_total += 1
+			var emitted: int = 0
+			for hi in range(seq.size()):
+				var hop_target: MonsterState = seq[hi]
+				if not hop_target.alive:
+					continue
+				_emit_shot(tower, hop_target, tesla_cast, emitted, shot_total)
+				emitted += 1
+				# 第 0 跳 = 100%；之後每跳 +chain_gain。
+				var hop_damage: float = damage * (1.0 + chain_gain * float(hi))
+				_hit(hop_target, hop_damage, false, false, tesla_hop_delay * float(hi + 1))
 			continue
 
 		var has_splash: bool = def.has("splash") and float(def["splash"]) > 0.0
@@ -1705,11 +1917,6 @@ func _update_combat(dt: float) -> void:
 		if bool(eff.get("focus", false)) and hit_targets.size() < focus_count:
 			while hit_targets.size() < focus_count:
 				hit_targets.append(hit_targets[0])
-
-		var freeze_due: bool = false
-		if eff.has("freeze_every"):
-			tower.shots += 1
-			freeze_due = int(eff["freeze_every"]) > 0 and tower.shots % int(eff["freeze_every"]) == 0
 
 		var splash_aa: bool = GameData.is_anti_air(tower.type)
 		var volley_cast: int = _new_cast_id()
@@ -1751,24 +1958,26 @@ func _update_combat(dt: float) -> void:
 						target.shred_until = max(target.shred_until, state.t + float(eff.get("shred_time", 2.0)))
 						target.shred_flat = max(target.shred_flat, float(eff["shred_flat"]))
 
-			# 冰塔減速
-			if def.has("slow") and target.alive:
-				_apply_slow(target, float(def["slow"]["pct"]), float(def["slow"]["duration"]))
+			# 冰塔減速（Lv5 減速效果 +20%，用 eff.slow_pct 覆蓋基礎值）
+			var has_frost_slow: bool = def.has("slow")
+			var frost_slow_pct: float = float(eff.get("slow_pct", float(def["slow"]["pct"]) if has_frost_slow else 0.0))
+			if has_frost_slow and target.alive:
+				_apply_slow(target, frost_slow_pct, float(def["slow"]["duration"]))
 
-			# 冰塔 Lv3／Lv5 凍結
-			if freeze_due and eff.has("freeze_time"):
-				var freeze_time: float = float(eff["freeze_time"])
-				var freeze_radius: float = float(eff.get("freeze_radius", 0.0))
-				if freeze_radius > 0.0:
-					for other in state.monsters.duplicate():
-						if not other.alive or other.lane != tower.lane or other.spawn_delay > 0.0:
-							continue
-						if GameData.MONSTERS[other.type]["traits"].has("unslowable"):
-							continue
-						if _hypot(other.x - tx, other.y - ty) <= freeze_radius:
-							other.stun_until = max(other.stun_until, state.t + freeze_time)
-				elif target.alive and not GameData.MONSTERS[target.type]["traits"].has("unslowable"):
-					target.stun_until = max(target.stun_until, state.t + freeze_time)
+			# 冰塔 Lv3／Lv5：所有攻擊變成範圍 1 格（目標周圍敵人同樣受傷及減速）
+			if has_frost_slow and eff.has("aoe_radius"):
+				var frost_radius: float = float(eff["aoe_radius"])
+				var frost_duration: float = float(def["slow"]["duration"])
+				for other in state.monsters.duplicate():
+					if other == target or not other.alive or other.lane != tower.lane or other.spawn_delay > 0.0:
+						continue
+					if _is_hidden(other):
+						continue
+					if _hypot(other.x - tx, other.y - ty) > frost_radius:
+						continue
+					_hit(other, damage, true, false, volley_delay)
+					if other.alive:
+						_apply_slow(other, frost_slow_pct, frost_duration)
 
 			# 哨塔／狙擊 Lv5 標記（Lv5 哨塔擴散到目標周圍）
 			if eff.has("mark_time"):
@@ -1781,28 +1990,11 @@ func _update_combat(dt: float) -> void:
 						if _hypot(other.x - tx, other.y - ty) <= mark_radius:
 							_apply_mark(other, float(eff["mark_time"]), float(eff.get("mark_vuln", 0.0)))
 
-			# 毒塔本體中毒（Lv5 期間破甲）
+			# 毒塔本體中毒（Lv3 累毒可無限疊加；Lv5 毒王死亡傳播）
 			if def.has("poison") and target.alive:
 				var pdps: float = float(def["poison"]["dps"]) * float(GameData.tower_level_mod(tower.level)["damage"])
-				_apply_poison(target, pdps, float(def["poison"]["duration"]), float(eff.get("poison_armor_shred", 0.0)))
-
-			# 毒塔 Lv3／Lv5 毒霧
-			if eff.has("mist_radius"):
-				var mist_radius: float = float(eff["mist_radius"])
-				var mist_chance: float = float(eff.get("mist_chance", 1.0))
-				var mist_dps: float = float(eff.get("mist_dps", 0.0))
-				var mist_time: float = float(eff.get("mist_time", 0.0))
-				var mist_shred: float = float(eff.get("poison_armor_shred", 0.0))
-				for other in state.monsters.duplicate():
-					if other == target or not other.alive or other.lane != tower.lane or other.spawn_delay > 0.0:
-						continue
-					if GameData.is_flying(other.type):
-						continue
-					if _hypot(other.x - tx, other.y - ty) > mist_radius:
-						continue
-					if mist_chance < 1.0 and rng.next_float() >= mist_chance:
-						continue
-					_apply_poison(other, mist_dps, mist_time, mist_shred)
+				_apply_poison(target, pdps, float(def["poison"]["duration"]), float(eff.get("poison_armor_shred", 0.0)),
+					bool(eff.get("poison_stack", false)), false, bool(eff.get("poison_spread", false)))
 
 
 func _new_cast_id() -> int:
@@ -1815,13 +2007,15 @@ func _new_cast_id() -> int:
 ## target_flying）純粹畀 UI 分組同追蹤，唔影響模擬結果。
 func _emit_shot(tower: TowerState, target: MonsterState, cast_id: int = -1, order: int = 0, cast_size: int = 1) -> void:
 	_emit({
-		"event": "shot", "tower_id": tower.id, "lane": tower.lane,
+		"event": "shot", "tower_id": tower.id, "tower_owner": tower.owner, "lane": tower.lane,
 		"tower_type": tower.type, "col": tower.col, "row": tower.row,
 		"x": target.x, "y": target.y,
 		"cast_id": cast_id, "order": order, "cast_size": cast_size,
 		"target_id": target.id,
 		"target_r": float(GameData.MONSTER_RADIUS.get(target.type, 12.0)),
 		"target_flying": GameData.is_flying(target.type),
+		"target_type": target.type, "target_owner": target.owner,
+		"hidden": is_hidden_monster(target),
 	})
 
 
@@ -1967,5 +2161,329 @@ func _update_elimination() -> void:
 func _update_time_limit() -> void:
 	if state.status != "running":
 		return
-	if state.t >= GameData.MATCH_TIME_LIMIT - 1e-6:
+	if state.t >= state.time_limit - 1e-6:
 		_finish_match("time")
+
+
+# ---------------------------------------------------------------------------
+# 網絡：快照／事件過濾（Slice 1 權威伺服器）
+# ---------------------------------------------------------------------------
+
+## 事件對 viewer 可唔可見（規則見 docs/online-architecture.md §5.6）。
+## server 會為每個已連線人類 viewer 呼叫一次；未知事件一律唔送。
+func events_for(viewer_id: String, events: Array) -> Array:
+	var out: Array = []
+	for ev in events:
+		if not (ev is Dictionary):
+			continue
+		if _event_visible_to(ev, viewer_id):
+			out.append(ev)
+	return out
+
+
+func _event_visible_to(ev: Dictionary, viewer_id: String) -> bool:
+	if viewer_id == "":
+		return true
+	var kind: String = str(ev.get("event", ""))
+	match kind:
+		"incomeFast":
+			return true
+		"income", "monsterUpgraded":
+			return str(ev.get("player", "")) == viewer_id
+		"baseWave", "eliminated", "matchEnd", "towersCleared", "summoned", \
+				"towerBuilt", "towerUpgraded", "towerDestroyed":
+			return true
+		"leak", "leakEnd":
+			var victim: String = str(ev.get("victim", ""))
+			return _event_monster_visible(int(ev.get("monster_id", -1)), viewer_id,
+					bool(ev.get("hidden", false)), str(ev.get("owner", "")), [victim])
+		"teleport", "breath", "explode":
+			return _event_monster_visible(int(ev.get("monster_id", -1)), viewer_id,
+					bool(ev.get("hidden", false)), str(ev.get("owner", "")), [])
+		"shot":
+			if str(ev.get("tower_owner", "")) == viewer_id:
+				return true
+			return _event_monster_visible(int(ev.get("target_id", -1)), viewer_id,
+					bool(ev.get("hidden", false)), str(ev.get("target_owner", "")), [])
+		"kill":
+			var defender: String = str(ev.get("defender", ""))
+			return _event_monster_visible(int(ev.get("monster_id", -1)), viewer_id,
+					bool(ev.get("hidden", false)), str(ev.get("owner", "")), [defender])
+		_:
+			return false
+
+
+## 產生俾 viewer_id 睇嘅快照（Dictionary；由 SnapshotCodec 編碼）。
+## 規則：所有塔公開；怪獸只包 viewer 見到嘅；金／收入／怪獸等級／牌組／星級／
+## 天賦只包自己；永唔包 seed／rng／incoming／AI 難度／對手牌組。
+func _snapshot_poison_stacks(monster: MonsterState) -> Array:
+	var out: Array = []
+	for st in monster.poison_stacks:
+		if not (st is Dictionary):
+			continue
+		out.append(_poison_entry(
+			float(st.get("dps", 0.0)), float(st.get("until", 0.0)), float(st.get("shred", 0.0)),
+			bool(st.get("burn", false)), bool(st.get("spread", false)), bool(st.get("merge", false))))
+	return out
+
+
+func snapshot_for(viewer_id: String) -> Dictionary:
+	var players_out: Array = []
+	for p in state.players:
+		var is_self: bool = p.id == viewer_id
+		var row: Dictionary = {
+			"id": p.id, "index": p.index, "is_ai": p.is_ai,
+			"hp": p.hp, "alive": p.alive,
+			"killed_bounty": p.killed_bounty, "eliminated_at": p.eliminated_at,
+			"aggression": 1.0 if not is_self else p.aggression,
+		}
+		if is_self:
+			row["gold"] = p.gold
+			row["income"] = p.income
+			row["monster_levels"] = p.monster_levels.duplicate(true)
+			row["tower_cards"] = p.tower_cards.duplicate()
+			row["monster_cards"] = p.monster_cards.duplicate()
+			row["tower_stars"] = p.tower_stars.duplicate(true)
+			row["monster_stars"] = p.monster_stars.duplicate(true)
+			row["talent_mods"] = p.talent_mods.duplicate(true)
+		players_out.append(row)
+
+	var towers_out: Array = []
+	for tw in state.towers:
+		towers_out.append({
+			"id": tw.id, "type": tw.type, "level": tw.level, "owner": tw.owner,
+			"lane": tw.lane, "col": tw.col, "row": tw.row,
+			"hp": tw.hp, "max_hp": tw.max_hp, "cooldown": tw.cooldown, "shots": tw.shots,
+		})
+
+	var monsters_out: Array = []
+	for m in state.monsters:
+		if not m.alive:
+			continue
+		if not is_visible_to(m, viewer_id):
+			continue
+		var row: Dictionary = {"id": m.id, "type": m.type, "owner": m.owner, "lane": m.lane,
+			"x": m.x, "y": m.y, "hp": m.hp, "max_hp": m.max_hp, "level": m.level, "star": m.star,
+			"slow_until": m.slow_until, "slow_pct": m.slow_pct, "revealed": m.revealed,
+			"bounty_scale": m.bounty_scale, "attack_cooldown": m.attack_cooldown,
+			"target_tower_id": m.target_tower_id, "alive": true,
+			"shield": m.shield, "max_shield": m.max_shield,
+			"shield_cooldown": m.shield_cooldown, "heal_cooldown": m.heal_cooldown,
+			"poison_until": m.poison_until, "poison_dps": m.poison_dps,
+			"poison_stacks": _snapshot_poison_stacks(m),
+			"spawn_delay": m.spawn_delay, "armor_bonus": m.armor_bonus,
+			"speed_mult": m.speed_mult, "leak_bonus": m.leak_bonus,
+			"stun_until": m.stun_until, "marked_until": m.marked_until,
+			"marked_vuln": m.marked_vuln, "shred_until": m.shred_until,
+			"shred_flat": m.shred_flat, "poison_armor_shred": m.poison_armor_shred,
+			"burn_explode": m.burn_explode, "last_stand_used": m.last_stand_used,
+			"revive_used": m.revive_used, "invuln_until": m.invuln_until,
+			"ability_used": m.ability_used, "breath_cd": m.breath_cd,
+			"hidden_prev": m.hidden_prev, "hit_until": m.hit_until,
+		}
+		monsters_out.append(row)
+
+	var rank_out: Array = []
+	for e in state.rank:
+		rank_out.append({
+			"player": str(e.get("player", "")), "index": int(e.get("index", 0)),
+			"rank": int(e.get("rank", 0)), "hp": int(e.get("hp", 0)),
+			"alive": bool(e.get("alive", false)),
+			"eliminated_at": float(e.get("eliminated_at", -1.0)),
+			"killed_bounty": int(e.get("killed_bounty", 0)),
+		})
+
+	return {
+		"v": 2,
+		"viewer": viewer_id,
+		"tick": step_count,
+		"income_tick": state.tick,
+		"t": state.t,
+		"next_income_at": state.next_income_at,
+		"next_base_wave_at": state.next_base_wave_at,
+		"fast_income": state.fast_income,
+		"status": state.status,
+		"time_limit": state.time_limit,
+		"winner": str(state.winner) if state.winner != null else "",
+		"end_reason": state.end_reason,
+		"ended_at": state.ended_at,
+		"rank": rank_out,
+		"players": players_out,
+		"towers": towers_out,
+		"monsters": monsters_out,
+	}
+
+
+## 將快照還原成 client 用嘅唯讀狀態（唔會 step／跑 AI；純粹畀 UI／預測查詢）。
+## 會重建所有 lane 嘅 blocked 同距離場（由 towers 推導）。
+func apply_snapshot(snap: Dictionary) -> void:
+	if snap == null or not (snap is Dictionary):
+		return
+	var new_state := MatchState.new()
+	new_state.t = float(snap.get("t", 0.0))
+	new_state.tick = int(snap.get("income_tick", 0))
+	new_state.next_income_at = float(snap.get("next_income_at", 0.0))
+	new_state.next_base_wave_at = float(snap.get("next_base_wave_at", 0.0))
+	new_state.fast_income = bool(snap.get("fast_income", false))
+	new_state.status = str(snap.get("status", "running"))
+	new_state.time_limit = float(snap.get("time_limit", GameData.MATCH_TIME_LIMIT))
+	if new_state.time_limit <= 0.0:
+		new_state.time_limit = float(GameData.MATCH_TIME_LIMIT)
+	var winner_s: String = str(snap.get("winner", ""))
+	new_state.winner = winner_s if winner_s != "" else null
+	new_state.end_reason = str(snap.get("end_reason", ""))
+	new_state.ended_at = float(snap.get("ended_at", 0.0))
+	new_state.rank = []
+	for e in snap.get("rank", []):
+		if e is Dictionary:
+			new_state.rank.append({
+				"player": str(e.get("player", "")), "index": int(e.get("index", 0)),
+				"rank": int(e.get("rank", 0)), "hp": int(e.get("hp", 0)),
+				"alive": bool(e.get("alive", false)),
+				"eliminated_at": float(e.get("eliminated_at", -1.0)),
+				"killed_bounty": int(e.get("killed_bounty", 0)),
+				"is_ai": false, "difficulty": "",
+			})
+
+	var players: Array = []
+	for prow in snap.get("players", []):
+		if not (prow is Dictionary):
+			continue
+		var p := PlayerState.new()
+		p.id = str(prow.get("id", ""))
+		p.index = int(prow.get("index", players.size()))
+		p.is_ai = bool(prow.get("is_ai", false))
+		p.difficulty = ""
+		p.aggression = float(prow.get("aggression", 1.0))
+		p.hp = float(prow.get("hp", 0.0))
+		p.alive = bool(prow.get("alive", false))
+		p.killed_bounty = int(prow.get("killed_bounty", 0))
+		p.eliminated_at = float(prow.get("eliminated_at", -1.0))
+		p.gold = int(prow.get("gold", 0))
+		p.income = int(prow.get("income", 0))
+		var ml = prow.get("monster_levels", {})
+		p.monster_levels = ml.duplicate(true) if ml is Dictionary else {}
+		var tc = prow.get("tower_cards", [])
+		p.tower_cards = tc.duplicate() if tc is Array else []
+		var mc = prow.get("monster_cards", [])
+		p.monster_cards = mc.duplicate() if mc is Array else []
+		var ts = prow.get("tower_stars", {})
+		p.tower_stars = ts.duplicate(true) if ts is Dictionary else {}
+		var ms = prow.get("monster_stars", {})
+		p.monster_stars = ms.duplicate(true) if ms is Dictionary else {}
+		var tm = prow.get("talent_mods", {})
+		p.talent_mods = tm.duplicate(true) if tm is Dictionary else {}
+		players.append(p)
+	new_state.players = players
+	# 補齊 4 個座位（萬一快照唔完整）。
+	while new_state.players.size() < GameData.FACTIONS.size():
+		var idx: int = new_state.players.size()
+		var p2 := PlayerState.new()
+		p2.id = str(GameData.FACTIONS[idx]["id"])
+		p2.index = idx
+		p2.alive = false
+		new_state.players.append(p2)
+
+	new_state.towers = []
+	for trow in snap.get("towers", []):
+		if not (trow is Dictionary):
+			continue
+		var tw := TowerState.new()
+		tw.id = int(trow.get("id", 0))
+		tw.type = str(trow.get("type", ""))
+		tw.level = int(trow.get("level", 1))
+		tw.owner = str(trow.get("owner", ""))
+		tw.lane = int(trow.get("lane", 0))
+		tw.col = int(trow.get("col", 0))
+		tw.row = int(trow.get("row", 0))
+		tw.hp = float(trow.get("hp", 0.0))
+		tw.max_hp = float(trow.get("max_hp", 0.0))
+		tw.cooldown = float(trow.get("cooldown", 0.0))
+		tw.shots = int(trow.get("shots", 0))
+		new_state.towers.append(tw)
+
+	new_state.monsters = []
+	for mrow in snap.get("monsters", []):
+		if not (mrow is Dictionary):
+			continue
+		var m := MonsterState.new()
+		m.id = int(mrow.get("id", 0))
+		m.type = str(mrow.get("type", ""))
+		m.owner = str(mrow.get("owner", ""))
+		m.lane = int(mrow.get("lane", 0))
+		m.x = float(mrow.get("x", 0.0))
+		m.y = float(mrow.get("y", 0.0))
+		m.hp = float(mrow.get("hp", 0.0))
+		m.max_hp = float(mrow.get("max_hp", 0.0))
+		m.level = int(mrow.get("level", 1))
+		m.star = int(mrow.get("star", 1))
+		m.slow_until = float(mrow.get("slow_until", 0.0))
+		m.slow_pct = float(mrow.get("slow_pct", 0.0))
+		m.revealed = bool(mrow.get("revealed", true))
+		m.bounty_scale = float(mrow.get("bounty_scale", 1.0))
+		m.attack_cooldown = float(mrow.get("attack_cooldown", 0.0))
+		m.target_tower_id = int(mrow.get("target_tower_id", -1))
+		m.alive = bool(mrow.get("alive", true))
+		m.shield = float(mrow.get("shield", 0.0))
+		m.max_shield = float(mrow.get("max_shield", 0.0))
+		m.shield_cooldown = float(mrow.get("shield_cooldown", 0.0))
+		m.heal_cooldown = float(mrow.get("heal_cooldown", 0.0))
+		m.poison_until = float(mrow.get("poison_until", 0.0))
+		m.poison_dps = float(mrow.get("poison_dps", 0.0))
+		m.poison_stacks = []
+		var stk_raw = mrow.get("poison_stacks", [])
+		if stk_raw is Array:
+			for st_row in stk_raw:
+				if not (st_row is Dictionary):
+					continue
+				m.poison_stacks.append(_poison_entry(
+					float(st_row.get("dps", 0.0)), float(st_row.get("until", 0.0)), float(st_row.get("shred", 0.0)),
+					bool(st_row.get("burn", false)), bool(st_row.get("spread", false)), bool(st_row.get("merge", false))))
+		m.spawn_delay = float(mrow.get("spawn_delay", 0.0))
+		m.armor_bonus = int(mrow.get("armor_bonus", 0))
+		m.speed_mult = float(mrow.get("speed_mult", 1.0))
+		m.leak_bonus = int(mrow.get("leak_bonus", 0))
+		m.stun_until = float(mrow.get("stun_until", 0.0))
+		m.marked_until = float(mrow.get("marked_until", 0.0))
+		m.marked_vuln = float(mrow.get("marked_vuln", 0.0))
+		m.shred_until = float(mrow.get("shred_until", 0.0))
+		m.shred_flat = float(mrow.get("shred_flat", 0.0))
+		m.poison_armor_shred = float(mrow.get("poison_armor_shred", 0.0))
+		m.burn_explode = bool(mrow.get("burn_explode", false))
+		if m.poison_stacks.is_empty() and new_state.t < m.poison_until and m.poison_dps > 0.0:
+			# 舊 snapshot（冇 poison_stacks）→ 遷移成單層合併毒。
+			m.poison_stacks.append(_poison_entry(
+				m.poison_dps, m.poison_until, m.poison_armor_shred, m.burn_explode, false, true))
+		_sync_poison(m, new_state.t)
+		m.last_stand_used = bool(mrow.get("last_stand_used", false))
+		m.revive_used = bool(mrow.get("revive_used", false))
+		m.invuln_until = float(mrow.get("invuln_until", 0.0))
+		m.ability_used = bool(mrow.get("ability_used", false))
+		m.breath_cd = float(mrow.get("breath_cd", 0.0))
+		m.hidden_prev = bool(mrow.get("hidden_prev", false))
+		m.hit_until = float(mrow.get("hit_until", 0.0))
+		new_state.monsters.append(m)
+
+	new_state.incoming = [0, 0, 0, 0]
+	var lanes: Array = []
+	for index in range(GameData.FACTIONS.size()):
+		var lane := LaneState.new()
+		lane.index = index
+		lane.owner = str(GameData.FACTIONS[index]["id"])
+		lane.blocked = PackedByteArray()
+		lane.blocked.resize(GameData.CELL_COUNT)
+		lane.dist = PackedInt32Array()
+		lane.dist.resize(GameData.CELL_COUNT)
+		lane.dirty = true
+		lanes.append(lane)
+	new_state.lanes = lanes
+	for tw in new_state.towers:
+		if tw.lane >= 0 and tw.lane < lanes.size():
+			_set_block(lanes[tw.lane], tw.col, tw.row, true)
+	for lane in lanes:
+		_recompute_lane(lane)
+
+	state = new_state
+	step_count = int(snap.get("tick", step_count))
+	_aura_sources.clear()
+	_refresh_aura_sources()

@@ -169,6 +169,10 @@ func _run() -> void:
 	_check(main.missions_tab == "weekly", "→ 切每週 tab")
 	_key(main, KEY_A)
 	_check(main.missions_tab == "daily", "A 切每日 tab")
+	_key(main, KEY_TAB)
+	_check(main.missions_tab == "weekly", "Tab 切每週 tab")
+	_key(main, KEY_TAB)
+	_check(main.missions_tab == "daily", "Tab 切返每日 tab")
 	_click(main, _center(main._missions_tab_rect("weekly")))
 	_check(main.missions_tab == "weekly", "滑鼠撳每週 tab")
 	main.meta.missions["weekly"]["w_play"]["progress"] = 12
@@ -1123,7 +1127,9 @@ func _run() -> void:
 	_key(main, KEY_ESCAPE)
 	_check(main.overlay == "" and main.collection_selected == "", "閂詳情返收藏")
 	# 五階篩選
+	var idle_key_all: String = main._idle_scene_key()
 	_click(main, _center(main._collection_filter_rect(1)))
+	_check(main._idle_scene_key() != idle_key_all, "idle redraw gate：改 filter 會令畫面 key 變（唔會卡住唔重畫）")
 	_check(main.collection_filter == "tower" and main._collection_filtered_ids().size() == 12, "收藏篩選：塔 12 張")
 	_click(main, _center(main._collection_filter_rect(2)))
 	_check(main.collection_filter == "wood" and main._collection_filtered_ids().size() == 4, "收藏篩選：木 4 張")
@@ -1145,6 +1151,11 @@ func _run() -> void:
 	main.meta.card_entry("arrow")["shards"] = GameData.star_shard_cost("arrow", 2)
 	var counts0: Dictionary = main._collection_counts()
 	_check(int(counts0["unlocked"]) == 12 and int(counts0["unlockable"]) == 1 and int(counts0["ready"]) == 1, "計數：已解鎖 12／可解鎖 1／可升星 1")
+	var mprog: Dictionary = main._menu_collection_progress(counts0)
+	_check(str(mprog["text"]) == "12／32 張" and str(mprog["rail_text"]) == "12／32 張" and not bool(mprog["all_done"]), "主選單收藏進度分母用總卡數 32")
+	_check(absf(float(mprog["ratio"]) - 12.0 / 32.0) < 0.001, "收藏進度條比例 = 已解鎖／總卡數")
+	var mprog_done: Dictionary = main._menu_collection_progress({"unlocked": GameData.ALL_CARD_IDS.size()})
+	_check(bool(mprog_done["all_done"]) and str(mprog_done["text"]) == "已全集齊", "32／32 先顯示已全集齊")
 	_click(main, _center(main._collection_unlockable_rect()))
 	_check(main.collection_filter == "unlockable" and main._collection_filtered_ids() == ["sniper"], "可解鎖 chip 篩選")
 	_click(main, _center(main._collection_unlockable_rect()))
@@ -1398,6 +1409,13 @@ func _run() -> void:
 	main.meta.card_entry(cid)["shards"] = 0
 	_click(main, _center(main._card_detail_star_rect()))
 	_check(main.star_confirm_card_id == "" and main.meta.get_stars(cid) == 2 and main.overlay == "card_detail", "詳情內碎片不足唔會開升星確認")
+	# 詳情內寶石掣唔夠寶石：同商店一致用 toast 擋，唔開 confirm
+	var gems_keep: int = main.meta.gems
+	main.meta.gems = 0
+	main.toast_text = ""
+	_click(main, _center(main._card_detail_gem_rect()))
+	_check(main.overlay == "card_detail" and main.toast_text.contains("寶石不足"), "詳情寶石掣唔夠寶石：toast 擋住唔開 confirm")
+	main.meta.gems = gems_keep
 	# 碎片夠：視窗內升星掣開確認 → 確定升 3★（局內 Lv4）
 	var need3: int = GameData.star_shard_cost(cid, 3)
 	_check(need3 == 20, "木階 2★→3★ 成本 20")
