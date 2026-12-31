@@ -61,6 +61,19 @@ C:\Users\<你嘅 Windows 用戶名>\AppData\Roaming\Godot\app_userdata\Lane Towe
   - `--perf-log-dir=DIR`（或 `--perf-log-dir DIR`）
   - `--perf-hud`（一開 game 就顯示 F4 HUD）
 
+#### Windows：開 exe 同時開 log（放喺 exe 隔籬）
+
+Release export 預設唔開，所以 `%APPDATA%\...\perf_logs\` 唔會自動出現。喺 `LaneTowerWars.exe` 同一個 folder 放一個 `.bat`：
+
+```bat
+@echo off
+set "DIR=%~dp0"
+if not exist "%DIR%perf_logs" mkdir "%DIR%perf_logs"
+start "" "%DIR%LaneTowerWars.exe" --perf-log=on --perf-hud --perf-log-dir="%DIR%perf_logs"
+```
+
+之後 log 會寫去 exe 隔籬嘅 `perf_logs\`。Server 同理：`LaneTowerWarsServer.x86_64 --headless -- --perf-log=on --perf-log-dir=DIR`（或 config JSON）。
+
 ### Server（`server/server_config.gd`）
 
 - 預設 `perf_log = auto`：debug build 且唔係測試 run 就開；release export 預設關。

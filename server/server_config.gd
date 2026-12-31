@@ -35,6 +35,7 @@ Usage: <binary> --headless [options]
   --ready-timeout=SEC   Wait for humans HELLO+READY before AI takeover (default 15)
   --snapshot-hz=N       Snapshots per second (default 10)
   --exit-delay=SEC      Delay after match end before exit (default 2)
+  --exit-on-end         Quit after match end (default)
   --no-exit             Keep running after match end (do not quit)
   --match-id=ID         Require C_HELLO.match_id == ID (optional)
   --join-token=TOKEN    Require C_HELLO.join_token == TOKEN (optional)
@@ -80,7 +81,7 @@ static func parse(args: Array, user_args: Array = []) -> Dictionary:
 			cfg["exit_on_end"] = false
 			i += 1
 			continue
-		if arg == "--exit":
+		if arg == "--exit" or arg == "--exit-on-end":
 			cfg["exit_on_end"] = true
 			i += 1
 			continue
@@ -97,7 +98,8 @@ static func parse(args: Array, user_args: Array = []) -> Dictionary:
 				i += 1
 			else:
 				key = arg.substr(2)
-				if i + 1 < all_args.size():
+				# 下一個係另一個 flag（--xxx）就唔好當佢係值吞咗
+				if i + 1 < all_args.size() and not str(all_args[i + 1]).begins_with("--"):
 					val = str(all_args[i + 1])
 					i += 2
 				else:

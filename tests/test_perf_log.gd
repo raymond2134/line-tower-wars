@@ -84,6 +84,13 @@ func _test_server_config() -> void:
 	_check(str(ServerConfig.parse(["--no-perf-log"]).get("perf_log", "")) == "off", "flag --no-perf-log")
 	_check(str(ServerConfig.parse(["--perf-log-dir=/tmp/x"]).get("perf_log_dir", "")) == "/tmp/x", "flag --perf-log-dir=")
 	_check(str(ServerConfig.parse(["--perf-log", "bogus"]).get("perf_log", "")) == "auto", "invalid perf_log ignored")
+	# 回歸：未知無值 flag（--exit-on-end）唔可以吞咗下一個 flag（曾令 exported server 收唔到 --perf-log=on）
+	var after_exit: Dictionary = ServerConfig.parse(["--exit-on-end", "--perf-log=on", "--perf-log-dir=/tmp/y"])
+	_check(str(after_exit.get("perf_log", "")) == "on", "--exit-on-end does not swallow --perf-log=on")
+	_check(str(after_exit.get("perf_log_dir", "")) == "/tmp/y", "--exit-on-end does not swallow --perf-log-dir=")
+	_check(bool(after_exit.get("exit_on_end", false)) == true, "--exit-on-end sets exit_on_end")
+	_check(str(ServerConfig.parse(["--unknown-flag", "--perf-log", "on"]).get("perf_log", "")) == "on", "unknown no-value flag does not swallow following flag")
+	_check(str(ServerConfig.parse(["--perf-log", "--perf-log-dir=/tmp/z"]).get("perf_log", "")) == "auto", "--perf-log without value ignored")
 	_check(ServerConfig.USAGE.contains("--perf-log="), "usage mentions --perf-log")
 	_check(ServerConfig.USAGE.contains("--perf-log-dir="), "usage mentions --perf-log-dir")
 

@@ -248,10 +248,10 @@ godot --headless --path . --script res://tests/test_net_protocol.gd   # 44 check
 godot --headless --path . --script res://tests/test_net_snapshot.gd   # 74 checks
 godot --headless --path . --script res://tests/test_net_match.gd      # 97 checks
 godot --headless --path . --script res://tests/test_ui_online.gd      # 44 checks（headless UI 連線流程）
-godot --headless --path . --script res://tests/test_perf_log.gd        # 46 checks（perf CSV／server config／短局寫檔）
+godot --headless --path . --script res://tests/test_perf_log.gd        # 51 checks（perf CSV／server config／短局寫檔）
 ```
 
-合共 4,743 checks。
+合共 4,748 checks。
 
 ### 性能內檢（perf log／F4 HUD）
 
