@@ -60,6 +60,7 @@ C:\Users\<你嘅 Windows 用戶名>\AppData\Roaming\Godot\app_userdata\Lane Towe
   - `--no-perf-log`（等同 off）
   - `--perf-log-dir=DIR`（或 `--perf-log-dir DIR`）
   - `--perf-hud`（一開 game 就顯示 F4 HUD）
+  - `--draw-cache=on|off|auto`（或 `--draw-cache on|off|auto`）、`--no-draw-cache`：繪圖快取開關；`auto` 喺 headless／測試 run 自動關
 
 #### Windows：開 exe 同時開 log（放喺 exe 隔籬）
 
@@ -90,9 +91,14 @@ start "" "%DIR%LaneTowerWars.exe" --perf-log=on --perf-hud --perf-log-dir="%DIR%
 1. FPS、frame dt、慢 frame 數（> 16.67 ms）、最大 dt；
 2. EMA（指數移動平均）`proc` / `draw` / `poll` / `apply` / `sim` ms；
 3. 怪物數（總數／本 lane）、snapshot age ms、RTT ms、今 frame 收到嘅 snapshot 數；
-4. 現正寫緊嘅 CSV 檔名（或 `CSV: 關（--perf-log=on 開）`）。
+4. 繪圖快取：`cache <state> baked <n> fail <n> tex <n> q <n>`（`state` = `on`／`off-arg`／`off-headless`／`off-nohost`／`fallback`；`baked` 累計成功烘圖數、`fail` 失敗數、`tex` 現存 texture 數、`q` 待烘 queue 長度）；
+5. 現正寫緊嘅 CSV 檔名（或 `CSV: 關（--perf-log=on 開）`）。
 
 F4 HUD 只係即時睇；詳細分析以 CSV 為準。
+
+### 繪圖快取（draw cache）
+
+放怪卡頓優化：固定賽道背景同怪獸 sprite 喺入局後按需要喺 `SubViewport` 烘一次做 texture，之後每 frame 只畫一個 quad（取代幾千個程序繪圖 command）。`--draw-cache=off`／`--no-draw-cache` 可以 A/B 對比；`--draw-cache=on` 喺 headless 會直接用 `off-headless`。烘圖失敗（null image／空圖／尺寸唔對）連續 3 次會自動 fallback 返程序繪圖，state 變 `fallback`，CSV meta 會見到。
 
 ---
 
@@ -110,7 +116,7 @@ F4 HUD 只係即時睇；詳細分析以 CSV 為準。
 
 ## 4. Client CSV 欄位（每 render frame 一行）
 
-Meta：`role=client`、`mode=online|offline`、`app`、`version`、`godot`、`pid`、`seat`、`online_host`、`online_port`、`budget_ms=16.67`、`started_at`。
+Meta：`role=client`、`mode=online|offline`、`app`、`version`、`godot`、`pid`、`seat`、`online_host`、`online_port`、`budget_ms=16.67`、`started_at`、`draw_cache`（`on`／`off-arg`／`off-headless`／`off-nohost`／`fallback`）；收檔時加 `draw_cache_baked`、`draw_cache_failed`、`draw_cache_dropped`（累計烘圖成功／失敗／過期丟棄數）。
 
 | 欄 | 意思 |
 | --- | --- |

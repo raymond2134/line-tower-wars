@@ -9,7 +9,7 @@ const NetClientScript := preload("res://scripts/net/net_client.gd")
 const ServerMainScript := preload("res://server/server_main.gd")
 const PerfLogScript := preload("res://scripts/perf_log.gd")
 
-const VERSION := "v1.0.0"
+const VERSION := "v1.1.2"
 const ONLINE_DEFAULT_HOST := "127.0.0.1"
 const ONLINE_DEFAULT_PORT := 7777
 
@@ -251,6 +251,7 @@ var _perf = null
 var _perf_wanted: bool = false
 var _perf_dir_override: String = ""
 var _perf_hud: bool = false
+var _draw_cache_mode: String = "auto"
 var _perf_frame: int = 0
 var _perf_prev_usec: int = 0
 var _perf_proc_usec: int = 0
@@ -308,6 +309,7 @@ func _ready() -> void:
 	set_process(true)
 	set_process_unhandled_key_input(true)
 	_perf_parse_args(OS.get_cmdline_args() + OS.get_cmdline_user_args())
+	battle_view.attach_draw_cache(self, _draw_cache_mode)
 	# CLI 直連：--connect=host:port（放喺 -- 後面嘅 user args 都得）
 	var connect_spec: String = _parse_connect_arg(OS.get_cmdline_args() + OS.get_cmdline_user_args())
 	if connect_spec != "":
@@ -386,6 +388,15 @@ func _perf_parse_args(args: Array) -> void:
 		elif s == "--perf-log-dir" and i + 1 < args.size():
 			_perf_dir_override = str(args[i + 1])
 			i += 1
+		elif s == "--no-draw-cache":
+			_draw_cache_mode = "off"
+		elif s.begins_with("--draw-cache="):
+			var dc: String = s.substr("--draw-cache=".length()).strip_edges().to_lower()
+			_draw_cache_mode = dc if dc in ["on", "off", "auto"] else "auto"
+		elif s == "--draw-cache" and i + 1 < args.size():
+			var dc2: String = str(args[i + 1]).strip_edges().to_lower()
+			_draw_cache_mode = dc2 if dc2 in ["on", "off", "auto"] else "auto"
+			i += 1
 		i += 1
 
 
@@ -417,6 +428,7 @@ func _perf_open() -> void:
 		"online_host": online_host if mode == "online" else "",
 		"online_port": online_port if mode == "online" else 0,
 		"budget_ms": PERF_FRAME_BUDGET_MS,
+		"draw_cache": battle_view.draw_cache_state() if battle_view != null else "off",
 		"started_at": Time.get_datetime_string_from_system(false, true),
 	}
 	if not pl.open(path, PERF_COLUMNS, meta, PERF_SUMMARY):
@@ -438,7 +450,14 @@ func _perf_open() -> void:
 func _perf_close(extra: Dictionary = {}) -> void:
 	if _perf == null:
 		return
-	_perf.close(extra)
+	var merged: Dictionary = extra.duplicate()
+	if battle_view != null:
+		var cs: Dictionary = battle_view.draw_cache_stats()
+		merged["draw_cache"] = battle_view.draw_cache_state()
+		merged["draw_cache_baked"] = int(cs.get("baked", 0))
+		merged["draw_cache_failed"] = int(cs.get("failed", 0))
+		merged["draw_cache_dropped"] = int(cs.get("dropped", 0))
+	_perf.close(merged)
 	_perf = null
 	_perf_log_name = ""
 
@@ -4021,6 +4040,8 @@ func _process(delta: float) -> void:
 	_perf_prev_usec = perf_now
 	var perf_t0: int = perf_now
 	_poll_online()
+	if battle_view != null:
+		battle_view.pump_draw_cache()
 	anim_time += delta
 	for m in motes:
 		m["x"] = fmod(float(m["x"]) + float(m["speed"]) * delta, 1600.0)
@@ -5520,7 +5541,7 @@ func _draw() -> void:
 
 
 func _draw_perf_hud() -> void:
-	var r: Rect2 = Rect2(12.0, 52.0, 404.0, 96.0)
+	var r: Rect2 = Rect2(12.0, 52.0, 404.0, 114.0)
 	_b01_panel(r, 8.0, Color(0.06, 0.07, 0.10, 0.86), B01_MUTED, 1.4, false)
 	var x: float = r.position.x + 12.0
 	var col_t := Color("#e8edf7")
@@ -5563,6 +5584,12 @@ func _draw_perf_hud() -> void:
 	_text("怪 %d（本線 %d）  snap age %dms  rtt %dms  q %d" % [
 		monsters, lane_monsters, snap_age, rtt, q_n], x, y, 13, age_col)
 	y += 19.0
+	if battle_view != null:
+		var dcs: Dictionary = battle_view.draw_cache_stats()
+		_text("cache %s  baked %d  fail %d  tex %d  q %d" % [
+			battle_view.draw_cache_state(), int(dcs.get("baked", 0)), int(dcs.get("failed", 0)),
+			int(dcs.get("cached", 0)), int(dcs.get("queued", 0))], x, y, 12, col_m)
+		y += 19.0
 	var log_txt: String = ("CSV: " + _perf_log_name) if _perf != null else "CSV: 關（--perf-log=on 開）"
 	_text(_fit_text(log_txt, r.size.x - 24.0, 12), x, y, 12, col_m)
 

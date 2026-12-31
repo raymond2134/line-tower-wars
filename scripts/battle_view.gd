@@ -48,6 +48,21 @@ const GRUNT_ANCHOR := Vector2(116.4, 186.7)
 const TOWER_SPRITE_SCALE := 0.25
 const TOWER_SPRITE_ANCHOR := Vector2(107.9, 190.3)
 const CREEP_RADIUS := GameData.MONSTER_RADIUS
+# 繪圖快取（v1.1.2）：靜態場地＋怪獸 sprite 烘做 texture，見 scripts/draw_cache.gd
+const DrawCacheScript := preload("res://scripts/draw_cache.gd")
+# 每種怪嘅主導動畫角速度（rad/s；對應 art 入面 _mon_walk 嘅 speed）。烘 sprite 時每個 pose 隔 π/2。
+const CREEP_ANIM_SPEED := {
+	"swarm": 14.0, "grunt": 8.0, "runner": 12.0, "mossling": 4.0, "bat": 11.0,
+	"shield": 7.0, "shade": 4.0, "brute": 5.0, "bomber": 14.0, "berserker": 8.0,
+	"healer": 5.0, "ram": 6.0, "splitter": 6.0, "gargoyle": 5.0, "colossus": 4.0,
+	"warlord": 6.0, "assassin": 11.0, "immortal": 3.0, "dragon": 5.0, "titan": 3.2,
+}
+const CREEP_POSE_QUANTUM := PI * 0.5
+const CREEP_ART_HALF := 2.6          # sprite 半邊 = 半徑 × 2.6（art 最遠約 1.7s + 描邊）
+const SPRITE_LOD_ON := 18            # 畫面上可見怪獸 ≥ 18：改用 2-pose sprite（LOD）
+const SPRITE_LOD_OFF := 10           # 跌到 < 10 先轉返全程序動畫（遲滯）
+const SPRITE_PRE_ON := 6             # 可見怪獸 ≥ 6 就開始預烘 sprite，等 LOD 開嗰陣已經 ready
+const CULL_MARGIN := 100.0           # 鏡頭外 culling 邊界（px）
 # 凸粒積木塔（iter3）：固定 BASE + 可旋轉 TURRET，art 40×44 放喺 72×72 格嘅 (16,8)。
 # 尺寸／樞軸都係 _draw_tower_art 嘅 local 座標（local = (格內 px - 36) / 1.5）。
 const BRICK_TYPES := ["arrow", "cannon", "frost", "watcher", "tesla", "venom"]
@@ -64,6 +79,43 @@ var _base_xform: Transform2D = Transform2D.IDENTITY
 var _cur_xform: Transform2D = Transform2D.IDENTITY
 var _viewer_id: String = ""
 var _tower_skins: Dictionary = {}
+var _cache = null
+var _bake_cb: Callable
+var _cam: float = 0.0
+var _sprite_lod: bool = false
+var _sprite_requested: Dictionary = {}
+var _items: Array = []
+var _item_less_cb: Callable
+
+
+## 開／關繪圖快取。host = 主 Control（SubViewport 會掛喺佢下面）；mode = "auto"／"on"／"off"。
+func attach_draw_cache(host: Node, mode: String = "auto") -> void:
+	_cache = DrawCacheScript.new()
+	_cache.setup(host, mode)
+	_bake_cb = Callable(self, "_cache_bake")
+
+
+func pump_draw_cache() -> void:
+	if _cache != null and _cache.is_on():
+		_cache.pump(_bake_cb)
+
+
+func draw_cache_state() -> String:
+	if _cache == null:
+		return "off"
+	return _cache.state()
+
+
+func draw_cache_stats() -> Dictionary:
+	if _cache == null:
+		return {"baked": 0, "failed": 0, "dropped": 0, "queued": 0, "cached": 0}
+	return _cache.stats()
+
+
+func _cache_tex(key: String) -> Texture2D:
+	if _cache == null or not _cache.is_on():
+		return null
+	return _cache.get_tex(key)
 
 
 ## 喺目前 transform 之上再套一層 local transform（例如塔／基地美術放大）。
@@ -87,7 +139,9 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_viewer_id = str(st.get("viewer_id", ""))
 	var skins = st.get("tower_skins", {})
 	_tower_skins = skins if skins is Dictionary else {}
-	var cam: float = clampf(float(st.get("camera_x", 0.0)), 0.0, float(GameData.SCROLL_MAX))
+	# 鏡頭 snap 到整數 pixel：快取 texture 可以 1:1 對齊（唔會因小數位移變模糊）
+	var cam: float = roundf(clampf(float(st.get("camera_x", 0.0)), 0.0, float(GameData.SCROLL_MAX)))
+	_cam = cam
 	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(-cam, 0.0))
 	_cur_xform = _base_xform
 	canvas.draw_set_transform(_base_xform.origin, 0.0, Vector2.ONE)
@@ -97,15 +151,28 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	var lane: Simulation.LaneState = sim.state.lanes[lane_i]
 	var team: Color = GameData.faction_color(lane.owner)
 	var lane_rect := Rect2(GameData.LANE_X, GameData.LANE_Y, GameData.LANE_W, GameData.LANE_H)
-	canvas.draw_rect(lane_rect, CLAY_TABLE_DEEP)
-	_draw_backdrop(lane_i, team)
-	_draw_tiles(lane, team)
-	if bool(st.get("show_heat", false)):
-		_draw_heat(lane)
-	if bool(st.get("show_grid", false)):
-		_draw_grid()
-	_draw_flow(lane, team)
-	_draw_base(lane_i)
+	var show_heat: bool = bool(st.get("show_heat", false))
+	var show_grid: bool = bool(st.get("show_grid", false))
+	var lane_tex: Texture2D = null
+	if _cache != null and _cache.is_on() and not show_heat and not show_grid:
+		lane_tex = _cache.get_tex(lane_static_key(lane_i))
+		if lane_tex == null:
+			_request_lane_bake(lane_i)
+	if lane_tex != null:
+		# 快取模式：一張 texture 取代成個靜態場地（背景＋格仔＋路線＋基地主體）
+		canvas.draw_texture_rect(lane_tex, lane_rect, false, Color.WHITE)
+		_draw_flow_dots(lane)
+		_draw_base_live(lane_i)
+	else:
+		canvas.draw_rect(lane_rect, CLAY_TABLE_DEEP)
+		_draw_backdrop(lane_i, team)
+		_draw_tiles(lane, team)
+		if show_heat:
+			_draw_heat(lane)
+		if show_grid:
+			_draw_grid()
+		_draw_flow(lane, team)
+		_draw_base(lane_i)
 	_draw_portal(lane_i)
 	_draw_hover_hint(lane_i, st)
 	_draw_build_preview(lane_i, st)
@@ -123,6 +190,160 @@ func draw_world(canvas: CanvasItem, sim: Simulation, anim_time: float, st: Dicti
 	_sim = null
 	_viewer_id = ""
 	_tower_skins = {}
+
+
+# ---------------------------------------------------------------------------
+# 繪圖快取：靜態場地／怪獸 sprite 烘圖
+# ---------------------------------------------------------------------------
+## 靜態場地 texture key：lane i + owner（主堡徽／旗色）+ 該線塔簽名（決定 lane.dist／路線）。
+func lane_static_key(lane_i: int) -> String:
+	return "lane:%d|%s|%d" % [lane_i, _sim.state.lanes[lane_i].owner, _lane_tower_sig(lane_i)]
+
+
+func _lane_tower_sig(lane_i: int) -> int:
+	var sig: int = 0
+	for tw in _sim.state.towers:
+		if tw.lane == lane_i:
+			sig = (sig * 131 + tw.id * 17 + tw.col * 7 + tw.row * 3) & 0x3fffffff
+	return sig
+
+
+func _request_lane_bake(lane_i: int) -> void:
+	if _cache == null or not _cache.is_on():
+		return
+	var key: String = lane_static_key(lane_i)
+	_cache.request(key, {
+		"kind": "lane",
+		"lane": lane_i,
+		"key": key,
+		"sim": _sim,
+		"size": Vector2i(GameData.LANE_W, GameData.LANE_H),
+	}, true)
+
+
+func _cache_bake(sheet: CanvasItem, job: Dictionary) -> void:
+	match str(job.get("kind", "")):
+		"lane":
+			_bake_lane_into(sheet, job)
+		"creep":
+			_bake_creep_into(sheet, job)
+
+
+func _bake_save() -> Array:
+	return [_sim, _canvas, _base_xform, _cur_xform, _anim, _viewer_id]
+
+
+func _bake_restore(saved: Array) -> void:
+	_sim = saved[0]
+	_canvas = saved[1]
+	_base_xform = saved[2]
+	_cur_xform = saved[3]
+	_anim = saved[4]
+	_viewer_id = saved[5]
+
+
+func _bake_lane_into(sheet: CanvasItem, job: Dictionary) -> void:
+	var lane_i: int = int(job.get("lane", 0))
+	var sim: Simulation = job.get("sim")
+	if sim == null or not is_instance_valid(sim):
+		job["stale"] = true
+		return
+	var saved: Array = _bake_save()
+	_sim = sim
+	_canvas = sheet
+	# 過期保護：用烘圖呢一刻嘅狀態重計 key（起塔／拆塔／換 owner 會令舊 key 失效）
+	if lane_static_key(lane_i) != str(job.get("key", "")):
+		job["stale"] = true
+		_bake_restore(saved)
+		return
+	if _font == null:
+		_font = _load_font()
+	var lane: Simulation.LaneState = sim.state.lanes[lane_i]
+	var team: Color = GameData.faction_color(lane.owner)
+	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(-float(GameData.LANE_X), -float(GameData.LANE_Y)))
+	_cur_xform = _base_xform
+	sheet.draw_set_transform(_base_xform.origin, 0.0, Vector2.ONE)
+	_draw_backdrop(lane_i, team)
+	_draw_tiles(lane, team)
+	_draw_flow(lane, team, false)
+	_draw_base_static(lane_i)
+	sheet.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_bake_restore(saved)
+
+
+func _bake_creep_into(sheet: CanvasItem, job: Dictionary) -> void:
+	var type_key: String = str(job.get("type", "grunt"))
+	var def: Dictionary = GameData.MONSTERS.get(type_key, {})
+	if def.is_empty():
+		job["stale"] = true
+		return
+	var s: float = float(CREEP_RADIUS.get(type_key, 12.0))
+	var col: Color = Color(def["color"])
+	var team: Color = Color(str(job.get("team_hex", "#ffffff")))
+	var flip: float = -1.0 if int(job.get("flip", 0)) == 1 else 1.0
+	var half: float = float(job.get("half", 1.0))
+	var saved: Array = _bake_save()
+	_sim = null
+	_canvas = sheet
+	_anim = float(job.get("t", 0.0))
+	_base_xform = Transform2D(0.0, Vector2.ONE, 0.0, Vector2(half, half))
+	_cur_xform = _base_xform
+	sheet.draw_set_transform(_base_xform.origin, 0.0, Vector2.ONE)
+	_draw_creep_art(type_key, s, col, team, 0, flip, Vector2.ZERO)
+	sheet.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	_bake_restore(saved)
+
+
+## 怪獸 sprite key："m|<type>|<team（只限 brute）>|<flip 0/1>|<pose 0/1>"。
+func creep_sprite_key(type_key: String, team: Color, flip_i: int, pose: int) -> String:
+	var t: String = team.to_html(false) if type_key == "brute" else ""
+	return "m|%s|%s|%d|%d" % [type_key, t, flip_i, pose]
+
+
+func creep_sprite_cell(type_key: String) -> int:
+	var s: float = float(CREEP_RADIUS.get(type_key, 12.0))
+	var sz: int = int(ceilf(s * CREEP_ART_HALF * 2.0))
+	if sz % 2 == 1:
+		sz += 1
+	return sz
+
+
+func creep_flip(dir: Vector2) -> int:
+	return 1 if dir.x < -0.15 else 0
+
+
+func creep_pose(m) -> int:
+	var sp: float = float(CREEP_ANIM_SPEED.get(m.type, 8.0))
+	return int(floor(_anim * sp / CREEP_POSE_QUANTUM + float(m.id) * 0.37)) & 1
+
+
+func _request_creep_sprites(type_key: String, team: Color, flip_i: int) -> void:
+	if _cache == null or not _cache.is_on():
+		return
+	if GameData.MONSTERS.get(type_key, {}).is_empty():
+		return
+	var sz: int = creep_sprite_cell(type_key)
+	var sp: float = float(CREEP_ANIM_SPEED.get(type_key, 8.0))
+	var team_hex: String = ("#" + team.to_html(false)) if type_key == "brute" else "#ffffff"
+	for pose in range(2):
+		var key: String = creep_sprite_key(type_key, team, flip_i, pose)
+		if _sprite_requested.has(key) or _cache.get_tex(key) != null:
+			continue
+		_sprite_requested[key] = true
+		_cache.request(key, {
+			"kind": "creep",
+			"type": type_key,
+			"team_hex": team_hex,
+			"flip": flip_i,
+			"t": float(pose) * CREEP_POSE_QUANTUM / sp,
+			"half": float(sz) * 0.5,
+			"size": Vector2i(sz, sz),
+		})
+
+
+func _draw_creep_sprite(tex: Texture2D, bp: Vector2) -> void:
+	var side: float = float(tex.get_width())
+	_canvas.draw_texture(tex, Vector2(roundf(bp.x - side * 0.5), roundf(bp.y - side * 0.5)), Color.WHITE)
 
 
 ## 卡牌 icon：kind = "tower" / "monster"。skin_id = 已裝備嘅塔皮膚（只對 tower 有效）。
@@ -624,7 +845,7 @@ func _path_sample(pts: PackedVector2Array, dist: float) -> Array:
 	return [pts[pts.size() - 1], Vector2(1, 0), total]
 
 
-func _draw_flow(lane: Simulation.LaneState, team: Color) -> void:
+func _draw_flow(lane: Simulation.LaneState, team: Color, with_dots: bool = true) -> void:
 	var raw: PackedVector2Array = _path_points(lane)
 	if raw.size() < 2:
 		var msg := "入口被塞住：怪物暫時行唔到"
@@ -660,12 +881,29 @@ func _draw_flow(lane: Simulation.LaneState, team: Color) -> void:
 			var tri := PackedVector2Array([tip, base + nrm * 6.0, base - nrm * 6.0])
 			_poly(tri, CLAY_ROUTE)
 			_outline(tri, CLAY_CARD, 2.4)
-		# 3 個白心粉圈圓點沿路流動
-		for k in range(3):
-			var sample2: Array = _path_sample(pts, _anim * 60.0 + float(k) * total / 3.0)
-			var dp: Vector2 = sample2[0]
-			_fill_ellipse(dp, 7.0, 7.0, CLAY_CARD, 16)
-			_ring(dp, 7.0, CLAY_ROUTE, 4.0, 18)
+		if with_dots:
+			_draw_flow_dots_from(pts, total)
+
+
+## 3 個白心粉圈圓點沿路流動（動態部分；快取模式每 frame 另外畫）。
+func _draw_flow_dots(lane: Simulation.LaneState) -> void:
+	var raw: PackedVector2Array = _path_points(lane)
+	if raw.size() < 2:
+		return
+	var pts: PackedVector2Array = _path_ortho(raw)
+	var total: float = 0.0
+	for i in range(pts.size() - 1):
+		total += pts[i].distance_to(pts[i + 1])
+	if total > 40.0:
+		_draw_flow_dots_from(pts, total)
+
+
+func _draw_flow_dots_from(pts: PackedVector2Array, total: float) -> void:
+	for k in range(3):
+		var sample2: Array = _path_sample(pts, _anim * 60.0 + float(k) * total / 3.0)
+		var dp: Vector2 = sample2[0]
+		_fill_ellipse(dp, 7.0, 7.0, CLAY_CARD, 16)
+		_ring(dp, 7.0, CLAY_ROUTE, 4.0, 18)
 
 
 # ---------------------------------------------------------------------------
@@ -685,13 +923,21 @@ func _draw_flag(base: Vector2, height: float, col: Color, phase: float, width: f
 
 
 func _draw_base(lane_i: int) -> void:
+	_draw_base_static(lane_i)
+	_draw_base_live(lane_i)
+
+
+func _base_anchor() -> Vector2:
+	return Vector2(float(GameData.LANE_X) + (float(GameData.EXIT.x) + 0.3) * float(GameData.TILE), float(GameData.LANE_Y) + (float(GameData.EXIT.y) + 0.5) * float(GameData.TILE))
+
+
+## 主堡靜態部分（可烘入場地 texture）。
+func _draw_base_static(lane_i: int) -> void:
 	var owner_id: String = _sim.state.lanes[lane_i].owner
-	var player: Simulation.PlayerState = _sim.find_player(owner_id)
 	var team: Color = GameData.faction_color(owner_id)
-	var p := Vector2(float(GameData.LANE_X) + (float(GameData.EXIT.x) + 0.3) * float(GameData.TILE), float(GameData.LANE_Y) + (float(GameData.EXIT.y) + 0.5) * float(GameData.TILE))
 	var sc: float = float(GameData.TILE) / 48.0
-	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, p))
-	p = Vector2.ZERO
+	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, _base_anchor()))
+	var p := Vector2.ZERO
 	# 地面陰影 + 奶油石台
 	_fill_ellipse(p + Vector2(0, 22), 62.0, 20.0, _a(CLAY_SHADOW, 0.4))
 	_grad_rrect(Rect2(p.x - 52, p.y + 6, 104, 30), 15.0, Color("#f6e5ca"), Color("#d9bd98"))
@@ -721,6 +967,17 @@ func _draw_base(lane_i: int) -> void:
 		var bx: float = p.x - 33.0 + float(i) * 19.0
 		_grad_rrect(Rect2(bx, p.y - 35, 12, 11), 4.0, Color("#ffb0b6"), Color("#ff8a94"))
 		_stroke_rrect(Rect2(bx, p.y - 35, 12, 11), 4.0, COL_OUTLINE, 2.0)
+	_pop_xform()
+
+
+## 主堡動態部分：旗（飄動）+ 生命藥丸（每 frame 變）。
+func _draw_base_live(lane_i: int) -> void:
+	var owner_id: String = _sim.state.lanes[lane_i].owner
+	var player: Simulation.PlayerState = _sim.find_player(owner_id)
+	var team: Color = GameData.faction_color(owner_id)
+	var sc: float = float(GameData.TILE) / 48.0
+	_push_xform(Transform2D(0.0, Vector2(sc, sc), 0.0, _base_anchor()))
+	var p := Vector2.ZERO
 	_draw_flag(Vector2(p.x + 24, p.y - 35), 30.0, team, float(lane_i), 16.0)
 	# 生命條（圓角藥丸）
 	var hp: float = float(player.hp) if player != null else 0.0
@@ -931,20 +1188,52 @@ func _draw_selected_range(lane_i: int, st: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 # 場上物件：塔同怪獸
 # ---------------------------------------------------------------------------
+func _item_less(a, b) -> bool:
+	return float(a[0]) < float(b[0])
+
+
 func _draw_items(lane_i: int, st: Dictionary) -> void:
-	var items: Array = []
+	_items.clear()
+	var x_lo: float = _cam - CULL_MARGIN
+	var x_hi: float = _cam + float(GameData.VIEW_W) + CULL_MARGIN
 	for tw in _sim.state.towers:
-		if tw.lane == lane_i:
-			items.append({"y": cell_px(tw.col, tw.row).y, "kind": "tower", "ref": tw})
+		if tw.lane != lane_i:
+			continue
+		var tc := cell_px(tw.col, tw.row)
+		if tc.x < x_lo or tc.x > x_hi:
+			continue
+		_items.append([tc.y, true, tw])
+	var n_vis: int = 0
 	for m in _sim.state.monsters:
-		if m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0 and _sim.is_visible_to(m, _viewer_id):
-			items.append({"y": lane_px(m.x, m.y).y, "kind": "monster", "ref": m})
-	items.sort_custom(func(a, b): return float(a["y"]) < float(b["y"]))
-	for it in items:
-		if it["kind"] == "tower":
-			_draw_tower(it["ref"], lane_i, st)
+		if not (m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0 and _sim.is_visible_to(m, _viewer_id)):
+			continue
+		var lp := lane_px(m.x, m.y)
+		if lp.x < x_lo or lp.x > x_hi:
+			continue
+		_items.append([lp.y, false, m])
+		n_vis += 1
+	# LOD：多怪時先轉用烘好嘅 sprite texture（每隻 1 個 quad），少怪時轉返程序美術（有完整動畫）。
+	if _sprite_lod:
+		if n_vis < SPRITE_LOD_OFF:
+			_sprite_lod = false
+	elif n_vis >= SPRITE_LOD_ON:
+		_sprite_lod = true
+	if _cache != null and _cache.is_on() and n_vis >= SPRITE_PRE_ON:
+		for it in _items:
+			if it[1]:
+				continue
+			var mm = it[2]
+			if _is_hidden(mm) and mm.owner != _viewer_id:
+				continue
+			_request_creep_sprites(mm.type, GameData.faction_color(mm.owner), creep_flip(_creep_dir(mm)))
+	if _item_less_cb.is_null():
+		_item_less_cb = Callable(self, "_item_less")
+	_items.sort_custom(_item_less_cb)
+	for it in _items:
+		if it[1]:
+			_draw_tower(it[2], lane_i, st)
 		else:
-			_draw_creep(lane_i, it["ref"])
+			_draw_creep(lane_i, it[2])
 
 
 func _tower_aim_angle(tw) -> float:
@@ -994,7 +1283,7 @@ func _draw_tower_bars(tw, c: Vector2) -> void:
 	var y0: float = c.y - (36.0 if BRICK_TYPES.has(tw.type) else 48.0)
 	_fill_rrect(Rect2(x0 - 2.0, y0 - 2.0, w + 4.0, 9.0), 4.5, COL_OUTLINE)
 	if ratio > 0.01:
-		_fill_rrect(Rect2(x0, y0, maxf(4.0, w * ratio), 5.0), 2.5, _hp_color(ratio))
+		_canvas.draw_rect(Rect2(x0, y0, maxf(4.0, w * ratio), 5.0), _hp_color(ratio))
 
 
 func _draw_tower_art(c: Vector2, type_key: String, level: int, aim: float, fire: float, A: float, team: Color, ghost: bool, skin_id: String = "") -> void:
@@ -1483,7 +1772,14 @@ func _draw_creep(lane_i: int, m) -> void:
 		# 正常應該已經被 is_visible_to 過濾走；呢度只係保險。
 		_draw_hidden_shimmer(bp, s, m)
 	else:
-		_draw_creep_body(m.type, s, col, team, int(m.id), dir, bp, false)
+		var drew_sprite: bool = false
+		if _sprite_lod and _cache != null and _cache.is_on():
+			var stex: Texture2D = _cache.get_tex(creep_sprite_key(m.type, team, creep_flip(dir), creep_pose(m)))
+			if stex != null:
+				_draw_creep_sprite(stex, bp)
+				drew_sprite = true
+		if not drew_sprite:
+			_draw_creep_body(m.type, s, col, team, int(m.id), dir, bp, false)
 		if hit_left > 0.0:
 			# 受擊閃白＋一圈衝擊光，等玩家清楚見到邊隻怪食緊傷害。
 			_fill_ellipse(bp, s * 0.94, s * 0.94, Color(1.0, 1.0, 1.0, 0.42 * hit_left))
@@ -1513,12 +1809,22 @@ func _creep_body(m) -> Vector2:
 func _draw_bars(lane_i: int) -> void:
 	if _sim == null:
 		return
+	var x_lo: float = _cam - CULL_MARGIN
+	var x_hi: float = _cam + float(GameData.VIEW_W) + CULL_MARGIN
 	for tw in _sim.state.towers:
-		if tw.lane == lane_i:
-			_draw_tower_bars(tw, cell_px(tw.col, tw.row))
+		if tw.lane != lane_i:
+			continue
+		var tc := cell_px(tw.col, tw.row)
+		if tc.x < x_lo or tc.x > x_hi:
+			continue
+		_draw_tower_bars(tw, tc)
 	for m in _sim.state.monsters:
-		if m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0 and _sim.is_visible_to(m, _viewer_id):
-			_draw_creep_bars(m, _creep_body(m), float(CREEP_RADIUS.get(m.type, 12.0)))
+		if not (m.alive and m.lane == lane_i and float(m.spawn_delay) <= 0.0 and _sim.is_visible_to(m, _viewer_id)):
+			continue
+		var bp: Vector2 = _creep_body(m)
+		if bp.x < x_lo or bp.x > x_hi:
+			continue
+		_draw_creep_bars(m, bp, float(CREEP_RADIUS.get(m.type, 12.0)))
 
 
 func _is_hidden(m) -> bool:
@@ -1572,6 +1878,11 @@ func _draw_grunt_sprite(s: float, dir: Vector2, anim_id: int, p: Vector2) -> boo
 
 func _draw_creep_body(type_key: String, s: float, col: Color, team: Color, anim_id: int, dir: Vector2, p: Vector2, use_sprite: bool = false) -> void:
 	var flip: float = -1.0 if dir.x < -0.15 else 1.0
+	_draw_creep_art(type_key, s, col, team, anim_id, flip, p)
+
+
+## 怪獸美術本體：以 (0,0) 做中心、flip = ±1（烘 sprite 同即時繪圖共用）。
+func _draw_creep_art(type_key: String, s: float, col: Color, team: Color, anim_id: int, flip: float, p: Vector2) -> void:
 	# B-01：所有怪（包括 grunt）都走柔光黏土程序美術。
 	# 美術 function 以 (0,0) 做怪獸中心，要用 local transform 搬去 p。
 	_push_xform(Transform2D(0.0, Vector2.ONE, 0.0, p))
@@ -1620,11 +1931,11 @@ func _draw_creep_bars(m, p: Vector2, s: float) -> void:
 	if m.max_shield > 0:
 		_fill_rrect(Rect2(x0 - 1.5, top - 1.0, w + 3.0, 5.0), 2.5, COL_OUTLINE)
 		var sr: float = clampf(float(m.shield) / float(max(1, m.max_shield)), 0.0, 1.0)
-		_fill_rrect(Rect2(x0, top, maxf(2.0, w * sr), 3.0), 1.5, CLAY_SKY)
+		_canvas.draw_rect(Rect2(x0, top, maxf(2.0, w * sr), 3.0), CLAY_SKY)
 		hp_top = top + 6.0
 	_fill_rrect(Rect2(x0 - 2.0, hp_top - 2.0, w + 4.0, h + 4.0), 4.5, COL_OUTLINE)
 	var ratio: float = clampf(float(m.hp) / float(max(1, m.max_hp)), 0.0, 1.0)
-	_fill_rrect(Rect2(x0, hp_top, maxf(4.0, w * ratio), h), 2.5, _hp_color(ratio))
+	_canvas.draw_rect(Rect2(x0, hp_top, maxf(4.0, w * ratio), h), _hp_color(ratio))
 	var armor: int = GameData.monster_armor_of(m.type, m.level)
 	var left_x: float = x0 - 7.0
 	if armor > 0:

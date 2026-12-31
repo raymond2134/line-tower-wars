@@ -118,7 +118,7 @@ mkdir -p "$OUT_DIR/logs"
 if [ "$SKIP_TESTS" -eq 0 ]; then
 	echo ""
 	echo "== 1/5 tests =="
-	for t in test_sim test_ai test_ui test_meta test_net_protocol test_net_snapshot test_net_match test_ui_online test_perf_log; do
+	for t in test_sim test_ai test_ui test_meta test_net_protocol test_net_snapshot test_net_match test_ui_online test_perf_log test_draw_cache; do
 		echo "-- $t"
 		set +e
 		"$GODOT_BIN" --headless --path "$ROOT" -s "res://tests/$t.gd" \
