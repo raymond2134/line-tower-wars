@@ -1,7 +1,7 @@
 extends RefCounted
 ## Slice 1 dedicated server 設定：預設值 + `--config=path` JSON + CLI flags。
 ## 支援：--config=、--bind=、--port=、--humans=、--max-clients=、--time-limit=、
-## --seed=、--ready-timeout=、--snapshot-hz=、--exit-delay=、--no-exit、
+## --overtime=、--seed=、--ready-timeout=、--snapshot-hz=、--exit-delay=、--no-exit、
 ## --match-id=、--join-token=、--help。亦有 `--key value` 寫法。
 
 const DEFAULTS := {
@@ -10,6 +10,7 @@ const DEFAULTS := {
 	"humans": 1,
 	"max_clients": 8,
 	"time_limit": 900.0,
+	"overtime": 60.0,
 	"seed": -1,
 	"ready_timeout": 15.0,
 	"snapshot_hz": 10.0,
@@ -26,7 +27,8 @@ Usage: <binary> --headless [options]
   --port=N              UDP port (default 7777)
   --humans=N            Human seats 0..4 (default 1); seats beyond are AI
   --max-clients=N       ENet max clients (default 8)
-  --time-limit=SEC      Match length in seconds (default 900)
+  --time-limit=SEC      Regulation length in seconds (default 900)
+  --overtime=SEC        Overtime after regulation: all actions locked, no new waves (default 60; 0 = off)
   --seed=N              Fix match seed (-1 = random)
   --ready-timeout=SEC   Wait for humans HELLO+READY before AI takeover (default 15)
   --snapshot-hz=N       Snapshots per second (default 10)
@@ -118,6 +120,10 @@ static func _apply_key(cfg: Dictionary, key: String, val: String) -> void:
 			var t: float = val.to_float()
 			if is_finite(t) and t > 0.0:
 				cfg["time_limit"] = t
+		"overtime":
+			var o: float = val.to_float()
+			if is_finite(o) and o >= 0.0:
+				cfg["overtime"] = o
 		"seed":
 			if val.is_valid_int():
 				cfg["seed"] = val.to_int()

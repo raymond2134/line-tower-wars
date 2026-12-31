@@ -117,7 +117,7 @@ func _run() -> void:
 	# --- Round A：server 唔自動熄機 ---
 	_check(_start_server(srv, {
 		"bind": "127.0.0.1", "port": PORT_A, "humans": 1, "max_clients": 4,
-		"time_limit": 2.5, "ready_timeout": 3.0, "snapshot_hz": 15.0,
+		"time_limit": 2.5, "overtime": 0.0, "ready_timeout": 3.0, "snapshot_hz": 15.0,
 		"exit_on_end": false, "exit_delay": 0.0, "seed": 5,
 	}), "server A 啟動成功")
 	main._start_online_connect("127.0.0.1", PORT_A)
@@ -138,6 +138,7 @@ func _run() -> void:
 	_check(main.sim.state.players.size() == 4, "4 個營（1 human + 3 AI）")
 	_check(main._can_act_human(), "對局中 _can_act_human() 為 true")
 	_check(absf(float(main.sim.state.time_limit) - 2.5) < 0.01, "snapshot 帶 server time_limit=2.5")
+	_check(absf(float(main.sim.state.overtime)) < 0.01, "snapshot 帶 server overtime=0")
 
 	# 暫停鍵 online 唔會暫停
 	_key(main, KEY_SPACE)
@@ -194,7 +195,7 @@ func _run() -> void:
 	# （server 喺 tree 內 exit_on_end=true 會 quit 埋 test process，所以手動 stop() 模擬關 server。）
 	_check(_start_server(srv, {
 		"bind": "127.0.0.1", "port": PORT_B, "humans": 1, "max_clients": 4,
-		"time_limit": 2.0, "ready_timeout": 3.0, "snapshot_hz": 15.0,
+		"time_limit": 2.0, "overtime": 0.0, "ready_timeout": 3.0, "snapshot_hz": 15.0,
 		"exit_on_end": false, "exit_delay": 0.0, "seed": 6,
 	}), "server B 啟動成功")
 	await process_frame

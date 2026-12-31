@@ -2,7 +2,7 @@ extends RefCounted
 ## Slice 1 snapshot／events 二進位編解碼（little-endian，附錄 A 嘅實作版）。
 ## 所有 decode 都做長度／數量上限檢查；格式唔啱回 {}（唔會 crash）。
 
-const VERSION := 2
+const VERSION := 3
 const MAX_STR := 512
 const MAX_RANKS := 8
 const MAX_PLAYERS := 8
@@ -216,6 +216,7 @@ static func encode_snapshot(s: Dictionary) -> PackedByteArray:
 	w.boolean(bool(s.get("fast_income", false)))
 	w.text(str(s.get("status", "running")))
 	w.f32(float(s.get("time_limit", GameData.MATCH_TIME_LIMIT)))
+	w.f32(float(s.get("overtime", GameData.OVERTIME_DURATION)))
 	w.text(str(s.get("winner", "")))
 	w.text(str(s.get("end_reason", "")))
 	w.f32(float(s.get("ended_at", 0.0)))
@@ -344,6 +345,7 @@ static func decode_snapshot(bytes: PackedByteArray) -> Dictionary:
 	out["fast_income"] = r.boolean()
 	out["status"] = r.text()
 	out["time_limit"] = r.f32()
+	out["overtime"] = r.f32()
 	out["winner"] = r.text()
 	out["end_reason"] = r.text()
 	out["ended_at"] = r.f32()

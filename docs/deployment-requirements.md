@@ -5,7 +5,7 @@
 
 ## 0. 前提
 
-- 4 個座位（紅／藍／綠／橙），真人唔夠由 AI 補位，維持 15 分鐘 FFA。
+- 4 個座位（紅／藍／綠／橙），真人唔夠由 AI 補位，維持 15 分鐘正規＋1 分鐘加時 FFA（加時停止所有操作：派怪、起塔、升級、拆除、升怪，並停基礎波）。
 - 權威模型：**1 場對局 = 1 個 headless Godot Linux process（Docker worker）**，由中央後端配對同結算。
 - 平台：Steam（Windows＋Linux client）；v1 唔賣嘢、唔做交易／MTX，所以唔使金流設施。
 - **v1.0.0 已有** `server/` 權威 GameServer、`scripts/net/` client 連線層、direct-connect 入口（`--connect=`／主選單「連線測試」）同「Linux Dedicated Server」export preset；**未有** FastAPI／Postgres／Redis 後端、Steam 整合、配對同帳號系統——呢啲係部署前必須先起嘅交付物（見 §12）。
@@ -35,7 +35,7 @@
 - **GPU：伺服器唔需要**。Dedicated build 係 headless（`dedicated_server` feature、strip visuals、冇貼圖／渲染），只跑 CPU 上嘅 GDScript 模擬；普通冇 GPU 嘅 VPS 完全冇問題。玩家 client 先用顯示卡，但隻 game 係 2D、GL Compatibility，內顯已經夠。
 - **容量估算（未實測）**：GDScript 30Hz + 每場最多 ~200 隻怪，保守當 **5–10 場／vCPU**；先 benchmark 再定 `MAX_SLOTS`，每 worker 設 `--cpus`／`--memory`。
 - **每場 CPU／記憶體**：記憶體 < 100MB／worker；CPU 以實測為準。
-- **頻寬**：MVP full snapshot 約 0.5–1.2 Mbps／玩家下載，4 人一場伺服器上載約 2–5 Mbps；15 分鐘場每位玩家約 50–80MB（一場約 200–320MB）。1TB 月流量大約夠 3,000–5,000 場。M2／M4 做 delta／降頻後目標 < 200 kbps。
+- **頻寬**：MVP full snapshot 約 0.5–1.2 Mbps／玩家下載，4 人一場伺服器上載約 2–5 Mbps；16 分鐘場（15 分鐘正規＋1 分鐘加時）每位玩家約 55–90MB（一場約 220–360MB）。1TB 月流量大約夠 3,000–5,000 場。M2／M4 做 delta／降頻後目標 < 200 kbps。
 - **磁碟**：DB 細；replay（action log JSONL 壓縮）每場很細，但保留 90 日要預空間。
 - **伸縮**：玩家多先拆 backend／game node 兩部機，再開多個 agent；有規模先考慮 Agones／Edgegap 或多 region，唔使一開始上 K8s。
 
@@ -105,7 +105,7 @@
 - **CI 必須 block merge**：`test_sim`／`test_meta`／`test_ai`、protocol roundtrip＋malformed、visibility（隱藏資訊）、replay hash 一致性、rules parity、後端 unit（mock Steam）。
 - **Nightly**：e2e（compose 全套＋4 bot 連真 server）、load test、fuzz、依賴 CVE scan。
 - **Build 產物**：Windows client、Linux client、Linux Dedicated Server binary＋`ltr-server:<version>` Docker image（非 root、read-only rootfs）。
-- **發布次序**：`rules.json` + backend + server image + client 一齊；出版前叫 agent **drain**（唔收新場、等現有場完，最多 15 分鐘＋結算）；唔容許唔同 `rules_hash`／`sim_version` 混場；低峰時段部署；要有 rollback plan。
+- **發布次序**：`rules.json` + backend + server image + client 一齊；出版前叫 agent **drain**（唔收新場、等現有場完，最多 16 分鐘（15 分鐘正規＋1 分鐘加時）＋結算）；唔容許唔同 `rules_hash`／`sim_version` 混場；低峰時段部署；要有 rollback plan。
 - `MIN_CLIENT_VERSION` 同 Steam build 對齊，舊 client 顯示更新提示。
 
 ## 9. 監控、告警、Runbook
@@ -244,7 +244,7 @@ ED25519_PRIVATE_KEY=<private key（sign join token）>
 NODE_AGENTS=[{"url":"http://node-agent:9000","secret":"..."}]
 REWARD_DAILY_CHEST_CAP=10
 MIN_CLIENT_VERSION=<client build>
-MATCH_MAX_DURATION=900
+MATCH_MAX_DURATION=960
 LOG_LEVEL=info
 ```
 
@@ -301,7 +301,7 @@ LOG_LEVEL=info
 
 - Game host：Linux（建議）或 Windows，跑 Linux dedicated binary（Windows 用 headless build 亦可）；固定 LAN IP 或 Tailscale IP。
 - UDP 埠：預設 `7777`（每場一個 process 一個 port；可用 `--port=` 改）。
-- Server config（Slice 1 用 CLI flags／可選 JSON）：`--bind=`、`--port=`、`--humans=0..4`、`--max-clients=`、`--time-limit=`、`--seed=`、`--ready-timeout=`、`--snapshot-hz=`、`--exit-delay=`、`--no-exit`、`--match-id=`、`--join-token=`、`--config=file.json`；未有 `rules_hash`／`backend_url`。
+- Server config（Slice 1 用 CLI flags／可選 JSON）：`--bind=`、`--port=`、`--humans=0..4`、`--max-clients=`、`--time-limit=`、`--overtime=`、`--seed=`、`--ready-timeout=`、`--snapshot-hz=`、`--exit-delay=`、`--no-exit`、`--match-id=`、`--join-token=`、`--config=file.json`；未有 `rules_hash`／`backend_url`。
 - Client 開發入口：`-- --connect=HOST:PORT`（或主選單「連線測試（localhost）」／`O`）；未有 join token／座位選擇 UI。
 - 模擬線上環境：Linux 可用 `tc netem`（加 50–150ms RTT、1–2% 封包流失）；client 顯示 ping／連線狀態。
 
@@ -315,7 +315,7 @@ LOG_LEVEL=info
 - [ ] 完場結算只派一次（重複 call／重連唔會重複派箱）。
 - [ ] Replay：action log 重播 `state_hash` 一致。
 - [ ] 量度：snapshot 10Hz、大小 ~5–15KB、每玩家下載頻寬、RTT／顯示延遲。
-- [ ] 15 分鐘完整場冇 crash／memory leak。
+- [ ] 16 分鐘完整場（15 分鐘正規＋1 分鐘加時）冇 crash／memory leak。
 
 ### B.4 建議次序
 

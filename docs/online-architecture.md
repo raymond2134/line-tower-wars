@@ -32,7 +32,7 @@
 
 ### 1.1 目標
 
-1. 4 個座位（紅／藍／綠／橙）可以係真人或者 AI；真人唔夠 4 個時由 AI 補位，維持現有 15 分鐘 FFA 玩法。
+1. 4 個座位（紅／藍／綠／橙）可以係真人或者 AI；真人唔夠 4 個時由 AI 補位，維持現有 15 分鐘正規＋1 分鐘加時 FFA 玩法。
 2. 所有對局邏輯、隨機、勝負、獎勵由可信伺服器決定；client 只負責輸入同畫面。
 3. 線上帳號嘅卡牌收藏、碎片、星級、寶箱、牌組預設全部由後端持久化，任何 client 改檔／改記憶體都影響唔到線上進度。
 4. 符合 Steam 生態：Steam 登入、Steam Lobby／邀請、Steam Datagram Relay（SDR）、Steam Game Server、Steam Game Bans；唔違反 Steam 對 microtransaction／Inventory／Cloud 嘅要求。
@@ -50,7 +50,7 @@
 ### 1.3 前提
 
 - 遊戲只喺 Steam 發行（Windows + Linux）；SDR 服務條款要求有 Steam 版本，並承諾一段時間內配合更新。
-- 現有玩法規則保持：4 陣營、26×10、30Hz 固定步進、15 分鐘限時、`START_HP 100`、`START_GOLD 150`、`SUMMON_LOCK 50`、每場 1 個寶箱、每箱 3 抽。
+- 現有玩法規則保持：4 陣營、26×10、30Hz 固定步進、15 分鐘限時＋1 分鐘加時（加時停止所有操作：派怪、起塔、升級、拆除、升怪，並停基礎波）、`START_HP 100`、`START_GOLD 150`、`SUMMON_LOCK 50`、每場 1 個寶箱、每箱 3 抽。
 - 首發唔賣嘢、唔做交易；所有物品都係玩對局取得（每場 1 箱），因此經濟防濫用主要針對「刷箱效率」同「重複領取」，而唔係「盜賣」。
 
 ---
@@ -501,7 +501,7 @@ Server 每 tick（固定 1/30 秒，用累加器追 wall clock，唔可以因為
 | --- | --- | --- | --- | --- |
 | `0x81` | `S_HELLO_OK` | 可靠 | `{seat, faction_id, roster, sim_tick, server_t, last_action_seq, rules_hash, reconnect}` | Roster：每個 seat 嘅顯示名、係人／AI、連接狀態；唔包含對手 deck |
 | `0x82` | `S_ERROR` | 可靠 | `{code, message}` | `code`：`bad_token/expired_token/rules_mismatch/version_mismatch/match_full/replaced/rate_limited/not_ready/...` |
-| `0x83` | `S_MATCH_START` | 可靠 | `{start_at_server_t, time_limit}` | 倒數幾秒後開始（或即時）；之後先會有 `S_SNAPSHOT` 流 |
+| `0x83` | `S_MATCH_START` | 可靠 | `{start_at_server_t, time_limit, overtime}` | 倒數幾秒後開始（或即時）；之後先會有 `S_SNAPSHOT` 流 |
 | `0x84` | `S_SNAPSHOT` | 不可靠 | 二進位，見附錄 A | 每個 viewer 專屬過濾；10Hz；含 `sim_tick`、`t`、玩家公開／自己私有欄位、塔、可見怪 |
 | `0x85` | `S_EVENTS` | 可靠 | 二進位 event batch | 同一 tick 或幾個 tick 嘅事件；已經按 viewer 過濾 |
 | `0x86` | `S_ACTION_RESULT` | 可靠 | `{seq, ok, reason, sim_tick, own_gold, own_income}` | 對應 `C_ACTION`；失敗 `reason` 用 `GameData.action_message()` 嘅 key |
@@ -575,7 +575,7 @@ WAIT_HELLO → WAIT_READY → RUNNING → ENDED → SETTLING → CLOSED
 - 10 秒冇任何 packet（含 ping）→ 標記 disconnected，UI 通知。
 - +5 秒（即總共 15 秒）→ AI 接管，AI 難度 `normal`；座位保留。
 - 任何時候重連 → 即時收回控制。
-- 全場完全冇 human 在線持續 60 秒（或者 n 個 human 都走晒而 AI 之間打完都要等 15 分鐘？）→ 為免浪費 server，`match` 可以提前 voided（唔派獎），或者由 AI 快進打完唔派獎；建議：**冇任何 connected human 超過 60 秒 → void**（server 通知後端；client 重連會見到場已 void，返大廳）。
+- 全場完全冇 human 在線持續 60 秒（或者 n 個 human 都走晒而 AI 之間打完都要等 16 分鐘？）→ 為免浪費 server，`match` 可以提前 voided（唔派獎），或者由 AI 快進打完唔派獎；建議：**冇任何 connected human 超過 60 秒 → void**（server 通知後端；client 重連會見到場已 void，返大廳）。
 
 ### 5.6 可見性過濾（fog of war）
 
@@ -1151,7 +1151,7 @@ line-tower-wars/
 5. Backend 定時 reconciliation：agent 回報 running 列表 vs DB `running` matches；唔一致就告警／void 孤兒場。
 
 **Capacity：** agent 用 config `MAX_SLOTS`（按 CPU／記憶體實測）；每個 worker 限制 `--cpus`、`--memory`；超過就 reject（503），backend 試下一個 agent；全部滿 → client 排隊提示或報錯。
-**Drain／deploy：** 出新版前 backend 叫 agent drain；等 running 場完（最多 15 分鐘＋結算）先 restart；因為 `sim_version`／`rules_hash` 固定，唔會新舊 client／server 混場；正式 deploy 揀低峰時段。
+**Drain／deploy：** 出新版前 backend 叫 agent drain；等 running 場完（最多 16 分鐘（15 分鐘正規＋1 分鐘加時）＋結算）先 restart；因為 `sim_version`／`rules_hash` 固定，唔會新舊 client／server 混場；正式 deploy 揀低峰時段。
 
 ### 8.5 環境、設定、秘密
 
@@ -1266,7 +1266,7 @@ line-tower-wars/
 | 里程碑 | 範圍 | 交付物 | 驗收條件 |
 | --- | --- | --- | --- |
 | **M0 核心網絡化**（~2–3 週） | 令 `Simulation` 可以做 server 權威；打通協議同 loopback／ENet | `start_match_config`、`snapshot_for`／`apply_snapshot`、`events_for`、`sim_tick`、`state_hash`、action log；`scripts/net/`；`server/`（GameServer、MatchSession、AI 排程、snapshot／event codec）；dedicated export preset；protocol／visibility／replay test | 4 個 bot client 經 loopback **同** localhost ENet 打完整場；對手 snapshot 永遠唔含不可見隱形怪；重播 `state_hash` 一致；現有離線 test 全綠；Linux headless server binary 起到 |
-| **M1 後端＋線上快速對戰 MVP**（~3–4 週） | 真人可以經 Steam 登入、排隊、打一場、收箱 | FastAPI＋Postgres schema／migration＋docker compose；Steam ticket auth＋session；`/v1/me`、queue、matchmaking、allocator、node agent；join token；server ready／finish；client 線上模式（登入、排隊、連線、打、結果）；重連＋AI 接管；結算＋最小開箱 API；ENet | 4 個真人經互聯網打完整 15 分鐘場（或 1 人＋3 AI）；斷線 15 秒後 AI 接管、重連即收回；完場後 DB 只加一次箱；改本地 `profile.json` 對線上冇效；後端／server 重啟測試過 |
+| **M1 後端＋線上快速對戰 MVP**（~3–4 週） | 真人可以經 Steam 登入、排隊、打一場、收箱 | FastAPI＋Postgres schema／migration＋docker compose；Steam ticket auth＋session；`/v1/me`、queue、matchmaking、allocator、node agent；join token；server ready／finish；client 線上模式（登入、排隊、連線、打、結果）；重連＋AI 接管；結算＋最小開箱 API；ENet | 4 個真人經互聯網打完整 15 分鐘＋1 分鐘加時場（或 1 人＋3 AI）；斷線 15 秒後 AI 接管、重連即收回；完場後 DB 只加一次箱；改本地 `profile.json` 對線上冇效；後端／server 重啟測試過 |
 | **M2 物品／經濟完整 server 權威**（~2–3 週） | 收藏、碎片、星、箱、deck、預設全部經後端 | 後端 inventory 模組（normalize／unlock／star_up／split_payment／5★ 轉萬用／權重）；`/v1/inventory/*`、`/v1/loadouts/*`；ledger＋idempotency；每日上限；線上收藏 UI；離線／線上官網分界；replay 審計 job；admin CLI | 後端規則同 `GameMeta` 對拍 test 綠；併發重複 open／unlock 只生效一次；ledger 對賬每日一致；每日上限生效；刪本地 profile 唔影響線上；開箱→解鎖→升星→改 deck→再打一場全流程通 |
 | **M3 Steam 完整整合**（~2–4 週，另加 Valve lead time） | Lobby／邀請、SDR、Game Server、Cloud／成就 | Steam Lobby 建立／加入／邀請／`+connect_lobby`／開局 leave；自訂房；`SteamTransport`＋GodotSteam Server build；`initRelayNetworkAccess`；server logon（anonymous／GSLT）；SDR simple P2P（或 hosted DC，如獲批）；Cloud 只同步設定；server-side 成就 | Steam overlay 邀請朋友入房成功；經 `+connect_lobby` 啟動入房成功；對局經 SteamNetworkingSockets／relay；玩家／伺服器 IP 唔暴露；開局後 Lobby 已離開；設定經 Cloud 同步；成就由後端解鎖 |
 | **M4 反作弊營運、壓力測試、封測**（~2–3 週） | 將防禦變成可營運嘅系統 | Telemetry／anomaly flag；evidence pack；自家 suspend／ban＋Steam Game Ban 流程（Manage Signing）；rate limit 調校；load test＋容量數字；snapshot delta 優化（如需要）；安全 review／fuzz；backup restore 演練；privacy policy／runbook；Steam Playtest | Load test 達標（例如起步機 ≥ 30–50 同時場，實測而定）；隱藏資訊 audit 全過；fuzz 冇 crash；restore 演練成功；Playtest 20–50 人冇 P0／P1；封禁流程有人工覆核同 audit |
@@ -1382,6 +1382,7 @@ byte[length] payload
   "rules_hash": "sha256:...",
   "protocol_ver": 1,
   "time_limit": 900,
+  "overtime": 60,
   "server_token": "random-32-bytes-hex",
   "backend_url": "https://backend.internal",
   "transport": {"kind": "enet", "port": 7777},
@@ -1446,7 +1447,7 @@ repeat event_count:
 ### B. Action log／replay 格式（JSONL，壓縮儲存）
 
 ```jsonl
-{"header":{"v":1,"match_id":"...","sim_version":"v0.9.0","rules_hash":"sha256:...","seed":123,"time_limit":900,"protocol_ver":1,"seats":[...]}}
+{"header":{"v":1,"match_id":"...","sim_version":"v0.9.0","rules_hash":"sha256:...","seed":123,"time_limit":900,"overtime":60,"protocol_ver":1,"seats":[...]}}
 {"tick":0,"type":"controller","seat":0,"controller":"human"}
 {"tick":0,"type":"controller","seat":1,"controller":"ai","difficulty":"normal"}
 {"tick":37,"type":"action","seat":0,"seq":1,"source":"human","kind":"build","args":{"tower_type":2,"col":10,"row":4},"ok":true}

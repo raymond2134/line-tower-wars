@@ -28,8 +28,10 @@ func _initialize() -> void:
 	_test_elimination()
 	_test_base_wave()
 	_test_base_wave_growth()
+	_test_base_wave_specials()
 	_test_base_wave_calibration()
 	_test_time_limit_ranking()
+	_test_overtime()
 	_test_determinism()
 	_test_full_ai_match()
 	_test_talent_mods_formulas()
@@ -162,7 +164,7 @@ func _test_initial_state() -> void:
 	_check(GameData.SCROLL_MAX == 272.0 and GameData.TOP_H == 44.0 and GameData.BOTTOM_H == 136.0, "scroll 272 / top 44 / bottom 136")
 	_check(GameData.ENTRY == Vector2i(0, 5) and GameData.EXIT == Vector2i(25, 5), "entry (0,5) exit (25,5)")
 	_check(GameData.START_HP == 100 and GameData.START_GOLD == 150 and GameData.BASE_INCOME == 12, "start hp 100 gold 150 income 12")
-	_check(GameData.MATCH_TIME_LIMIT == 900.0 and GameData.INCOME_FAST_AT == 600.0, "15 min limit / fast income at 600")
+	_check(GameData.MATCH_TIME_LIMIT == 900.0 and GameData.OVERTIME_DURATION == 60.0 and GameData.INCOME_FAST_AT == 600.0, "15 min limit + 60s overtime / fast income at 600")
 	_check(st.players.size() == 4, "4 players")
 	var ids := ["crimson", "azure", "verdant", "amber"]
 	var diffs := ["", "normal", "hard", "easy"]
@@ -2202,6 +2204,127 @@ func _test_base_wave_growth() -> void:
 
 
 # ---------------------------------------------------------------------------
+func _test_base_wave_specials() -> void:
+	# 全場 30 波；指定波先有特殊怪／BOSS
+	_check(GameData.base_wave_total() == 30, "base wave total 30 in 15min match")
+	for w in [0, 1, 4, 6, 9, 11, 31]:
+		_check(GameData.base_wave_special(w).is_empty() and not GameData.base_wave_is_boss(w), "wave %d has no special/boss" % w)
+	var sp5: Dictionary = GameData.base_wave_special(5)
+	var sp10: Dictionary = GameData.base_wave_special(10)
+	var sp15: Dictionary = GameData.base_wave_special(15)
+	var sp20: Dictionary = GameData.base_wave_special(20)
+	var sp25: Dictionary = GameData.base_wave_special(25)
+	var sp30: Dictionary = GameData.base_wave_special(30)
+	_check(str(sp5.get("label", "")) == "精英" and not bool(sp5.get("boss", true)) and sp5.get("units", []) == [{"type": "shield", "count": 2}], "wave 5 elite shield x2")
+	_check(str(sp10.get("label", "")) == "BOSS" and bool(sp10.get("boss", false)) and sp10.get("units", []) == [{"type": "colossus", "count": 1}], "wave 10 boss colossus x1")
+	_check(str(sp15.get("label", "")) == "精英" and not bool(sp15.get("boss", true)) and sp15.get("units", []) == [{"type": "gargoyle", "count": 2}], "wave 15 elite gargoyle x2")
+	_check(str(sp20.get("label", "")) == "BOSS" and bool(sp20.get("boss", false)) and sp20.get("units", []) == [{"type": "titan", "count": 1}], "wave 20 boss titan x1")
+	_check(str(sp25.get("label", "")) == "精英" and not bool(sp25.get("boss", true)) and sp25.get("units", []) == [{"type": "immortal", "count": 2}], "wave 25 elite immortal x2")
+	_check(str(sp30.get("label", "")) == "BOSS" and bool(sp30.get("boss", false)) and sp30.get("units", []) == [{"type": "dragon", "count": 1}], "wave 30 boss dragon x1")
+	for wk in GameData.BASE_WAVE_SPECIALS.keys():
+		var sp: Dictionary = GameData.base_wave_special(int(wk))
+		_check(int(wk) >= 1 and int(wk) <= GameData.base_wave_total(), "special wave %s within match" % str(wk))
+		_check(str(sp.get("label", "")) != "" and not sp.get("units", []).is_empty(), "special wave %s has label and units" % str(wk))
+		for u in sp.get("units", []):
+			_check(GameData.MONSTERS.has(str(u.get("type", ""))) and int(u.get("count", 0)) > 0, "special wave %s unit valid (%s)" % [str(wk), str(u)])
+
+	# 實際生成：第 5／10／15／20／25／30 波每條生還賽道加派特殊怪，跟同一波基礎波成長倍率
+	var cases := [
+		{"wave": 5, "time": 130.0, "seed": 120, "label": "精英", "boss": false, "type": "shield", "count": 2},
+		{"wave": 10, "time": 280.0, "seed": 121, "label": "BOSS", "boss": true, "type": "colossus", "count": 1},
+		{"wave": 15, "time": 430.0, "seed": 122, "label": "精英", "boss": false, "type": "gargoyle", "count": 2},
+		{"wave": 20, "time": 580.0, "seed": 123, "label": "BOSS", "boss": true, "type": "titan", "count": 1},
+		{"wave": 25, "time": 730.0, "seed": 124, "label": "精英", "boss": false, "type": "immortal", "count": 2},
+		{"wave": 30, "time": 880.0, "seed": 125, "label": "BOSS", "boss": true, "type": "dragon", "count": 1},
+	]
+	for c in cases:
+		var wave: int = int(c["wave"])
+		var stype: String = str(c["type"])
+		var per_lane_special: int = int(c["count"])
+		var s := _new_sim(int(c["seed"]))
+		s.state.t = float(c["time"]) - 0.1
+		s.state.next_base_wave_at = float(c["time"])
+		s.state.next_income_at = 9999.0
+		var evs: Array = _advance(s, 0.2)
+		var expected_total: int = 4 * (GameData.BASE_WAVE_COUNT + per_lane_special)
+		_check(s.state.monsters.size() == expected_total, "wave %d spawns %d monsters (got %d)" % [wave, expected_total, s.state.monsters.size()])
+		var stats: Dictionary = GameData.base_wave_stats(wave)
+		var expect_hp: float = round(float(GameData.MONSTERS[stype]["hp"]) * float(stats["hp_mult"]))
+		var grunts := 0
+		var specials_found := 0
+		var stats_ok := true
+		var queue_grunt_max: float = -1.0
+		var queue_special_min: float = 9999.0
+		for m in s.state.monsters:
+			if m.type == "grunt":
+				grunts += 1
+			elif m.type == stype:
+				specials_found += 1
+				if not _approx(m.max_hp, expect_hp) or int(m.armor_bonus) != int(stats["armor_bonus"]) or not _approx(m.speed_mult, float(stats["speed_mult"])) or int(m.leak_bonus) != int(stats["leak_bonus"]) or not _approx(m.bounty_scale, float(stats["bounty_scale"])):
+					stats_ok = false
+			if m.lane == 1 and m.owner == "crimson":
+				if m.type == "grunt":
+					queue_grunt_max = maxf(queue_grunt_max, float(m.spawn_delay))
+				elif m.type == stype:
+					queue_special_min = minf(queue_special_min, float(m.spawn_delay))
+		_check(grunts == 40 and specials_found == 4 * per_lane_special, "wave %d: 40 grunts + %d x %s (got %d grunts / %d special)" % [wave, 4 * per_lane_special, stype, grunts, specials_found])
+		_check(stats_ok, "wave %d %s uses base wave stats (hp %.0f, armor +%d, speed x%.2f, bounty %.3f)" % [wave, stype, expect_hp, int(stats["armor_bonus"]), float(stats["speed_mult"]), float(stats["bounty_scale"])])
+		_check(queue_special_min > queue_grunt_max, "wave %d %s queued behind grunts (grunt max %.2f < special min %.2f)" % [wave, stype, queue_grunt_max, queue_special_min])
+		var bw: Array = _events_named(evs, "baseWave")
+		var ev_ok: bool = bw.size() == 4
+		if ev_ok:
+			var e0: Dictionary = bw[0]
+			var sp_list: Array = e0.get("specials", [])
+			ev_ok = int(e0.get("wave", 0)) == wave and int(e0.get("grunt_count", 0)) == GameData.BASE_WAVE_COUNT and int(e0.get("count", 0)) == GameData.BASE_WAVE_COUNT + per_lane_special and str(e0.get("special_label", "")) == str(c["label"]) and bool(e0.get("boss", false)) == bool(c["boss"]) and sp_list.size() == 1 and str(sp_list[0].get("type", "")) == stype and int(sp_list[0].get("count", 0)) == per_lane_special
+		_check(ev_ok, "wave %d baseWave event carries special/boss fields" % wave)
+
+	# 第 30 波古龍：出怪後 10 秒仍飛唔到出口（全速直飛約 25.9 秒，仲要排喺 10 隻小兵後面）
+	var sg := _new_sim(128)
+	sg.state.t = 879.8
+	sg.state.next_base_wave_at = 880.0
+	sg.state.next_income_at = 9999.0
+	_advance(sg, 0.4)
+	var dragon30 = null
+	for m in sg.state.monsters:
+		if m.type == "dragon" and m.lane == 1:
+			dragon30 = m
+			break
+	var d_delay: float = dragon30.spawn_delay if dragon30 != null else -1.0
+	var d_speed: float = dragon30.speed_mult if dragon30 != null else 0.0
+	_check(dragon30 != null and d_delay > 3.0 and _approx(d_speed, 1.29), "wave 30 dragon queued behind grunts (delay %.2f, speed x%.2f)" % [d_delay, d_speed])
+	_advance(sg, 9.5)
+	var d_x: float = dragon30.x if dragon30 != null else -1.0
+	var d_lane: int = dragon30.lane if dragon30 != null else -1
+	_check(dragon30 != null and d_lane == 1 and d_x < 12.0, "wave 30 dragon cannot reach exit in 10s (x=%.2f)" % d_x)
+
+	# 死咗嘅營地唔會有特殊怪
+	var sd := _new_sim(126)
+	sd.state.players[3].alive = false
+	sd.state.t = 129.9
+	sd.state.next_base_wave_at = 130.0
+	sd.state.next_income_at = 9999.0
+	_advance(sd, 0.2)
+	var dead_lane_special := 0
+	for m in sd.state.monsters:
+		if m.lane == 3:
+			dead_lane_special += 1
+	_check(sd.state.monsters.size() == 36 and dead_lane_special == 0, "dead lane gets no wave-5 specials (3 lanes x12 = 36, got %d / lane3 %d)" % [sd.state.monsters.size(), dead_lane_special])
+
+	# 天賦「潮湧」加 1 隻小兵，特殊怪照加喺後面
+	var st := _new_sim(127, {"talents": _tal_route("monster", "tide", 0)})
+	st.state.t = 129.9
+	st.state.next_base_wave_at = 130.0
+	st.state.next_income_at = 9999.0
+	var ev_t: Array = _advance(st, 0.2)
+	var crimson_ev: Dictionary = {}
+	for e in _events_named(ev_t, "baseWave"):
+		if str(e.get("from", "")) == "crimson":
+			crimson_ev = e
+			break
+	_check(int(crimson_ev.get("grunt_count", 0)) == 11 and int(crimson_ev.get("count", 0)) == 13 and st.state.monsters.size() == 49, "tide wave 5: crimson 11 grunts + 2 shields, total 49 (got count %d / total %d)" % [int(crimson_ev.get("count", 0)), st.state.monsters.size()])
+
+
+# ---------------------------------------------------------------------------
 func _test_base_wave_calibration() -> void:
 	# 頭三波基礎怪：3 座未升級基礎箭塔（每座 40 金）可以 0 漏怪清晒
 	var s := _new_sim(123, {"randomize_human_deck": true})
@@ -2284,8 +2407,8 @@ func _test_time_limit_ranking() -> void:
 	s3.state.players[3].eliminated_at = 600.0
 	rk = s3._compute_ranking()
 	_check(rk[0]["player"] == "azure" and rk[1]["player"] == "crimson" and rk[2]["player"] == "amber" and rk[3]["player"] == "verdant", "survivors rank ahead of eliminated")
-	# 15 分鐘時間到
-	var s5 := _new_sim(123)
+	# 15 分鐘時間到（overtime 0）
+	var s5 := _new_sim(123, {"overtime": 0.0})
 	s5.state.t = 899.99
 	s5.state.next_income_at = 9999.0
 	s5.state.next_base_wave_at = 9999.0
@@ -2315,6 +2438,103 @@ func _test_time_limit_ranking() -> void:
 	_advance(s6, 0.1)
 	_check(s6.state.fast_income and _approx(s6.state.next_income_at, 610.0), "fast income from 600s")
 	_check(GameData.INCOME_TICK == 20.0 and GameData.INCOME_TICK_FAST == 10.0, "income tick constants 20/10")
+
+
+# ---------------------------------------------------------------------------
+func _test_overtime() -> void:
+	# 正規 15:00 後加時 1 分鐘：唔可以派怪、唔再出基礎波，現有怪繼續行，16:00 先完場。
+	var s := _new_sim(320)
+	_check(_approx(s.state.overtime, 60.0), "default overtime 60s")
+	_check(_approx(s.match_end_time(), 960.0), "match_end_time = 900 + 60")
+	_check(not s.is_overtime(), "not overtime at start")
+	_check(_approx(s.overtime_remaining(), 960.0), "overtime_remaining at start")
+
+	var s_custom := _new_sim(321, {"overtime": 15.0})
+	_check(_approx(s_custom.state.overtime, 15.0) and _approx(s_custom.match_end_time(), 915.0), "custom overtime option")
+	var s_bad := _new_sim(322, {"overtime": -5.0})
+	_check(_approx(s_bad.state.overtime, 60.0), "negative overtime falls back to default")
+
+	# 加時前先起一座塔，用嚟測試加時期間升級／拆除都會被拒
+	s.state.players[0].gold = 100000
+	var pre_build: Dictionary = _build(s, 0, "arrow", 3, 5)
+	_check(bool(pre_build.get("ok", false)), "can build before overtime")
+
+	# 由 899.9 過橋去 900.1：狀態仍然 running，進入加時
+	s.state.t = 899.9
+	s.state.next_income_at = 9999.0
+	# 下一個基礎波喺 900.05（已過正規時間）→ 必須被抑制
+	s.state.next_base_wave_at = 900.05
+	s.state.players[0].gold = 100000
+	s.state.players[1].gold = 100000
+	s.state.players[0].hp = 55.0
+	s.state.players[1].hp = 75.0
+	s.state.players[2].hp = 40.0
+	_advance(s, 0.2)
+	_check(s.state.status == "running", "still running at 900.1 (status=%s)" % s.state.status)
+	_check(s.is_overtime(), "is_overtime at 900.1")
+	_check(_approx(s.overtime_remaining(), 59.9, 0.05), "overtime_remaining ~59.9 (got %.3f)" % s.overtime_remaining())
+	_check(s.state.monsters.is_empty(), "no base wave spawned after regulation (n=%d)" % s.state.monsters.size())
+	_check(s.state.next_base_wave_at > 1.0e20, "base wave schedule stopped in overtime")
+
+	# 加時派怪被拒：overtime，唔會扣錢／加怪
+	var mtype: String = str(s.state.players[0].monster_cards[0])
+	var before_gold: int = int(s.state.players[0].gold)
+	var res: Dictionary = s.apply_action(s.state.players[0].id, {"kind": "summon", "monster_type": mtype})
+	s.drain_events()
+	_check(not bool(res.get("ok", false)) and str(res.get("reason", "")) == "overtime", "summon rejected in overtime (got %s)" % str(res))
+	_check(s.state.monsters.is_empty() and int(s.state.players[0].gold) == before_gold, "rejected summon spawns nothing / costs nothing")
+
+	# 加時：起塔、升級、拆除、升怪全部被拒（overtime），唔會改動資金／塔／等級
+	var p0 = s.state.players[0]
+	var tower = _tower(s, 0, 3, 5)
+	_check(tower != null, "pre-built tower exists in overtime")
+	var gold0: int = int(p0.gold)
+	var towers0: int = s.state.towers.size()
+	var level0: int = int(tower.level) if tower != null else 0
+	var tid: int = int(tower.id) if tower != null else -1
+	var mm: String = str(p0.monster_cards[0])
+	var mlv0: int = int(p0.monster_levels.get(mm, 1))
+	var r_build: Dictionary = s.apply_action(p0.id, {"kind": "build", "tower_type": "arrow", "col": 4, "row": 5})
+	var r_up: Dictionary = s.apply_action(p0.id, {"kind": "upgrade", "tower_id": tid})
+	var r_sell: Dictionary = s.apply_action(p0.id, {"kind": "sell", "tower_id": tid})
+	var r_um: Dictionary = s.apply_action(p0.id, {"kind": "upgradeMonster", "monster_type": mm})
+	s.drain_events()
+	for pair in [["build", r_build], ["upgrade", r_up], ["sell", r_sell], ["upgradeMonster", r_um]]:
+		_check(not bool(pair[1].get("ok", false)) and str(pair[1].get("reason", "")) == "overtime", "%s rejected in overtime (got %s)" % [pair[0], str(pair[1])])
+	_check(s.state.towers.size() == towers0 and int(p0.gold) == gold0, "rejected actions leave towers/gold unchanged")
+	_check(tower != null and int(tower.level) == level0 and int(p0.monster_levels.get(mm, 1)) == mlv0, "rejected upgrade/sell/upgradeMonster leave levels unchanged")
+
+	# 加時期間場上怪獸繼續行
+	var spawned = s.spawn_monster("crimson", 1, "grunt", {"queue_at_entry": false})
+	var mx0: float = float(spawned.x)
+	_advance(s, 1.0)
+	_check(spawned.alive and float(spawned.x) > mx0, "existing monster keeps moving in overtime (%.3f -> %.3f)" % [mx0, float(spawned.x)])
+	_check(s.state.status == "running" and s.state.monsters.size() >= 1, "monster alive and match running at 901.1")
+
+	# 去到 960 先完場，按生命排名
+	var s2 := _new_sim(323)
+	s2.state.t = 959.9
+	s2.state.next_income_at = 9999.0
+	s2.state.next_base_wave_at = 9999.0
+	s2.state.players[0].hp = 55.0
+	s2.state.players[1].hp = 75.0
+	s2.state.players[2].hp = 40.0
+	s2.state.players[3].hp = 60.0
+	var events: Array = _advance(s2, 0.2)
+	_check(s2.state.status == "ended" and s2.state.end_reason == "time", "overtime ends match at 960")
+	_check(_approx(s2.state.ended_at, 960.0, 0.05), "ended at ~960s (got %.3f)" % s2.state.ended_at)
+	_check(s2.state.winner == "azure", "overtime time ranking winner azure (got %s)" % str(s2.state.winner))
+	var me: Array = _events_named(events, "matchEnd")
+	_check(me.size() == 1 and me[0].get("reason", "") == "time", "matchEnd time event after overtime")
+
+	# overtime 0 = 舊行為：正規時間到即完場
+	var s3 := _new_sim(324, {"overtime": 0.0})
+	s3.state.t = 899.9
+	s3.state.next_income_at = 9999.0
+	s3.state.next_base_wave_at = 9999.0
+	_advance(s3, 0.2)
+	_check(s3.state.status == "ended" and s3.state.end_reason == "time", "overtime 0 ends at regulation time")
+	_check(_approx(s3.state.ended_at, 900.0, 0.05), "overtime 0 ended at ~900s (got %.3f)" % s3.state.ended_at)
 
 
 # ---------------------------------------------------------------------------
@@ -2381,7 +2601,7 @@ func _test_full_ai_match() -> void:
 	var event_counts: Dictionary = {}
 	var action_failures: int = 0
 	var ticks: int = 0
-	var max_ticks: int = int(GameData.MATCH_TIME_LIMIT * GameData.TICK_RATE) + 60
+	var max_ticks: int = int((GameData.MATCH_TIME_LIMIT + GameData.OVERTIME_DURATION) * GameData.TICK_RATE) + 60
 	var started_ms: int = Time.get_ticks_msec()
 	while s.state.status == "running" and ticks < max_ticks:
 		s.step()
@@ -2409,8 +2629,8 @@ func _test_full_ai_match() -> void:
 				event_counts[name2] = int(event_counts.get(name2, 0)) + 1
 	var elapsed_ms: int = Time.get_ticks_msec() - started_ms
 	_check(action_failures == 0, "all AI actions succeed (%d failures)" % action_failures)
-	_check(s.state.status == "ended", "full AI match ends within 15min (t=%.1f, status=%s)" % [s.state.t, s.state.status])
-	_check(s.state.t <= GameData.MATCH_TIME_LIMIT + 0.1, "match never exceeds time limit (t=%.2f)" % s.state.t)
+	_check(s.state.status == "ended", "full AI match ends within regulation + overtime (t=%.1f, status=%s)" % [s.state.t, s.state.status])
+	_check(s.state.t <= GameData.MATCH_TIME_LIMIT + GameData.OVERTIME_DURATION + 0.1, "match never exceeds regulation + overtime (t=%.2f)" % s.state.t)
 	_check(s.state.rank.size() == 4, "final ranking has 4 entries")
 	var winner = s.state.winner
 	_check(winner == null or str(winner) in ["crimson", "azure", "verdant", "amber"], "winner valid: %s" % str(winner))

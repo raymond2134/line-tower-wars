@@ -410,6 +410,38 @@ func _test_summon_lock_gate() -> void:
 	sh.state.t = float(GameData.SUMMON_LOCK)
 	sh.state.next_income_at = sh.state.t + 1.0
 	_check(_count_kind(GameAI.decide(sh, "verdant", "hard"), "summon") > 0, "hard AI summons after 50s")
+	# 加時（>= time_limit）AI 唔做任何操作：唔派怪、唔起塔、唔升級、唔拆塔、唔升怪
+	sh.state.t = float(sh.state.time_limit) - 0.1
+	sh.state.next_income_at = sh.state.t + 0.1
+	_check(GameAI.decide(sh, "verdant", "hard").size() > 0, "hard AI acts just before regulation end")
+	sh.state.t = float(sh.state.time_limit)
+	sh.state.next_income_at = sh.state.t + 0.1
+	var a_ot: Array = GameAI.decide(sh, "verdant", "hard")
+	_check(a_ot.is_empty(), "AI takes no actions in overtime (got %s)" % str(_kinds(a_ot)))
+	# 直接 apply 所有操作種類都會被 sim 拒絕：overtime
+	var ot_type: String = str(ph.monster_cards[0])
+	var ot_tower = null
+	for tw in sh.state.towers:
+		if tw.owner == "verdant":
+			ot_tower = tw
+			break
+	_check(ot_tower != null, "hard AI has a tower before overtime")
+	var ot_tid: int = int(ot_tower.id) if ot_tower != null else -1
+	var ot_mlv: int = int(ph.monster_levels.get(ot_type, 1))
+	var ot_gold: int = int(ph.gold)
+	var ot_towers: int = sh.state.towers.size()
+	var actions_ot: Array = [
+		{"kind": "summon", "monster_type": ot_type},
+		{"kind": "build", "tower_type": "arrow", "col": 20, "row": 0},
+		{"kind": "upgrade", "tower_id": ot_tid},
+		{"kind": "sell", "tower_id": ot_tid},
+		{"kind": "upgradeMonster", "monster_type": ot_type},
+	]
+	for act in actions_ot:
+		var r_ot: Dictionary = sh.apply_action("verdant", act)
+		sh.drain_events()
+		_check(not r_ot.get("ok", true) and r_ot.get("reason", "") == "overtime", "apply %s in overtime -> overtime (got %s)" % [str(act.get("kind", "")), str(r_ot)])
+	_check(int(ph.gold) == ot_gold and sh.state.towers.size() == ot_towers and int(ph.monster_levels.get(ot_type, 1)) == ot_mlv, "overtime rejects leave AI state unchanged")
 
 
 func _test_hard_targeting() -> void:
@@ -436,7 +468,8 @@ func _test_hard_targeting() -> void:
 	for a in actions:
 		if a.get("kind", "") == "summon":
 			_check(a.get("target", "") == "amber", "hard targets weakest (amber), got %s" % str(a.get("target", "")))
-	_check(_count_kind(actions, "upgrade") == 0, "tower upgrade branch dead (cost>60)")
+	# 招怪 230 + 怪升級 75 之後剩 195 > 120：用剩金比較升級性價比，箭塔 Lv1→3 贏過起新塔。
+	_check(_count_kind(actions, "upgrade") == 1, "gold left 195 > 120 -> tower upgrade (got %s)" % str(actions))
 	_check(_count_kind(actions, "upgradeMonster") == 1, "hard gold left > 80 -> monster upgrade")
 	# 平手：用 fallback（下一個順時針存活玩家）
 	ps[3].hp = 20.0
@@ -842,21 +875,51 @@ func _test_upgrade_branch() -> void:
 	s.state.next_income_at = s.state.t + 100.0
 	s.state.tick = 0
 	var a1: Array = GameAI.decide(s, "azure", "normal")
-	_check(a1.size() == 1, "only monster upgrade at gold 300 (got %s)" % str(a1))
-	if a1.size() == 1:
+	# 怪升級先排（75），剩 225 > 120 → 塔升級（箭塔 Lv1→3 性價比贏過起新塔）排後面。
+	_check(a1.size() == 2, "monster upgrade + tower upgrade at gold 300 (got %s)" % str(a1))
+	if a1.size() == 2:
 		_check(a1[0].get("kind", "") == "upgradeMonster" and a1[0].get("monster_type", "") == "grunt", "upgradeMonster uses deck[0] grunt")
-		var r: Dictionary = s.apply_action("azure", a1[0])
-		_check(r.get("ok", false) and int(p.monster_levels["grunt"]) == 2, "grunt -> lv2")
-	_check(p.gold == 300 - 75, "grunt lv2 cost 75 (gold=%d)" % p.gold)
-	# Lv2 -> Lv3
+		_check(a1[1].get("kind", "") == "upgrade", "second action is tower upgrade")
+		var ok1: bool = true
+		for a in a1:
+			if not s.apply_action("azure", a).get("ok", false):
+				ok1 = false
+		s.drain_events()
+		_check(ok1, "both upgrade actions apply")
+		_check(int(p.monster_levels["grunt"]) == 2, "grunt -> lv2")
+		_check(s.state.towers[0].level == 2, "first arrow -> lv2 (got %d)" % s.state.towers[0].level)
+	_check(p.gold == 300 - 75 - 72, "grunt lv2 75 + arrow lv2 72 (gold=%d)" % p.gold)
+	# Lv2 -> Lv3（110）；扣完剩 43，唔夠 120 → 唔會再排塔升級
 	var a2: Array = GameAI.decide(s, "azure", "normal")
-	_check(_count_kind(a2, "upgradeMonster") == 1, "still upgradeMonster at lv2")
-	if _count_kind(a2, "upgradeMonster") == 1:
+	_check(a2.size() == 1 and _count_kind(a2, "upgradeMonster") == 1, "gold 153 -> only grunt Lv3 upgrade (got %s)" % str(a2))
+	if a2.size() == 1:
 		_check(s.apply_action("azure", a2[0]).get("ok", false) and int(p.monster_levels["grunt"]) == 3, "grunt -> lv3")
-	# 1★ max level 3 → 唔再升
+	_check(p.gold == 300 - 75 - 72 - 110, "gold 153 - 110 = 43 (gold=%d)" % p.gold)
+	# 1★ grunt 已到 Lv3 max；塔升級揀 Lv2→3（性價比最高）
 	p.gold = 500
 	var a3: Array = GameAI.decide(s, "azure", "normal")
-	_check(a3.is_empty(), "1★ grunt at lv3 max -> no upgrade action (got %s)" % str(a3))
+	_check(_count_kind(a3, "upgradeMonster") == 0, "1★ grunt at lv3 max -> no monster upgrade")
+	_check(a3.size() == 1 and _count_kind(a3, "upgrade") == 1 and int(a3[0].get("tower_id", 0)) == s.state.towers[0].id, "lv2 arrow -> lv3 upgrade chosen (got %s)" % str(a3))
+	if a3.size() == 1:
+		_check(s.apply_action("azure", a3[0]).get("ok", false) and s.state.towers[0].level == 3, "arrow lv2 -> lv3")
+	_check(p.gold == 500 - 104, "arrow Lv3 upgrade = 40×2.6 = 104 (gold=%d)" % p.gold)
+	# 其餘 Lv1 箭塔逐個升到 Lv3（1★ max）：每次 decide 只排一步
+	p.gold = 2000
+	for i in range(8):
+		var ai: Array = GameAI.decide(s, "azure", "normal")
+		if ai.is_empty():
+			break
+		for a in ai:
+			_check(s.apply_action("azure", a).get("ok", false), "apply upgrade %d: %s" % [i, str(a)])
+		s.drain_events()
+	var all_max: bool = true
+	for t in s.state.towers:
+		if t.level != 3:
+			all_max = false
+	_check(all_max, "all 1★ arrows reach Lv3 max")
+	_check(p.gold == 2000 - 4 * (72 + 104), "4 more arrows Lv1→3 cost 176 each (gold=%d)" % p.gold)
+	var a3b: Array = GameAI.decide(s, "azure", "normal")
+	_check(a3b.is_empty(), "all towers + grunt at 1★ max -> no upgrade action (got %s)" % str(a3b))
 	# 金唔夠 80 就唔升
 	var s2 := _new_sim(61)
 	var p2 := _setup_ai(s2, 1, 300)
@@ -865,7 +928,12 @@ func _test_upgrade_branch() -> void:
 	p2.gold = 80
 	s2.state.next_income_at = s2.state.t + 100.0
 	var a4: Array = GameAI.decide(s2, "azure", "normal")
-	_check(_count_kind(a4, "upgradeMonster") == 0, "gold 80 not > 80 -> no monster upgrade")
+	_check(a4.is_empty(), "gold 80 not > 80 / 120 -> no upgrade (got %s)" % str(a4))
+	# 怪已 max、金 100（夠付 72 但唔夠 120）→ 塔升級都唔排
+	p2.monster_levels["grunt"] = 3
+	p2.gold = 100
+	var a4b: Array = GameAI.decide(s2, "azure", "normal")
+	_check(a4b.is_empty(), "gold 100 <= 120 gate -> no tower upgrade (got %s)" % str(a4b))
 	# easy 唔升級（會招怪）
 	var s3 := _new_sim(62)
 	var p3 := _setup_ai(s3, 3, 500)

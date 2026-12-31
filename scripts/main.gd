@@ -82,13 +82,13 @@ const COL_TALENT_LOCK_BG := Color("#151c2c")
 const COL_TALENT_LOCK_BORDER := Color("#22304a")
 
 const HELP_TEXTS := [
-	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。最長 15 分鐘：時間到按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
+	"目標：四營環形對戰。你守紅色賽道（生命 100），派怪去打順時針下一個仲生存嘅營地。正規時間 15 分鐘，之後 1 分鐘加時（加時期間所有操作（派怪、起塔、升級、拆除）都會停，系統亦唔再出基礎波，現有怪獸繼續行）；全場 16 分鐘完結按剩餘生命排名（同血就比擊殺賞金）；最後生還即刻勝出；生命歸零就淘汰。",
 	"資金同收入：開局 150 資。每 20 秒結算收入（基本 12＋你派怪累積嘅收入＋金庫塔加成）；10:00 之後改為每 10 秒結算，每次金額不變（等於 ×2）。擊殺怪獸有賞金（都係資金）。",
 	"場地同鏡頭：賽道係 26×10 大格。右鍵或中鍵拖曳可以左右移動鏡頭；滑鼠移到畫面左右邊緣會自動捲動；A／D 或 ←／→ 移動（按住 Shift 快啲）；撳小地圖可以切換賽道同跳去該位置。",
-	"基礎波：每 30 秒（開局 10 秒後第一波）每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。基礎波冇收入。",
+	"基礎波：每 30 秒一波（開局 10 秒後第一波；15 分鐘正規時間全場共 30 波，15:00 之後唔再出新波），每個生存營地會免費派 10 隻基礎怪去打順時針下一個營地。基礎怪屬性按波數成長：每波 HP ×1.10（第 1 波基礎 grunt 16 HP）、每 4 波 +1 護甲、每波移速 +1%（上限 ×1.4）、每 10 波漏怪傷害 +1（上限 +2）、賞金每波 +4%（基礎 50%）；頭三波調整到 3 座未升級基礎箭塔就守得住。第 5／15／25 波每條賽道加派精英（盾衛×2／石像鬼×2／不朽者×2），第 10／20／30 波加派 BOSS（巨像／攻城泰坦／古龍）；特殊怪套用同一波成長倍率，同基礎波一樣唔會加收入。",
 	"起塔（Q–Y）：撳 Q–Y 揀牌組入面 6 張塔卡，再喺自己賽道空格左鍵起塔。塔會佔格令怪繞路。標記「空」= 可對空（打到飛行怪）；「地」= 只打地面；支援塔冇攻擊。",
 	"升級／拆除：左鍵揀自己座塔，塔左右會彈出兩個圓圈——左邊「升級」（Lv2–Lv5；3★ 解鎖局內 Lv4、5★ 解鎖局內 Lv5）、右邊「拆除」（賣塔，只可賣未升級塔，退一半資金）。亦可以用 U 升級、X 拆除。撳場上怪獸（要睇得見）打開屬性面板；滑鼠停留右下角放怪卡都會彈出完整屬性面板。",
-	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。短時間內連續撳多批，每批各自同時進行同樣嘅出場節奏，唔會後一批排喺前一批後面。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。",
+	"派怪（1–6）：開局 50 秒後先解鎖（卡牌會顯示倒數；升局內等級唔受限）。每張怪獸卡寫明「每次 N 隻 × 單價 ＝ 總價」；撳一下派出全部 N 隻（按怪獸大細同速度錯開出場，唔會一次過疊埋；大約 0.2–1 秒一隻）去打順時針下一個營，收入只加一次。短時間內連續撳多批，每批各自同時進行同樣嘅出場節奏，唔會後一批排喺前一批後面。卡片「＋」用資金升局內等級（費用 = 總價 × 1.5／2.2／3.0／3.9）。正規時間完結（15:00）後進入加時，所有派怪／起塔／升級／拆除操作都會停，等場上怪獸行完就按生命排名。",
 	"怪獸五階（木–銅–銀–金–鑽）：越高階越貴越強，寶箱權重 45／27／16／9／3。特性包括隱形（要哨塔反隱；隱形怪只有自己放出、你嘅哨塔探測範圍內或者被標記時先睇得見，對手同小地圖都唔會顯示）、飛行（只有對空塔打得到）、回血、破城拆塔、護盾、治療、自爆、狂戰、光環、分裂、免疫減速、泰坦等。",
 	"漏怪同淘汰：怪到出口會扣營地生命（睇卡牌 leak 數值），但唔會消失——會傳送去順時針下一條生還、而且唔係主人自己嘅賽道入口，保留血量、護盾、等級、星級等狀態。已經漏過嘅賽道可以重複漏：例如你（紅）出怪、對手得藍同綠，藍守唔住會順延到綠，綠守唔住又返藍，一路藍→綠→藍…（永遠跳過紅）；如果綠之後死亡、場上得返紅同藍，藍方嘅怪會順延到紅，紅方嘅怪就會落到藍，各自喺對方場地循環。只有所有玩家都死晒，隻怪先會消失。生命歸零：清走你賽道上所有塔（冇退款），你唔可以再起塔／派怪；你條賽道仲有怪行，但到達出口唔會再扣你血，會直接傳去順時針下一條生還、非主人嘅賽道（可重複循環）。只剩一個營生還即刻完場。",
 	"其他按鍵：F3 路徑熱圖、G 格線、Space／Esc 暫停、H 說明、M 靜音、右鍵（唔拖動）取消選取；撳頂部頭像或小地圖切換賽道；K 天賦。",
@@ -169,6 +169,7 @@ var toast_timer: float = 0.0
 var tutorial_active: bool = false
 var tutorial_step: int = 0
 var summon_unlock_notified: bool = false
+var overtime_notified: bool = false
 var _sell_pending: Dictionary = {}
 var _shot_seq: int = 1
 
@@ -2558,8 +2559,9 @@ func _start_match() -> void:
 	toast_timer = 0.0
 	tutorial_step = 0
 	summon_unlock_notified = false
+	overtime_notified = false
 	tutorial_active = not meta.tutorial_seen
-	_add_log("守住紅色賽道（生命 100），派怪打順時針下一個營。15 分鐘後按生命排名！", GameData.COL_TEXT)
+	_add_log("守住紅色賽道（生命 100），派怪打順時針下一個營。正規 15 分鐘＋1 分鐘加時後按生命排名！", GameData.COL_TEXT)
 	_add_log("Q–Y 起塔 · 1–6 派怪（50 秒解鎖） · A／D 拖曳移鏡頭 · Space 暫停", GameData.COL_MUTED)
 	_run_ai()
 	var early: Array = sim.drain_events()
@@ -2708,6 +2710,7 @@ func _online_enter_battle() -> void:
 	toast_timer = 0.0
 	tutorial_step = 0
 	summon_unlock_notified = false
+	overtime_notified = false
 	tutorial_active = false
 	_add_log("連線對局：你係 %s 營（座位 %d）。所有操作由伺服器裁決。" % [GameData.faction_name(_human_id()), my_lane + 1], GameData.COL_TEXT)
 	_add_log("Q–Y 起塔 · 1–6 派怪（50 秒解鎖） · A／D 拖曳移鏡頭 · H 說明", GameData.COL_MUTED)
@@ -2801,6 +2804,8 @@ func _online_human_action(action: Dictionary) -> bool:
 		online_ai_takeover = true
 		_toast("你嘅營已經由 AI 接管", GameData.COL_WARN)
 		return false
+	if _overtime_locked():
+		return false
 	if net_client.send_action(action) <= 0:
 		_toast("送唔到操作（連線唔穩定）", GameData.COL_BAD)
 		sfx.play("error")
@@ -2859,6 +2864,14 @@ func _run_ai() -> void:
 				sim.apply_action(p.id, a)
 
 
+func _overtime_locked() -> bool:
+	if sim == null or not sim.is_overtime():
+		return false
+	_toast(GameData.action_message("overtime"), GameData.COL_WARN)
+	sfx.play("error")
+	return true
+
+
 func _human_action(action: Dictionary) -> bool:
 	if online_result_mode:
 		return _online_human_action(action)
@@ -2866,6 +2879,10 @@ func _human_action(action: Dictionary) -> bool:
 		return false
 	var p = _human()
 	if p == null or not p.alive:
+		return false
+	if sim.is_overtime():
+		_toast(GameData.action_message("overtime"), GameData.COL_WARN)
+		sfx.play("error")
 		return false
 	var res: Dictionary = sim.apply_action(_human_id(), action)
 	var evs: Array = sim.drain_events()
@@ -3124,6 +3141,8 @@ func _check_match_end() -> void:
 # 動作
 # ---------------------------------------------------------------------------
 func _select_build(tower_type: String) -> void:
+	if _overtime_locked():
+		return
 	if selected_build == tower_type:
 		selected_build = ""
 	else:
@@ -3178,6 +3197,8 @@ func _upgrade_selected() -> void:
 	if not _can_act_human():
 		_toast("你已被淘汰，得個睇字", GameData.COL_MUTED)
 		return
+	if _overtime_locked():
+		return
 	var tw = _selected_tower()
 	if tw == null:
 		_toast("先左鍵揀一座塔", GameData.COL_WARN)
@@ -3193,6 +3214,8 @@ func _upgrade_selected() -> void:
 func _sell_selected() -> void:
 	if not _can_act_human():
 		_toast("你已被淘汰，得個睇字", GameData.COL_MUTED)
+		return
+	if _overtime_locked():
 		return
 	var tw = _selected_tower()
 	if tw == null:
@@ -3225,12 +3248,16 @@ func _summon(monster_type: String) -> void:
 		_toast("開局 50 秒後先可以派怪（仲有 %.1fs）" % sim.summon_lock_remaining(), GameData.COL_WARN)
 		sfx.play("error")
 		return
+	if _overtime_locked():
+		return
 	_human_action({"kind": "summon", "monster_type": monster_type})
 
 
 func _upgrade_monster(monster_type: String) -> void:
 	if not _can_act_human():
 		_toast("你已被淘汰，得個睇字", GameData.COL_MUTED)
+		return
+	if _overtime_locked():
 		return
 	_human_action({"kind": "upgradeMonster", "monster_type": monster_type})
 
@@ -3569,7 +3596,24 @@ func _ev_base_wave(ev: Dictionary) -> void:
 	var from_id: String = str(ev.get("from", ""))
 	var lane: int = int(ev.get("lane", 0))
 	var count: int = int(ev.get("count", GameData.BASE_WAVE_COUNT))
+	var grunt_count: int = int(ev.get("grunt_count", count))
 	var wave: int = int(ev.get("wave", 1))
+	var special_label: String = str(ev.get("special_label", ""))
+	var boss: bool = bool(ev.get("boss", false))
+	var specials: Array = []
+	if ev.get("specials", []) is Array:
+		specials = ev.get("specials", [])
+	var specials_txt: Array = []
+	for sp in specials:
+		if not (sp is Dictionary):
+			continue
+		var stype: String = str(sp.get("type", ""))
+		var scount: int = int(sp.get("count", 0))
+		if stype == "" or scount <= 0:
+			continue
+		var sname: String = str(GameData.MONSTERS.get(stype, {}).get("name", stype))
+		specials_txt.append("%s×%d" % [sname, scount])
+	var specials_join: String = "、".join(specials_txt)
 	var hp_mult: float = float(ev.get("hp_mult", 1.0))
 	var stats_txt: Array = ["HP ×%.2f" % hp_mult]
 	var armor_bonus: int = int(ev.get("armor_bonus", 0))
@@ -3586,11 +3630,37 @@ func _ev_base_wave(ev: Dictionary) -> void:
 	if lane >= 0 and lane < sim.state.players.size() and sim.state.players[lane] != null:
 		target_id = str(sim.state.players[lane].id)
 	var pos: Vector2 = _portal_pos()
-	_add_ring(lane, pos, Color("#b7c4dc"), 22.0, 0.4, 1.8)
+	var wave_title: String = "第 %d 波" % wave
+	if special_label != "":
+		wave_title += "・" + special_label
+	var log_col: Color = GameData.COL_MUTED
+	if boss:
+		log_col = GameData.COL_BAD
+	elif not specials_txt.is_empty():
+		log_col = GameData.COL_WARN
+	var ring_col: Color = Color("#b7c4dc")
+	if boss:
+		ring_col = Color("#ff6b6b")
+	elif not specials_txt.is_empty():
+		ring_col = Color("#f6a04d")
+	_add_ring(lane, pos, ring_col, 22.0, 0.4, 1.8)
+	if not specials_txt.is_empty():
+		_add_floater(lane, pos + Vector2(0, -26), special_label if special_label != "" else "特殊波", ring_col, 15)
 	if from_id == _human_id():
-		_add_log("你嘅基礎波（第 %d 波）出發：%d 隻去打 %s 營（%s）" % [wave, count, GameData.faction_name(target_id), stats_join], GameData.COL_MUTED)
+		if specials_txt.is_empty():
+			_add_log("你嘅基礎波（第 %d 波）出發：%d 隻去打 %s 營（%s）" % [wave, count, GameData.faction_name(target_id), stats_join], log_col)
+		else:
+			_add_log("你嘅基礎波（%s）出發：%d 小兵＋%s（共 %d 隻）去打 %s 營（%s）" % [wave_title, grunt_count, specials_join, count, GameData.faction_name(target_id), stats_join], log_col)
 	elif lane == active_lane:
-		_add_log("%s 基礎波（第 %d 波）：%d 隻（%s）" % [GameData.faction_name(from_id), wave, count, stats_join], GameData.COL_MUTED)
+		if specials_txt.is_empty():
+			_add_log("%s 基礎波（第 %d 波）：%d 隻（%s）" % [GameData.faction_name(from_id), wave, count, stats_join], log_col)
+		else:
+			_add_log("%s 基礎波（%s）：%d 小兵＋%s（共 %d 隻）（%s）" % [GameData.faction_name(from_id), wave_title, grunt_count, specials_join, count, stats_join], log_col)
+	if lane == active_lane and from_id != _human_id() and not specials_txt.is_empty():
+		if boss:
+			_toast("BOSS 來襲！%s 第 %d 波：%s" % [GameData.faction_name(from_id), wave, specials_join], GameData.COL_BAD)
+		else:
+			_toast("精英波來襲！%s 第 %d 波：%s" % [GameData.faction_name(from_id), wave, specials_join], GameData.COL_WARN)
 
 
 func _ev_teleport(ev: Dictionary) -> void:
@@ -3766,6 +3836,13 @@ func _process(delta: float) -> void:
 			_toast("50 秒到！派怪已解鎖（撳 1–6）", GameData.COL_GOOD)
 			_add_log("派怪解鎖：而家可以撳 1–6 派怪", GameData.COL_GOOD)
 			sfx.play("income")
+		if not overtime_notified and str(sim.state.status) == "running" and sim.is_overtime():
+			overtime_notified = true
+			selected_build = ""
+			var ot_end: String = _fmt_time(sim.match_end_time())
+			_toast("正規時間到！進入加時至 %s：所有操作停止" % ot_end, GameData.COL_WARN)
+			_add_log("正規時間到！進入加時（%s 完場），派怪／起塔／升級／拆除全部停止" % ot_end, GameData.COL_WARN)
+			sfx.play("error")
 	# 局外 idle 唔持續重畫：只喺對戰、toast／動畫未完，或者畫面狀態剛變時先 queue_redraw
 	var cur_key: String = _idle_scene_key()
 	var busy: bool = screen == SCREEN_BATTLE or toast_timer > 0.0 or shop_message_timer > 0.0 or _meta_anim_t < 1.0 or cur_key != _idle_key
@@ -4655,6 +4732,7 @@ func _tower_action_buttons() -> Array:
 	var cy: float = clampf(center.y, float(GameData.LANE_Y) + 26.0, float(GameData.LANE_Y + GameData.LANE_H) - 62.0)
 	var up_center := Vector2(clampf(center.x - TOWER_ACTION_OFFSET, TOWER_ACTION_RADIUS + 6.0, float(GameData.VIEW_W) - TOWER_ACTION_RADIUS - 6.0), cy)
 	var sell_center := Vector2(clampf(center.x + TOWER_ACTION_OFFSET, TOWER_ACTION_RADIUS + 6.0, float(GameData.VIEW_W) - TOWER_ACTION_RADIUS - 6.0), cy)
+	var in_overtime: bool = sim.is_overtime()
 	# 升級
 	var up_title: String = "升級"
 	var up_sub: String = ""
@@ -4664,6 +4742,8 @@ func _tower_action_buttons() -> Array:
 		up_sub = "Lv.%d" % int(tw.level)
 	elif not human.alive:
 		up_sub = "已淘汰"
+	elif in_overtime:
+		up_sub = "加時停用"
 	else:
 		var uc: int = GameData.tower_upgrade_cost(def, tw.level + 1)
 		up_enabled = human.gold >= uc
@@ -4681,6 +4761,8 @@ func _tower_action_buttons() -> Array:
 		sell_sub = "已升級"
 	elif not human.alive:
 		sell_sub = "已淘汰"
+	elif in_overtime:
+		sell_sub = "加時停用"
 	else:
 		var refund: int = int(floor(float(def.get("cost", 0)) * GameData.SELL_REFUND))
 		sell_sub = "+%d 資" % refund
@@ -5392,7 +5474,7 @@ func _draw_menu() -> void:
 	_clay_panel(Rect2(344, 112, 1224, 700), 26.0, M_CARD, M_BORDER, 2.4, true)
 	_text("賽季 %s · %s" % [str(meta.current_season_id()), str(div["name"])], 392, 164, 13, M_ORANGE_INK)
 	_text("開始對戰", 392, 238, 56, M_INK)
-	_text("6 塔 + 6 怪 · 15 分鐘一局 · 贏咗有寶箱", 394, 286, 17, M_INK2)
+	_text("6 塔 + 6 怪 · 15 分鐘＋1 分鐘加時 · 贏咗有寶箱", 394, 286, 17, M_INK2)
 	_clay_button(_menu_play_rect(), "開始對戰", "primary", true, 28, "play", "Enter")
 	_clay_button(_menu_deck_rect(), "牌組", "ghost", true, 18, "cards", "D")
 	_clay_button(_menu_online_rect(), "連線測試（localhost）", "secondary", true, 15)
@@ -6062,7 +6144,7 @@ func _income_timer_rect() -> Rect2:
 
 func _wave_panel_rect() -> Rect2:
 	# 波數條：右上角、用時下面（忌廉圓角底，避免同地圖／塔疊埋睇唔清）。
-	return Rect2(1442, 48, 148, 30)
+	return Rect2(1434, 48, 156, 30)
 
 
 func _draw_topbar() -> void:
@@ -6162,21 +6244,44 @@ func _draw_resources() -> void:
 	var wave_interval: float = float(GameData.BASE_WAVE_INTERVAL)
 	if t_now < float(GameData.BASE_WAVE_FIRST) - 0.01:
 		wave_interval = float(GameData.BASE_WAVE_FIRST)
-	var next_wave_no: int = GameData.base_wave_number(t_now) + 1
+	var total_waves: int = GameData.base_wave_total()
+	var current_wave: int = GameData.base_wave_number(t_now)
+	var next_wave_no: int = mini(total_waves, current_wave + 1)
 	var wave_rect: Rect2 = _wave_panel_rect()
 	_b01_panel(wave_rect, 15.0, B01_CARD, B01_INK, 2.2, true)
-	_text("第%d波 %.1fs" % [next_wave_no, next_wave], wave_rect.position.x + 10.0, wave_rect.position.y + 15.0, 13, B01_INK)
+	var wave_label: String = "第%d波 %.1fs" % [next_wave_no, next_wave]
+	var wave_col: Color = B01_INK
+	if sim.is_overtime():
+		wave_label = "加時・停止操作"
+		wave_col = B01_RED
+		next_wave = 0.0
+	elif current_wave >= total_waves:
+		wave_label = "已出 %d 波" % total_waves
+		next_wave = 0.0
+	else:
+		var next_special: Dictionary = GameData.base_wave_special(next_wave_no)
+		var next_tag: String = str(next_special.get("label", ""))
+		if next_tag != "":
+			wave_label = "第%d波 %s %.1fs" % [next_wave_no, next_tag, next_wave]
+			wave_col = B01_RED if bool(next_special.get("boss", false)) else B01_ORANGE
+	wave_label = _fit_text(wave_label, wave_rect.size.x - 20.0, 13)
+	_text(wave_label, wave_rect.position.x + 10.0, wave_rect.position.y + 15.0, 13, wave_col)
 	var wbar := Rect2(wave_rect.position.x + 10.0, wave_rect.position.y + 19.0, wave_rect.size.x - 20.0, 6)
 	_b01_fill(wbar, 3.0, B01_TRACK2)
 	var wfrac: float = clampf(1.0 - next_wave / maxf(1.0, wave_interval), 0.0, 1.0)
 	if wfrac > 0.01:
-		_b01_fill(Rect2(wbar.position.x, wbar.position.y, maxf(6.0, wbar.size.x * wfrac), wbar.size.y), 3.0, Color("#ff7d87"))
-	var remain: float = maxf(0.0, float(GameData.MATCH_TIME_LIMIT) - t_now)
+		_b01_fill(Rect2(wbar.position.x, wbar.position.y, maxf(6.0, wbar.size.x * wfrac), wbar.size.y), 3.0, B01_RED if current_wave >= total_waves else Color("#ff7d87"))
+	var remain: float = maxf(0.0, float(sim.state.time_limit) - t_now)
 	var ccol: Color = B01_INK
-	if remain <= float(GameData.TIME_WARN_AT):
-		var pulse2: float = 0.5 + 0.5 * sin(anim_time * 8.0)
-		ccol = B01_INK.lerp(B01_RED, pulse2 * 0.85)
-	_text_right("剩餘 %s" % _fmt_time(remain), 1438, 30, 20, ccol)
+	if sim.is_overtime():
+		var pulse_ot: float = 0.5 + 0.5 * sin(anim_time * 8.0)
+		ccol = B01_INK.lerp(B01_RED, 0.35 + pulse_ot * 0.65)
+		_text_right("加時 %s" % _fmt_time(sim.overtime_remaining()), 1438, 30, 20, ccol)
+	else:
+		if remain <= float(GameData.TIME_WARN_AT):
+			var pulse2: float = 0.5 + 0.5 * sin(anim_time * 8.0)
+			ccol = B01_INK.lerp(B01_RED, pulse2 * 0.85)
+		_text_right("剩餘 %s" % _fmt_time(remain), 1438, 30, 20, ccol)
 	_text_right("用時 %s" % _fmt_time(t_now), 1592, 28, 13, B01_INK2)
 	if watching:
 		_text_right("觀戰中", 1592, 14, 10, B01_GOLDY)
@@ -6306,6 +6411,7 @@ func _draw_tower_cards() -> void:
 	if p == null:
 		return
 	var human_alive: bool = p.alive and str(sim.state.status) == "running"
+	var in_overtime: bool = sim.is_overtime()
 	var team: Color = GameData.faction_color(_human_id())
 	for i in range(p.tower_cards.size()):
 		var ttype: String = str(p.tower_cards[i])
@@ -6313,9 +6419,9 @@ func _draw_tower_cards() -> void:
 		var def: Dictionary = GameData.TOWERS.get(ttype, {})
 		var cost: int = int(def.get("cost", 0))
 		var star: int = GameData.player_card_star(p, "tower", ttype)
-		var afford: bool = human_alive and p.gold >= cost
-		var sel: bool = selected_build == ttype
-		var hovered: bool = human_alive and rect.has_point(hover_pos)
+		var afford: bool = human_alive and not in_overtime and p.gold >= cost
+		var sel: bool = selected_build == ttype and not in_overtime
+		var hovered: bool = human_alive and not in_overtime and rect.has_point(hover_pos)
 		var fill: Color = B01_CREAM if sel else (Color("#fff4de") if hovered else B01_CARD)
 		if not afford:
 			fill = Color("#f3ebe0")
@@ -6335,6 +6441,12 @@ func _draw_tower_cards() -> void:
 			_text_center_in("空" if anti_air else "地", tag, tag.position.y + 15.0, 13, tag_fg)
 		battle_view.draw_icon(self, Rect2(rect.position.x + 7, rect.position.y + 24, 40, 44), "tower", ttype, 1, team, anim_time, _tower_skin_for(ttype))
 		var cx: float = rect.position.x + rect.size.x * 0.5
+		if human_alive and in_overtime:
+			_b01_fill(rect.grow(-3.0), 8.0, Color(0.98, 0.95, 0.90, 0.72))
+			var lock_band := Rect2(rect.position.x + 4, rect.position.y + 36, 47, 30)
+			_b01_fill(lock_band, 8.0, B01_CARD)
+			_b01_stroke(lock_band.grow(-1.0), 7.0, B01_RED, 1.8)
+			_text_center("加時停用", cx, rect.position.y + 55, 10, B01_RED)
 		_text_center(_fit_text(str(def.get("name", "")), 51.0, 13), cx, rect.position.y + 82, 13, B01_INK if afford else B01_MUTED)
 		_text_center(GameData.stars_text(star), cx, rect.position.y + 97, 12, B01_GOLD)
 		_text_center("%d 資" % cost, cx, rect.position.y + 114, 13, B01_GOOD if afford else B01_RED)
@@ -6346,7 +6458,8 @@ func _draw_monster_cards() -> void:
 		return
 	var human_alive: bool = p.alive and str(sim.state.status) == "running"
 	var lock_left: float = sim.summon_lock_remaining()
-	var locked: bool = human_alive and lock_left > 1e-6
+	var in_overtime: bool = sim.is_overtime()
+	var locked: bool = human_alive and (lock_left > 1e-6 or in_overtime)
 	var team: Color = GameData.faction_color(_human_id())
 	for i in range(p.monster_cards.size()):
 		var mtype: String = str(p.monster_cards[i])
@@ -6383,19 +6496,25 @@ func _draw_monster_cards() -> void:
 			var lock_band := Rect2(rect.position.x + 6, rect.position.y + 36, 60, 30)
 			_b01_fill(lock_band, 8.0, B01_CARD)
 			_b01_stroke(lock_band.grow(-1.0), 7.0, B01_RED, 1.8)
-			_text_center("未解鎖", cx, rect.position.y + 49, 11, B01_RED)
-			_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, B01_INK)
+			if in_overtime and lock_left <= 1e-6:
+				_text_center("加時停用", cx, rect.position.y + 54, 11, B01_RED)
+			else:
+				_text_center("未解鎖", cx, rect.position.y + 49, 11, B01_RED)
+				_text_center("%.0fs 後" % ceil(lock_left), cx, rect.position.y + 62, 10, B01_INK)
 		_text_center("%d 資" % total, cx, rect.position.y + 89, 13, Color("#b0651f") if afford else B01_RED)
 		_text_center("收入 +%d" % int(def.get("income_gain", 0)), cx, rect.position.y + 103, 13, B01_GOOD if not locked and afford else B01_MUTED)
 		var max_lv: int = GameData.player_max_level(p, "monster", mtype)
 		var plus: Rect2 = _monster_plus_rect(i)
 		var up_cost: int = GameData.monster_upgrade_cost(mtype, lv + 1)
-		var can_up: bool = human_alive and lv < max_lv
+		var can_up: bool = human_alive and not in_overtime and lv < max_lv
 		var up_afford: bool = can_up and p.gold >= up_cost
 		var pfill: Color = Color("#e3d9cd")
 		var ptext: Color = B01_MUTED
 		var plab: String = "+"
-		if not can_up:
+		if human_alive and in_overtime:
+			plab = "停"
+			pfill = Color("#e3d9cd")
+		elif not can_up:
 			plab = "滿"
 			if human_alive:
 				pfill = Color("#e3d9cd")
@@ -8194,8 +8313,11 @@ func _draw_result_overlay() -> void:
 	var sub: String = ""
 	match last_result_reason:
 		"time":
-			var tl: float = float(sim.state.time_limit) if sim != null and sim.state != null else float(GameData.MATCH_TIME_LIMIT)
-			sub = "時間到（%s）· 按剩餘生命排名" % _fmt_time(tl)
+			var end_tl: float = sim.match_end_time() if sim != null and sim.state != null else float(GameData.MATCH_TIME_LIMIT) + float(GameData.OVERTIME_DURATION)
+			if sim != null and sim.state != null and float(sim.state.overtime) > 1e-6:
+				sub = "加時結束（%s）· 按剩餘生命排名" % _fmt_time(end_tl)
+			else:
+				sub = "時間到（%s）· 按剩餘生命排名" % _fmt_time(end_tl)
 		"lastStanding":
 			sub = "最後生還者勝出"
 		"allEliminated":

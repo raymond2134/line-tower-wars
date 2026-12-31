@@ -84,8 +84,8 @@ func start(cfg: Dictionary = {}) -> int:
 	if not is_finite(rt) or rt < 0.0:
 		rt = 15.0
 	_ready_deadline_ms = now + int(round(rt * 1000.0))
-	print("[server] listening %s:%d humans=%d max_clients=%d time_limit=%ss ready_timeout=%ss" % [
-		bind_ip, port, int(config.get("humans", 1)), max_clients, str(config.get("time_limit", 900.0)), str(rt)])
+	print("[server] listening %s:%d humans=%d max_clients=%d time_limit=%ss overtime=%ss ready_timeout=%ss" % [
+		bind_ip, port, int(config.get("humans", 1)), max_clients, str(config.get("time_limit", 900.0)), str(config.get("overtime", 60.0)), str(rt)])
 	if int(config.get("humans", 1)) <= 0:
 		_begin_match()
 	return OK
@@ -503,6 +503,7 @@ func _begin_match() -> void:
 	sim.start_match(seed_val, {
 		"seats": seats_opt,
 		"time_limit": float(config.get("time_limit", 900.0)),
+		"overtime": float(config.get("overtime", 60.0)),
 	})
 	phase = "running"
 	_accum = 0.0
@@ -519,6 +520,7 @@ func _begin_match() -> void:
 	var start_body: Dictionary = {
 		"start_at_server_t": 0.0,
 		"time_limit": float(sim.state.time_limit),
+		"overtime": float(sim.state.overtime),
 		"snapshot_hz": float(GameData.TICK_RATE / float(_snapshot_every)),
 	}
 	for rec in _connections.values():
@@ -531,7 +533,7 @@ func _begin_match() -> void:
 		_pending_events = []
 		for v in _viewers():
 			_send_events_to(v["peer_id"], v["player_id"], early, sim.step_count)
-	print("[server] match start seats=%s time_limit=%s" % [str(_seat_kinds_summary()), str(sim.state.time_limit)])
+	print("[server] match start seats=%s time_limit=%s overtime=%s" % [str(_seat_kinds_summary()), str(sim.state.time_limit), str(sim.state.overtime)])
 
 
 func _seat_kinds_summary() -> Array:

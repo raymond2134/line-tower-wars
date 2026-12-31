@@ -119,6 +119,8 @@ const INCOME_TICK_FAST := 10.0
 const INCOME_FAST_AT := 600.0
 const START_HP := 100
 const MATCH_TIME_LIMIT := 900.0
+## 正規時間完結後嘅加時（秒）。加時期間所有操作（派怪、起塔、升級、拆除、升怪）停止，亦唔再出基礎波，現有怪獸繼續行。
+const OVERTIME_DURATION := 60.0
 const TIME_WARN_AT := 60.0
 const SELL_REFUND := 0.5
 const BASE_WAVE_INTERVAL := 30.0
@@ -133,6 +135,16 @@ const BASE_WAVE_LEAK_EVERY := 10
 const BASE_WAVE_LEAK_CAP_BONUS := 2
 const BASE_WAVE_BOUNTY_SCALE := 0.5
 const BASE_WAVE_BOUNTY_GROWTH := 1.04
+## 指定波數每條賽道額外加派嘅特殊怪／BOSS（套用同一波基礎波成長倍率）。
+## key = 第幾波；units = 該波每條賽道額外隻數。改呢張表即可改指定波數。
+const BASE_WAVE_SPECIALS := {
+	5: {"label": "精英", "boss": false, "units": [{"type": "shield", "count": 2}]},
+	10: {"label": "BOSS", "boss": true, "units": [{"type": "colossus", "count": 1}]},
+	15: {"label": "精英", "boss": false, "units": [{"type": "gargoyle", "count": 2}]},
+	20: {"label": "BOSS", "boss": true, "units": [{"type": "titan", "count": 1}]},
+	25: {"label": "精英", "boss": false, "units": [{"type": "immortal", "count": 2}]},
+	30: {"label": "BOSS", "boss": true, "units": [{"type": "dragon", "count": 1}]},
+}
 const SUMMON_LOCK := 50.0
 const SUMMON_STAGGER := 0.18
 const AI_INTERVAL := 2.0
@@ -703,6 +715,7 @@ const ACTION_MESSAGES := {
 	"sellLocked": "升級過嘅塔唔可以賣",
 	"notInDeck": "呢張卡唔喺你今局嘅牌組入面",
 	"summonLocked": "開局 50 秒後先可以派怪",
+	"overtime": "加時階段無法再派怪、起塔、升級或拆除",
 	"notRunning": "對局未開始或者已經完結",
 	"stale": "舊嘅操作序號",
 	"rate_limited": "操作太頻密",
@@ -1083,6 +1096,20 @@ static func base_wave_stats(wave: int) -> Dictionary:
 		"leak_bonus": min(BASE_WAVE_LEAK_CAP_BONUS, int(floor(float(w - 1) / float(BASE_WAVE_LEAK_EVERY)))),
 		"bounty_scale": BASE_WAVE_BOUNTY_SCALE * pow(BASE_WAVE_BOUNTY_GROWTH, float(w - 1)),
 	}
+
+
+## 15 分鐘標準對局嘅基礎波總數（首波 10 秒、每 30 秒一波 → 30 波）。
+static func base_wave_total() -> int:
+	return base_wave_number(MATCH_TIME_LIMIT)
+
+
+## 指定波數嘅特殊怪設定；冇設定回傳空字典。
+static func base_wave_special(wave: int) -> Dictionary:
+	return BASE_WAVE_SPECIALS.get(max(1, wave), {})
+
+
+static func base_wave_is_boss(wave: int) -> bool:
+	return bool(base_wave_special(wave).get("boss", false))
 
 
 # ---------------------------------------------------------------------------

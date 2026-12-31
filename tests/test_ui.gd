@@ -845,6 +845,59 @@ func _run() -> void:
 	_key(main, KEY_1)
 	_check(_monster_count(main.sim, "crimson") == 0, "開局 50 秒前撳 1 唔派怪")
 	_check(main.toast_text.contains("50 秒"), "未解鎖有 toast 提示（%s）" % main.toast_text)
+	# --- 加時：正規時間到後所有操作（派怪、起塔、升級、拆除、升怪）都停 ---
+	main.sim.state.t = float(main.sim.state.time_limit) + 1.0
+	main.sim.state.next_income_at = main.sim.state.t + 9999.0
+	main.sim.state.next_base_wave_at = 9999.0
+	main.summon_unlock_notified = true
+	main.overtime_notified = false
+	human.gold = 500
+	var ot_monsters0: int = _monster_count(main.sim, "crimson")
+	_key(main, KEY_1)
+	_check(_monster_count(main.sim, "crimson") == ot_monsters0, "加時撳 1 唔派怪")
+	_check(main.toast_text.contains("加時"), "加時有 toast 提示（%s）" % main.toast_text)
+	_check(int(human.gold) == 500, "加時派怪失敗唔扣錢")
+	# 起塔鍵同直接 build 都被拒
+	_key(main, GameData.BUILD_KEYCODES[0])
+	_check(main.selected_build == "", "加時撳塔卡唔會揀中")
+	_check(main.toast_text.contains("加時"), "加時揀塔卡有 toast 提示（%s）" % main.toast_text)
+	var ot_tower_count0: int = main.sim.state.towers.size()
+	var ot_cell: Vector2i = _find_cell(main.sim, 0, str(human.tower_cards[0]), 4)
+	if ot_cell.x >= 0:
+		_check(not main._human_action({"kind": "build", "tower_type": str(human.tower_cards[0]), "col": ot_cell.x, "row": ot_cell.y}), "加時 build 被拒")
+		_check(main.sim.state.towers.size() == ot_tower_count0 and int(human.gold) == 500, "加時起塔失敗唔扣錢唔加塔")
+		_check(main.toast_text.contains("加時"), "加時起塔有 toast 提示")
+	# 升級／拆除鍵（U／X）都被拒（用之前最右欄嗰座塔）
+	var ot_tw = main._tower_at(0, 23, far_cell.y)
+	_check(ot_tw != null, "加時前已有塔")
+	if ot_tw != null:
+		var ot_lv: int = int(ot_tw.level)
+		main._select_tower(int(ot_tw.id))
+		_key(main, KEY_U)
+		_check(int(ot_tw.level) == ot_lv and int(human.gold) == 500, "加時撳 U 唔升級唔扣錢")
+		_check(main.toast_text.contains("加時"), "加時升級有 toast 提示（%s）" % main.toast_text)
+		main._select_tower(int(ot_tw.id))
+		_key(main, KEY_X)
+		_check(main._tower_at(0, 23, far_cell.y) != null and int(human.gold) == 500, "加時撳 X 唔拆塔")
+		_check(main.toast_text.contains("加時"), "加時拆除有 toast 提示")
+		main.selected_tower_id = -1
+	# 升怪（+）都被拒
+	var ot_mlv: int = int(human.monster_levels.get(mtype, 1))
+	main._upgrade_monster(mtype)
+	_check(int(human.monster_levels.get(mtype, 1)) == ot_mlv and int(human.gold) == 500, "加時升怪被拒唔扣錢")
+	_check(main.toast_text.contains("加時"), "加時升怪有 toast 提示")
+	# 入加時嗰刻清走已選塔卡
+	main.selected_build = str(human.tower_cards[0])
+	main._process(0.0)
+	_check(main.overtime_notified, "加時通知一入加時就出")
+	_check(main.selected_build == "", "入加時清走已選塔卡")
+	_check(_log_has(main, "加時"), "加時有戰鬥紀錄")
+	_check(str(main.sim.state.status) == "running", "加時第 1 秒未完場")
+	# 加時完場時間係 900 + 60
+	_check(_approx(main.sim.match_end_time(), float(GameData.MATCH_TIME_LIMIT) + float(GameData.OVERTIME_DURATION), 1e-6), "完場時間 = 正規 + 加時")
+	main.sim.state.monsters.clear()
+	main.sim.state.towers.clear()
+	main.sim.state.lanes[0].blocked.fill(0)
 	# 解鎖後先繼續測派怪
 	main.sim.state.t = float(GameData.SUMMON_LOCK)
 	main.sim.state.next_income_at = float(main.sim.state.t) + 9999.0

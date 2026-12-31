@@ -147,11 +147,17 @@ static func rules_hash() -> String:
 		"constants": [
 			GameData.START_GOLD, GameData.BASE_INCOME, GameData.INCOME_TICK,
 			GameData.INCOME_TICK_FAST, GameData.INCOME_FAST_AT, GameData.START_HP,
-			GameData.MATCH_TIME_LIMIT, GameData.SUMMON_LOCK, GameData.DECK_SIZE,
+			GameData.MATCH_TIME_LIMIT, GameData.OVERTIME_DURATION, GameData.SUMMON_LOCK, GameData.DECK_SIZE,
 			GameData.MAX_STARS, GameData.MAX_LEVEL, GameData.SELL_REFUND,
 			GameData.BASE_WAVE_INTERVAL, GameData.BASE_WAVE_FIRST, GameData.BASE_WAVE_COUNT,
+			GameData.BASE_WAVE_HP_START, GameData.BASE_WAVE_HP_GROWTH,
+			GameData.BASE_WAVE_ARMOR_EVERY, GameData.BASE_WAVE_SPEED_GROWTH,
+			GameData.BASE_WAVE_SPEED_CAP, GameData.BASE_WAVE_LEAK_EVERY,
+			GameData.BASE_WAVE_LEAK_CAP_BONUS, GameData.BASE_WAVE_BOUNTY_SCALE,
+			GameData.BASE_WAVE_BOUNTY_GROWTH,
 			GameData.AI_INTERVAL, GameData.TICK_RATE,
 		],
+		"base_wave_specials": GameData.BASE_WAVE_SPECIALS,
 		"factions": GameData.FACTIONS.map(func(f): return str(f.get("id", ""))),
 	}
 	var canonical: String = JSON.stringify(payload)

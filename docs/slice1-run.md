@@ -9,7 +9,7 @@ Terminal 1（server，預設 127.0.0.1:7777，1 個人類座位，時間到自�
 
 ```bash
 ~/tools/godot/Godot_v4.8-stable_linux.x86_64 --headless --path ~/line-tower-wars \
-  -- --port=7777 --humans=1 --time-limit=180 --ready-timeout=30
+  -- --port=7777 --humans=1 --time-limit=180 --overtime=0 --ready-timeout=30
 ```
 
 Terminal 2（client，有畫面）：
@@ -46,7 +46,7 @@ build/server/LaneTowerWarsServer.x86_64 --headless --port=7777 --humans=1 --time
 ```
 
 常用 flags（`-- --help` 睇齊）：`--bind=`、`--port=`、`--humans=0..4`、`--max-clients=`、
-`--time-limit=`、`--seed=`、`--ready-timeout=`、`--snapshot-hz=`、`--exit-delay=`、
+`--time-limit=`、`--overtime=`（預設 60；正規完結後加時，期間所有操作停止：派怪、起塔、升級、拆除、升怪，亦唔再出基礎波，0 = 關）、`--seed=`、`--ready-timeout=`、`--snapshot-hz=`、`--exit-delay=`、
 `--no-exit`、`--match-id=`、`--join-token=`、`--config=file.json`。
 
 `--humans=0` = 4 個 AI 自動開局（smoke test 用）；`--ready-timeout` 內冇 READY 嘅座位會轉 AI 接管。

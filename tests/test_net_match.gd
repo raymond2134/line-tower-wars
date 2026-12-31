@@ -60,7 +60,7 @@ func _start_server(extra: Dictionary = {}) -> Node:
 		_next_port += 1
 		var cfg: Dictionary = {
 			"bind": "127.0.0.1", "port": port, "humans": 1, "max_clients": 4,
-			"time_limit": 57.0, "ready_timeout": 3.0, "snapshot_hz": 5.0,
+			"time_limit": 57.0, "overtime": 0.0, "ready_timeout": 3.0, "snapshot_hz": 5.0,
 			"exit_on_end": false, "exit_delay": 0.0, "seed": 777,
 		}
 		for k in extra.keys():
@@ -195,6 +195,7 @@ func _test_full_flow() -> void:
 		await _pump(srv, client, 1)
 	_check(client.snapshots_received >= 1, "initial snapshot received")
 	_check(is_equal_approx(float(client.match_start.get("time_limit", 0.0)), 57.0), "match_start time_limit")
+	_check(is_equal_approx(float(client.match_start.get("overtime", -1.0)), 0.0), "match_start overtime")
 	_check(is_equal_approx(float(client.match_start.get("snapshot_hz", 0.0)), 5.0), "match_start snapshot_hz")
 	var snap0: Dictionary = client.latest_snapshot
 	_check(str(snap0.get("viewer", "")) == "crimson", "snapshot viewer crimson")

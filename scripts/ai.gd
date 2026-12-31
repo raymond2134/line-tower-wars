@@ -14,6 +14,9 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			break
 	if player == null or not player.alive or state.status != "running":
 		return []
+	# 加時（正規時間完結後）所有操作都停：AI 唔起塔、唔升級、唔拆塔、唔派怪、唔升怪。
+	if state.t >= float(state.time_limit) - 1e-6:
+		return []
 	var lane: Simulation.LaneState = state.lanes[player.index]
 	if lane == null:
 		return []
@@ -64,14 +67,30 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			and int(ctx["budget"]) >= int(GameData.TOWERS["watcher"]["cost"]):
 		_try_build(match, lane, player_id, actions, ctx, primary, fallback, "watcher")
 
+	var min_towers: int = 3 if difficulty == "easy" else (5 if difficulty == "normal" else 6)
+	var defending: bool = mine.size() < min_towers
+
 	var target_towers: int = target_towers_for(difficulty, state.t)
 	var built: int = mine.size() + actions.size()
+	var planned_levels: Dictionary = {}
+	ctx["levels"] = planned_levels
 	var guard: int = 0
 	while built < target_towers and guard < 40:
 		guard += 1
 		var tower_type = null
 		if build_pool.size() > 0:
 			tower_type = build_pool[built % build_pool.size()]
+		# 塔唔夠數（defending）時優先起塔；夠數之後同起新塔比較性價比，
+		# 升級更抵就升級（tall 同 wide 兩條路都行得通）。
+		if difficulty != "easy" and not defending:
+			var up: Dictionary = best_upgrade(player, mine, planned_levels, int(ctx["budget"]), "" if tower_type == null else str(tower_type))
+			if not up.is_empty():
+				var up_cost: int = int(up["cost"])
+				actions.append({"kind": "upgrade", "tower_id": int(up["tower_id"])})
+				planned_levels[int(up["tower_id"])] = int(up["level"]) + 1
+				ctx["budget"] = int(ctx["budget"]) - up_cost
+				ctx["spent"] = int(ctx["spent"]) + up_cost
+				continue
 		if tower_type != null and _try_build(match, lane, player_id, actions, ctx, primary, fallback, str(tower_type)):
 			built += 1
 			continue
@@ -99,8 +118,6 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 	var call_cap: int = 4 if difficulty == "easy" else (10 if difficulty == "normal" else 25)
 	var summon_share: float = min(0.7, max(0.25, (0.35 if difficulty == "easy" else 0.5) + (aggression - 1.0) * 0.4))
 
-	var min_towers: int = 3 if difficulty == "easy" else (5 if difficulty == "normal" else 6)
-	var defending: bool = mine.size() < min_towers
 	var summon_unlocked: bool = state.t >= float(GameData.SUMMON_LOCK) - 1e-6
 
 	if burst and not defending and summon_unlocked:
@@ -136,17 +153,6 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			summon_spent += summon_cost
 		remaining_gold -= summon_spent
 
-	if difficulty != "easy" and not defending and remaining_gold > 120:
-		for tower in mine:
-			var max_level: int = GameData.player_max_level(player, "tower", tower.type)
-			if tower.level >= max_level:
-				continue
-			var cost: int = GameData.tower_upgrade_cost(GameData.TOWERS[tower.type], tower.level + 1)
-			if cost >= 0 and cost <= 60 and cost <= remaining_gold:
-				actions.append({"kind": "upgrade", "tower_id": tower.id})
-				remaining_gold -= cost
-				break
-
 	if difficulty != "easy" and not defending and remaining_gold > 80:
 		if player.monster_cards.size() > 0:
 			var monster_type: String = str(player.monster_cards[0])
@@ -155,8 +161,135 @@ static func decide(match: Simulation, player_id: String, difficulty: String) -> 
 			var cost: int = GameData.monster_upgrade_cost(monster_type, level + 1) if level < max_level else -1
 			if cost >= 0 and cost <= 120 and cost <= remaining_gold:
 				actions.append({"kind": "upgradeMonster", "monster_type": monster_type})
+				remaining_gold -= cost
+
+	if difficulty != "easy" and not defending and remaining_gold > 120:
+		# 起塔 loop 冇行（已去到目標塔數）時，用剩金比較「升級定起下一座新塔」。
+		var next_type: String = ""
+		if build_pool.size() > 0:
+			next_type = str(build_pool[built % build_pool.size()])
+		var up: Dictionary = best_upgrade(player, mine, planned_levels, remaining_gold, next_type)
+		if not up.is_empty():
+			actions.append({"kind": "upgrade", "tower_id": int(up["tower_id"])})
+			remaining_gold -= int(up["cost"])
 
 	return actions
+
+
+## 下一個「解鎖點」等級：Lv3（特殊效果）／max_level（3–4★ 係 3／4，5★ 係 5）。
+static func upgrade_breakpoint(level: int, max_level: int) -> int:
+	if level >= max_level:
+		return 0
+	if level < 3:
+		return mini(3, max_level)
+	return max_level
+
+
+## 估算一座塔喺指定等級嘅進攻價值（畀 AI 比較升級性價比；只用 GameData 數值，唔用隨機）。
+## 近似的有效輸出 = 傷害 ÷ 間隔 × 命中數 × 射程倍率（射程以 3 格為 1.0），另加毒／燃燒。
+## 支援塔（冇直接輸出）回傳 0，唔會成為升級候選。
+static func tower_power(owner, type: String, level: int) -> float:
+	var def: Dictionary = GameData.TOWERS.get(type, {})
+	if def.is_empty():
+		return 0.0
+	var base_dmg: float = float(def.get("damage", 0.0))
+	if base_dmg <= 0.0:
+		return 0.0
+	var eff: Dictionary = GameData.level_effect(type, level)
+	var range_mult: float = GameData.tower_range_of(type, level) / 3.0
+	var power: float = float(GameData.tower_max_hp_of(owner, type, level)) * 0.01
+	var dmg: float = GameData.tower_damage_of(owner, type, level)
+	var interval: float = float(eff.get("interval", def.get("interval", 1.0))) * float(eff.get("interval_mult", 1.0))
+	interval = maxf(0.05, interval)
+	var hits: float = 1.0
+	var targets: int = int(eff.get("targets", def.get("targets", 1)))
+	if targets > 1:
+		hits = float(targets)
+	elif def.has("splash") and float(def.get("splash", 0.0)) > 0.0:
+		hits = 1.0 + 0.5 * float(def["splash"])
+	elif bool(def.get("aoe", false)):
+		hits = 3.0
+	elif def.has("chain") and int(def.get("chain", 0)) > 0:
+		var chain_count: int = int(eff.get("chain", def["chain"]))
+		var chain_gain: float = float(eff.get("chain_gain", 0.0))
+		hits = 1.0 + float(chain_count) + chain_gain * float(chain_count) * float(chain_count + 1) * 0.5
+	if float(eff.get("aoe_radius", 0.0)) > 0.0:
+		hits = maxf(hits, 2.5)
+	power += dmg / interval * hits * range_mult
+	if def.has("poison"):
+		var pdps: float = float(def["poison"]["dps"]) * float(GameData.tower_level_mod(level)["damage"])
+		var stacks: float = 1.0
+		if bool(eff.get("poison_stack", false)):
+			stacks = maxf(1.0, float(def["poison"]["duration"]) / interval)
+		power += pdps * stacks * range_mult
+	if eff.has("burn_dps"):
+		power += float(eff["burn_dps"]) * range_mult
+	return power
+
+
+static func _ai_build_cost(player, tower_type: String) -> int:
+	var def: Dictionary = GameData.TOWERS.get(tower_type, {})
+	if def.is_empty():
+		return 0
+	var tm: Dictionary = player.talent_mods if player != null and player.talent_mods is Dictionary else {}
+	return max(1, int(round(float(def["cost"]) * float(tm.get("tower_build_mult", 1.0)) * (float(tm.get("vault_cost_mult", 1.0)) if tower_type == "vault" else 1.0))))
+
+
+static func _ai_upgrade_cost(player, tower_type: String, target_level: int) -> int:
+	var def: Dictionary = GameData.TOWERS.get(tower_type, {})
+	if def.is_empty():
+		return -1
+	var raw: int = GameData.tower_upgrade_cost(def, target_level)
+	if raw < 0:
+		return -1
+	var tm: Dictionary = player.talent_mods if player != null and player.talent_mods is Dictionary else {}
+	return max(1, int(round(float(raw) * float(tm.get("tower_upgrade_mult", 1.0)) * (float(tm.get("vault_cost_mult", 1.0)) if tower_type == "vault" else 1.0))))
+
+
+## 喺 mine 入面揀最抵嘅塔升級（每次只排一步）。
+## 性價比 = 升到下一個解鎖點（Lv3／max_level）嘅價值增幅 ÷ 累計升級費；
+## 要唔差過「起下一座新塔（next_tower_type）嘅價值 ÷ 造價」先會揀，等 tall／wide 都有得揀。
+## planned_levels：tower_id → 今次 decide 已計劃升到嘅等級（避免重複排同一級）。
+static func best_upgrade(player, mine: Array, planned_levels: Dictionary, gold: int, next_tower_type: String) -> Dictionary:
+	var new_eff: float = 0.0
+	if next_tower_type != "" and GameData.TOWERS.has(next_tower_type):
+		var new_cost: int = _ai_build_cost(player, next_tower_type)
+		if new_cost > 0:
+			new_eff = tower_power(player, next_tower_type, 1) / float(new_cost)
+	var best: Dictionary = {}
+	for tower in mine:
+		var type: String = str(tower.type)
+		if not GameData.TOWERS.has(type):
+			continue
+		var level: int = int(planned_levels.get(tower.id, tower.level))
+		var max_level: int = GameData.player_max_level(player, "tower", type)
+		if level >= max_level:
+			continue
+		var goal: int = upgrade_breakpoint(level, max_level)
+		if goal <= level:
+			continue
+		var first_cost: int = _ai_upgrade_cost(player, type, level + 1)
+		if first_cost < 0 or first_cost > gold:
+			continue
+		var total_cost: int = 0
+		var ok_cost: bool = true
+		for l in range(level + 1, goal + 1):
+			var step: int = _ai_upgrade_cost(player, type, l)
+			if step < 0:
+				ok_cost = false
+				break
+			total_cost += step
+		if not ok_cost or total_cost <= 0:
+			continue
+		var gain: float = tower_power(player, type, goal) - tower_power(player, type, level)
+		if gain <= 0.0:
+			continue
+		var eff: float = gain / float(total_cost)
+		if eff + 1e-9 < new_eff:
+			continue
+		if best.is_empty() or eff > float(best["eff"]) + 1e-12:
+			best = {"tower_id": tower.id, "tower_type": type, "level": level, "goal": goal, "cost": first_cost, "eff": eff}
+	return best
 
 
 static func target_towers_for(difficulty: String, elapsed: float) -> int:

@@ -522,7 +522,7 @@ func _run_match(seed_value: int, seats: Array, human_deck: String) -> Dictionary
 
 	var ai_timer: float = 0.0
 	var ticks: int = 0
-	var max_ticks: int = int(GameData.MATCH_TIME_LIMIT * GameData.TICK_RATE) + 60
+	var max_ticks: int = int((GameData.MATCH_TIME_LIMIT + GameData.OVERTIME_DURATION) * GameData.TICK_RATE) + 60
 	var hit_tick_cap: bool = false
 
 	while s.state.status == "running" and ticks < max_ticks:
@@ -573,7 +573,7 @@ func _run_match(seed_value: int, seats: Array, human_deck: String) -> Dictionary
 	var first_elim: float = -1.0
 	var ended: bool = s.state.status == "ended"
 	var duration: float = float(s.state.t)
-	var over_limit: bool = duration > GameData.MATCH_TIME_LIMIT + 0.1
+	var over_limit: bool = duration > GameData.MATCH_TIME_LIMIT + GameData.OVERTIME_DURATION + 0.1
 
 	for i in range(4):
 		var p: Simulation.PlayerState = s.state.players[i]

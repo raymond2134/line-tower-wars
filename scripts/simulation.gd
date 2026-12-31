@@ -99,6 +99,7 @@ class MatchState extends RefCounted:
 	var incoming: Array = [0, 0, 0, 0]
 	var status: String = "running"
 	var time_limit: float = GameData.MATCH_TIME_LIMIT
+	var overtime: float = GameData.OVERTIME_DURATION
 	var winner = null
 	var end_reason: String = ""
 	var ended_at: float = 0.0
@@ -255,6 +256,13 @@ func start_match(seed_value: int, options: Dictionary = {}) -> void:
 		state.time_limit = float(GameData.MATCH_TIME_LIMIT)
 	if state.time_limit <= 0.0:
 		state.time_limit = float(GameData.MATCH_TIME_LIMIT)
+	var overtime_opt = options.get("overtime", null)
+	if overtime_opt != null:
+		state.overtime = float(overtime_opt)
+	else:
+		state.overtime = float(GameData.OVERTIME_DURATION)
+	if not is_finite(state.overtime) or state.overtime < 0.0:
+		state.overtime = float(GameData.OVERTIME_DURATION)
 	state.winner = null
 	state.end_reason = ""
 	state.ended_at = 0.0
@@ -538,6 +546,9 @@ func apply_action(player_id: String, action: Dictionary) -> Dictionary:
 	if player == null or not player.alive:
 		return {"ok": false, "reason": "notFound"}
 	var kind: String = str(action.get("kind", ""))
+	# 加時：所有場上操作（起塔、升級、拆除、派怪、升怪）一律禁止。
+	if is_overtime() and kind in ["build", "upgrade", "sell", "summon", "upgradeMonster"]:
+		return _fail("overtime")
 	match kind:
 		"build":
 			return _action_build(player, action)
@@ -659,9 +670,25 @@ func summon_lock_remaining() -> float:
 	return maxf(0.0, float(GameData.SUMMON_LOCK) - float(state.t))
 
 
+## 正規時間到咗（加時期間，或加時為 0 時即係完場）。
+func is_overtime() -> bool:
+	return state.t >= state.time_limit - 1e-6
+
+
+## 全場結束時間（正規 + 加時）。
+func match_end_time() -> float:
+	return state.time_limit + maxf(0.0, state.overtime)
+
+
+func overtime_remaining() -> float:
+	return maxf(0.0, match_end_time() - float(state.t))
+
+
 func _action_summon(player: PlayerState, action: Dictionary) -> Dictionary:
 	if state.t < float(GameData.SUMMON_LOCK) - 1e-6:
 		return _fail("summonLocked")
+	if is_overtime():
+		return _fail("overtime")
 	var monster_type: String = str(action.get("monster_type", ""))
 	if not player.monster_cards.has(monster_type):
 		return _fail("notInDeck")
@@ -853,16 +880,24 @@ func _update_income() -> void:
 
 
 # ---------------------------------------------------------------------------
-# 系統：基礎波（每 30 秒、每賽道 10 隻；屬性跟波數成長曲線）
+# 系統：基礎波（每 30 秒、每賽道 10 隻＋指定波特殊怪／BOSS；屬性跟波數成長曲線）
 # ---------------------------------------------------------------------------
 func _update_base_wave() -> void:
 	var guard: int = 0
 	while state.t >= state.next_base_wave_at and guard < 1000:
 		guard += 1
 		var wave_time: float = state.next_base_wave_at
+		# 正規時間完結後唔再出基礎波；加時只等現有怪獸行完。
+		if wave_time >= state.time_limit - 1e-6:
+			state.next_base_wave_at = 1.0e30
+			break
 		state.next_base_wave_at = wave_time + GameData.BASE_WAVE_INTERVAL
 		var wave: int = max(1, GameData.base_wave_number(wave_time))
 		var stats: Dictionary = GameData.base_wave_stats(wave)
+		var special: Dictionary = GameData.base_wave_special(wave)
+		var special_units: Array = []
+		if special.get("units", []) is Array:
+			special_units = special.get("units", [])
 		for lane in state.lanes:
 			var owner: PlayerState = _player_by_index(lane.index)
 			if owner == null or not owner.alive:
@@ -888,9 +923,33 @@ func _update_base_wave() -> void:
 					"leak_bonus": wave_leak_bonus,
 					"spawn_delay": float(i) * stagger,
 				})
+			# 指定波特殊怪／BOSS：排喺小兵後面（spawn_delay 0 經入口閘自動接住隊尾）。
+			var extra_count: int = 0
+			var specials: Array = []
+			for su in special_units:
+				if not (su is Dictionary):
+					continue
+				var stype: String = str(su.get("type", ""))
+				var scount: int = max(0, int(su.get("count", 0)))
+				if scount <= 0 or not GameData.MONSTERS.has(stype):
+					continue
+				for _j in range(scount):
+					spawn_monster(owner.id, target, stype, {
+						"bounty_scale": float(stats["bounty_scale"]),
+						"level": 1, "star": 1, "hp_mult": wave_hp_mult,
+						"armor_bonus": int(stats["armor_bonus"]),
+						"speed_mult": float(stats["speed_mult"]),
+						"leak_bonus": wave_leak_bonus,
+						"spawn_delay": 0.0,
+					})
+					extra_count += 1
+				specials.append({"type": stype, "count": scount})
 			_emit({
 				"event": "baseWave", "from": owner.id, "lane": target,
-				"count": wave_count, "wave": wave,
+				"count": wave_count + extra_count, "grunt_count": wave_count, "wave": wave,
+				"specials": specials,
+				"special_label": str(special.get("label", "")),
+				"boss": bool(special.get("boss", false)),
 				"hp_mult": wave_hp_mult,
 				"armor_bonus": int(stats["armor_bonus"]),
 				"speed_mult": float(stats["speed_mult"]),
@@ -2161,7 +2220,7 @@ func _update_elimination() -> void:
 func _update_time_limit() -> void:
 	if state.status != "running":
 		return
-	if state.t >= state.time_limit - 1e-6:
+	if state.t >= match_end_time() - 1e-6:
 		_finish_match("time")
 
 
@@ -2294,7 +2353,7 @@ func snapshot_for(viewer_id: String) -> Dictionary:
 		})
 
 	return {
-		"v": 2,
+		"v": 3,
 		"viewer": viewer_id,
 		"tick": step_count,
 		"income_tick": state.tick,
@@ -2304,6 +2363,7 @@ func snapshot_for(viewer_id: String) -> Dictionary:
 		"fast_income": state.fast_income,
 		"status": state.status,
 		"time_limit": state.time_limit,
+		"overtime": state.overtime,
 		"winner": str(state.winner) if state.winner != null else "",
 		"end_reason": state.end_reason,
 		"ended_at": state.ended_at,
@@ -2329,6 +2389,9 @@ func apply_snapshot(snap: Dictionary) -> void:
 	new_state.time_limit = float(snap.get("time_limit", GameData.MATCH_TIME_LIMIT))
 	if new_state.time_limit <= 0.0:
 		new_state.time_limit = float(GameData.MATCH_TIME_LIMIT)
+	new_state.overtime = float(snap.get("overtime", GameData.OVERTIME_DURATION))
+	if not is_finite(new_state.overtime) or new_state.overtime < 0.0:
+		new_state.overtime = float(GameData.OVERTIME_DURATION)
 	var winner_s: String = str(snap.get("winner", ""))
 	new_state.winner = winner_s if winner_s != "" else null
 	new_state.end_reason = str(snap.get("end_reason", ""))
