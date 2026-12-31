@@ -316,3 +316,4 @@ GODOT=godot tools/release.sh --skip-tests --skip-screenshots --skip-export
 - 產出：`LaneTowerWars-v<版本>-linux.zip`、`LaneTowerWars-v<版本>-windows.zip`、`LaneTowerWars-v<版本>-SHA256SUMS.txt`，測試 log 喺 `logs/`。
 - 冇 `zip` 指令時會自動用 `python3` 內建 `zipfile`；Godot binary 由 `GODOT` 環境變數指定（預設 `godot`）。
 - **只會寫本機檔案**：唔會 commit、push、tag、改版本號或者上載發佈；要出 release 請自己檢查產物後再決定。
+- **發佈清單（手動）**：commit → tag → push `port-line-td` **同 fast-forward `main`**（`git push origin port-line-td:main`）→ `gh release create` 上載 zip＋SHA256SUMS。GitHub 預設分支係 `main`，README 同源碼頁都係顯示 `main`；只 push `port-line-td` 嘅話 GitHub 上嘅 README 會停留舊版本。
